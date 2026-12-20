@@ -45,3 +45,8 @@ node scripts/migrate-v3.mjs rollback --yes --dsh-home ~/.dsh
 - 不会按标题自动合并：只输出 `report.dedupeCandidates`；任务数量不因标题重复减少。
 - 不支持/冲突输入（旧版本不匹配、未知 TB 状态、跨源重复 ID、非法 JSON、已有不同统一账本等）会带 `error` 返回，**源文件与目标文件保持不变**。
 - 本阶段只迁移任务账本；SK `sessions-cache.json`、TB 模板/附件仍留在原处（后续里程碑处理）。
+
+## 演练
+
+- `npm run rehearsal`：临时 home 上重放 dry-run → apply → 第二次 apply → rollback 并打印 JSON。
+- 实测（2026-12-20）：见 [m2-migration-rehearsal.md](./design/m2-migration-rehearsal.md)、[真实宿主验证](./design/m2-host-validation.md)、[回归差异](./design/m2-regression-report.md)。

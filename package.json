@@ -52,7 +52,8 @@
     "check": "npm run build && npm test",
     "migrate:dry-run": "node scripts/migrate-dry-run.mjs",
     "bench:ledger": "node scripts/bench-ledger.mjs",
-    "migrate:v3": "node scripts/migrate-v3.mjs"
+    "migrate:v3": "node scripts/migrate-v3.mjs",
+    "rehearsal": "node scripts/migration-rehearsal.mjs"
   },
   "dsh": {
     "bundle": {
