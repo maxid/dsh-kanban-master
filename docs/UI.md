@@ -46,3 +46,10 @@
 - 键盘：打开抽屉 focus 到关闭按钮；Escape 关闭；Tab 焦点循环限制在抽屉内；role=dialog aria-modal；390px 窄屏抽屉宽度不超过视口且不水平溢出。
 - `tests/ui-browser.test.mjs` 新增第 2 个 Chrome 用例：观察型任务（goal/evidence/issues/artifacts/checklist/comments/history/completionBasis）、执行型任务（model/preset/permission/isolation/branch/execution report）均完整展示并可操作；勾选 checklist 使 version 1→2，comment 2→3；直接服务端写入使 UI ifVersion  stale → 点「移至 进行中」得到 toast 的版本冲突反馈；Escape、focus、Tab trap、390px 布局通过；所有请求同源（无外部 URL）。`npm test` 78/78。
 - 仍未接入：run/stop/续跑按钮依赖 ExecutionEngine backend 装配（INT-301 backend 尚为可注入接口）；完整 diff 查看只在数据存在时展示摘要。
+
+## 深色 / reduced-motion / 窄屏 Chrome 检查（INT-310 补口）
+
+- 新增 Chrome 用例：390×844、`colorScheme:"dark"`、`reducedMotion:"reduce"` 打开统一看板。
+- 断言：`.km-root` 背景 `rgb(29, 26, 22)`、文字 `rgb(237, 228, 210)`；`matchMedia(prefers-reduced-motion: reduce)` true；无横向溢出。
+- 之前用例已覆盖：390px 详情抽屉宽度/无溢出、Tab trap、Escape、role dialog。
+- `npm test` 139 tests / 138 pass / 1 skip（截图 env-gated）。

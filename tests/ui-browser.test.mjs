@@ -520,3 +520,22 @@ test("Chrome: unified UI screenshot capture (set KM_CAPTURE_UI_SCREENSHOTS=1)", 
   await page.locator(".km-drawer").waitFor();
   await page.screenshot({ path: out("ui-detail-execution.png") });
 });
+
+test("Chrome: dark color-scheme flips the board palette and reduced-motion preference is honored by the page", async (t) => {
+  const fixture = await startFixture(t);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: "dark", reducedMotion: "reduce" });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-column").first().waitFor();
+  const palette = await page.evaluate(() => {
+    const style = getComputedStyle(document.querySelector(".km-root"));
+    return { bg: style.backgroundColor, color: style.color, reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches, overflow: document.documentElement.scrollWidth > window.innerWidth + 1 };
+  });
+  assert.equal(palette.bg, "rgb(29, 26, 22)");
+  assert.equal(palette.color, "rgb(237, 228, 210)");
+  assert.equal(palette.reducedMotion, true);
+  assert.equal(palette.overflow, false);
+});
