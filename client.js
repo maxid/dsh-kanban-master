@@ -21,6 +21,19 @@ window.__ModuleLoader__.load({
       ["hierarchy", "层级"], ["timeline", "时间线"], ["schedule", "日程"], ["outputs", "产出"], ["maintenance", "维护"],
     ];
 
+    let uiLocale = "zh";
+    const I18N_EN = {
+      "任务看板": "Task board", "DSH KANBAN MASTER · 统一任务中心": "DSH KANBAN MASTER · UNIFIED TASK CENTER",
+      "来自 DSH 会话的证据、可认领的执行与人工验收，归在一本账上。": "Evidence from DSH sessions, claimable executions and human acceptance on one ledger.",
+      "待规划": "Backlog", "待办": "Todo", "进行中": "In progress", "待验收": "In review", "已完成": "Done", "已取消": "Canceled", "已归档": "Archived",
+      "P0 · 紧急": "P0 · Urgent", "看板": "Board", "待处理": "Inbox", "项目": "Projects", "列表": "List", "层级": "Hierarchy",
+      "时间线": "Timeline", "日程": "Schedule", "产出": "Outputs", "维护": "Maintenance", "未命名任务": "Untitled task",
+      "任务详情": "Task details", "验收通过": "Accept", "退回修改": "Send back", "立即执行": "Run now", "停止": "Stop", "重试": "Retry", "续跑": "Resume", "释放认领": "Release claim", "继续并重置预算": "Continue & reset budget",
+      "搜索标题、ID 或描述": "Search title, ID or description", "全部工作区": "All workspaces", "只看 blocked": "Blocked only", "最近更新": "Recently updated", "优先级": "Priority", "标题": "Title",
+      "正在读取任务台账…": "Loading task ledger…", "重试": "Retry", "刷新台账": "Reload ledger", "保存设置": "Save settings",
+      "统一设置": "Unified settings", "最大并发": "Max concurrency", "默认权限": "Default permission", "默认隔离": "Default isolation", "扫描启用": "Scan enabled", "AI 预算": "AI budget", "数据存储位置": "Data path", "语言": "Language", "主题": "Theme", "模型": "Model",
+    };
+    const tr = (text) => uiLocale === "en" ? (I18N_EN[text] || text) : text;
     const CSS = `
     .km-root { --km-ink:#211d16; --km-paper:#f5eedc; --km-panel:#fffaf0; --km-rule:#cdbf9f; --km-red:#b93d26; --km-teal:#236b62; --km-gold:#a57928;
       color:var(--km-ink); background:var(--km-paper);
@@ -104,8 +117,8 @@ window.__ModuleLoader__.load({
     .km-float-card p { margin:3px 0; font:12px ui-monospace,monospace; }
     `;
 
-    function priorityLabel(value) { return PRIORITY_LABEL[value] || value || ""; }
-    function statusLabel(value) { return STATUS_LABEL[value] || value; }
+    function priorityLabel(value) { return tr(PRIORITY_LABEL[value] || value || ""); }
+    function statusLabel(value) { return tr(STATUS_LABEL[value] || value); }
     function fmtTime(value) { if (value === undefined || value === null) return ""; try { return new Date(Number(value)).toLocaleString(); } catch { return String(value); } }
     function displayId(id) { return String(id || "").slice(0, 10); }
 
@@ -345,10 +358,10 @@ window.__ModuleLoader__.load({
 
     function Toolbar({ query, setQuery, blockedOnly, setBlockedOnly, sortBy, setSortBy, workspaceFilter, setWorkspaceFilter, workspaces }) {
       return h("div", { className: "km-toolbar", role: "search" },
-        h("input", { className: "km-search", type: "search", value: query, onChange: (event) => setQuery(event.target.value), placeholder: "搜索标题、ID 或描述", "aria-label": "搜索任务" }),
+        h("input", { className: "km-search", type: "search", value: query, onChange: (event) => setQuery(event.target.value), placeholder: tr("搜索标题、ID 或描述"), "aria-label": "搜索任务" }),
         h("select", { className: "km-select", value: workspaceFilter, onChange: (event) => setWorkspaceFilter(event.target.value), "aria-label": "按工作区筛选" },
-          h("option", { value: "" }, "全部工作区"), workspaces.map((id) => h("option", { key: id, value: id }, id))),
-        h("label", { className: "km-toggle" }, h("input", { type: "checkbox", checked: blockedOnly, onChange: (event) => setBlockedOnly(event.target.checked) }), "只看 blocked"),
+          h("option", { value: "" }, tr("全部工作区")), workspaces.map((id) => h("option", { key: id, value: id }, id))),
+        h("label", { className: "km-toggle" }, h("input", { type: "checkbox", checked: blockedOnly, onChange: (event) => setBlockedOnly(event.target.checked) }), tr("只看 blocked")),
         h("select", { className: "km-select", value: sortBy, onChange: (event) => setSortBy(event.target.value), "aria-label": "排序" },
           h("option", { value: "updated" }, "最近更新"), h("option", { value: "priority" }, "优先级"), h("option", { value: "title" }, "标题")));
     }
@@ -400,6 +413,7 @@ window.__ModuleLoader__.load({
         return () => { window.removeEventListener("super-kanban:open-task", onLegacy); window.removeEventListener("dsh-taskboard:focus-task", onLegacy); };
       }, []);
 
+      uiLocale = state.ledger && state.ledger.settings && state.ledger.settings.unified && state.ledger.settings.unified.locale === "en" ? "en" : "zh";
       const tasks = useMemo(() => (state.ledger && Array.isArray(state.ledger.tasks) ? state.ledger.tasks : []), [state.ledger]);
       const workspaces = useMemo(() => [...new Set(tasks.map((task) => task.workspaceId).filter(Boolean))].sort(), [tasks]);
       const filtered = useMemo(() => {
@@ -532,7 +546,7 @@ window.__ModuleLoader__.load({
       const onDrop = async (event, status) => { event.preventDefault(); setDropTarget(null); const id = dragging || event.dataTransfer.getData("text/plain"); setDragging(null); const task = tasks.find((candidate) => candidate.id === id); if (task && task.status !== status) await moveTask(task, status); };
       const focusTask = focusId ? tasks.find((task) => task.id === focusId) : null;
 
-      const columns = VIEWS.map(([id, label]) => h("button", { key: id, type: "button", role: "tab", className: "km-tab", "aria-selected": view === id ? "true" : "false", onClick: () => setView(id) }, label));
+      const columns = VIEWS.map(([id, label]) => h("button", { key: id, type: "button", role: "tab", className: "km-tab", "aria-selected": view === id ? "true" : "false", onClick: () => setView(id) }, tr(label)));
       let body = null;
       if (state.loading) body = h("div", { className: "km-loading", role: "status" }, "正在读取任务台账…");
       else if (state.error) body = h("div", { className: "km-error", role: "alert" }, h("p", null, `无法读取任务台账：${state.error}`), h("button", { type: "button", className: "km-btn", onClick: () => void load() }, "重试"));
@@ -610,7 +624,7 @@ window.__ModuleLoader__.load({
       return h("div", { className: `km-root${embedded ? " km-embedded" : ""}`, "data-super-kanban": "page", "data-view": view },
         h("style", null, CSS),
         h("header", { className: "km-head" },
-          h("div", null, h("div", { className: "km-kicker" }, "DSH KANBAN MASTER · 统一任务中心"), h("h1", { className: "km-title" }, "任务看板"), h("p", { className: "km-sub" }, "来自 DSH 会话的证据、可认领的执行与人工验收，归在一本账上。")),
+          h("div", null, h("div", { className: "km-kicker" }, tr("DSH KANBAN MASTER · 统一任务中心")), h("h1", { className: "km-title" }, tr("任务看板")), h("p", { className: "km-sub" }, tr("来自 DSH 会话的证据、可认领的执行与人工验收，归在一本账上。"))),
           h("div", { className: "km-stamp" }, `台账 rev ${state.revision ?? "—"} · ${tasks.length} 张任务`)),
         h("nav", { className: "km-tabs", role: "tablist", "aria-label": "任务视图" }, columns),
         h(Toolbar, { query, setQuery, blockedOnly, setBlockedOnly, sortBy, setSortBy, workspaceFilter, setWorkspaceFilter, workspaces }),

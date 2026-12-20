@@ -539,3 +539,24 @@ test("Chrome: dark color-scheme flips the board palette and reduced-motion prefe
   assert.equal(palette.reducedMotion, true);
   assert.equal(palette.overflow, false);
 });
+
+test("Chrome: locale=en from unified settings switches the UI shell labels to English", async (t) => {
+  const fixture = await startFixture(t);
+  await fixture.service.dispatch("settings.update", { patch: { locale: "en" } });
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-column").first().waitFor();
+  assert.equal(await page.locator(".km-title").innerText(), "Task board");
+  assert.equal(await page.locator(".km-tab").first().innerText(), "Board");
+  assert.equal(await page.locator('.km-column[data-status="todo"] h2').innerText(), "Todo");
+  assert.equal(await page.locator('.km-column[data-status="in_review"] h2').innerText(), "In review");
+  // Locale is a real setting: switching back to zh via settings.update restores Chinese.
+  await fixture.service.dispatch("settings.update", { patch: { locale: "zh" } });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator(".km-column").first().waitFor();
+  assert.equal(await page.locator(".km-title").innerText(), "任务看板");
+});

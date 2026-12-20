@@ -53,3 +53,10 @@
 - 断言：`.km-root` 背景 `rgb(29, 26, 22)`、文字 `rgb(237, 228, 210)`；`matchMedia(prefers-reduced-motion: reduce)` true；无横向溢出。
 - 之前用例已覆盖：390px 详情抽屉宽度/无溢出、Tab trap、Escape、role dialog。
 - `npm test` 139 tests / 138 pass / 1 skip（截图 env-gated）。
+
+## 语言切换（INT-310 部分）
+
+- `client.js` 现在根据 `ledger.settings.unified.locale` 读取 `zh|en`；`uiLocale` + `tr()` + `I18N_EN` 字典。
+- 已翻译外壳：header title/kicker/subtitle、9 个 tab 名称、状态标签（Backlog/Todo/In progress/In review/Done/Canceled/Archived）、P0 紧急 label、搜索 placeholder、全部工作区、blocked 复选框、若干按钮。
+- Chrome 新用例：`settings.update {locale:"en"}` 后刷新 → `.km-title` 为 Task board、`.km-tab` 首项 Board、todo/in_review 列头 Todo/In review；切回 zh 刷新恢复「任务看板」。
+- 仍未做：detail/字段标签/多数按钮/错误/长文案仍中文硬编码；无逐条硬编码漏检脚本。因此 INT-310 清单1仍未勾。
