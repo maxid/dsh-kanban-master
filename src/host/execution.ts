@@ -12,6 +12,7 @@ import type { TaskV3 } from "../shared/task-v3.js";
 import { transitionTask } from "../shared/task-domain.js";
 import { TaskCenterError, type TaskCenterService } from "./task-center.js";
 import { assertTaskVersion } from "./ledger-store.js";
+import { DEFAULT_RETRY_POLICY, applyRetryDecision, planRetry, type RetryPolicy } from "./retry-policy.js";
 
 export interface ExecutionCompletion { ok: boolean; error?: string }
 
@@ -47,6 +48,10 @@ export interface ExecutionEngineOptions {
   backend: ExecutionBackend;
   maxConcurrent?: number;
   now?: () => number;
+  /** When present, failed settlements are classified by INT-313 policy and scheduled for auto retry/resume. */
+  retryPolicy?: Partial<RetryPolicy>;
+  /** Injectable timer (tests). Return a cancel function when possible. */
+  scheduleTimer?: (callback: () => void, delayMs: number) => (() => void) | void;
 }
 
 interface QueueItem { executionId: string; taskId: string }
@@ -60,6 +65,9 @@ export class ExecutionEngine {
   readonly #queue: QueueItem[] = [];
   readonly #active = new Map<string, ActiveRun>();
   readonly #idleWaiters: Array<() => void> = [];
+  readonly #retryPolicy: RetryPolicy | undefined;
+  readonly #scheduleTimer: (callback: () => void, delayMs: number) => (() => void) | void;
+  readonly #pendingRetryTimers = new Map<string, () => void>();
   #pumping = false;
 
   constructor(options: ExecutionEngineOptions) {
@@ -67,6 +75,12 @@ export class ExecutionEngine {
     this.backend = options.backend;
     this.maxConcurrent = Math.max(1, options.maxConcurrent ?? 1);
     this.#now = options.now ?? (() => Date.now());
+    this.#retryPolicy = options.retryPolicy === undefined ? undefined : { ...DEFAULT_RETRY_POLICY, ...options.retryPolicy };
+    this.#scheduleTimer = options.scheduleTimer ?? ((callback, delayMs) => {
+      const timer = setTimeout(callback, delayMs);
+      (timer as any).unref?.();
+      return () => clearTimeout(timer);
+    });
   }
 
   get activeCount(): number { return this.#active.size; }
@@ -195,6 +209,7 @@ export class ExecutionEngine {
   }
 
   async #settle(executionId: string, taskId: string, completion: ExecutionCompletion): Promise<void> {
+    let scheduled: { action: "retry" | "resume"; delayMs: number } | undefined;
     try {
       await this.service.store.mutate("execution.settled", (draft: any) => {
         const task = draft.tasks.find((candidate: TaskV3) => candidate.id === taskId) as TaskV3 | undefined;
@@ -205,17 +220,58 @@ export class ExecutionEngine {
         if (!completion.ok) execution.errorMessage = (completion.error ?? "execution failed").slice(0, 1000);
         if (completion.ok) {
           if (task.status === "in_progress" && !task.lockedFields.includes("status")) transitionTask(task, "in_review", "agent", this.#now());
-        } else {
+        } else if (this.#retryPolicy === undefined) {
           task.waitingForHuman = true;
           task.waitingReason = `Execution failed: ${execution.errorMessage}`.slice(0, 500);
+        } else {
+          const decision = planRetry(task, completion.error ?? "execution failed", { policy: this.#retryPolicy, now: this.#now() });
+          applyRetryDecision(task, decision, this.#now(), completion.error);
+          if (decision.action === "retry_transient" || decision.action === "continue") {
+            const delayMs = Math.max(0, (decision.nextRetryAt ?? this.#now()) - this.#now());
+            execution.nextRetryAt = decision.nextRetryAt ?? this.#now();
+            execution.retryAction = decision.action === "continue" ? "resume" : "retry";
+            scheduled = { action: decision.action === "continue" ? "resume" : "retry", delayMs };
+          }
         }
         delete task.claimedBy; delete task.claimedAt;
         task.updatedAt = this.#now();
       });
+      if (scheduled !== undefined) this.#scheduleAutoContinuation(executionId, scheduled.action, scheduled.delayMs);
     } finally {
       this.#active.delete(executionId);
       void this.#pump();
     }
+  }
+
+  /** Arm one auto retry/resume timer (deduplicated per execution). */
+  #scheduleAutoContinuation(executionId: string, action: "retry" | "resume", delayMs: number): void {
+    if (this.#pendingRetryTimers.has(executionId)) return;
+    const fire = (): void => {
+      this.#pendingRetryTimers.delete(executionId);
+      void this.service.store.mutate("execution.retry_due", (draft: any) => {
+        const execution = draft.tasks.flatMap((task: any) => task.executions ?? []).find((row: any) => row?.id === executionId);
+        if (execution === undefined || execution.outcome !== "failed" || typeof execution.nextRetryAt !== "number") return false;
+        delete execution.nextRetryAt;
+        return true;
+      }).then((mutation) => {
+        if (!mutation.result) return;
+        return action === "retry" ? this.retry(executionId) : this.resume(executionId);
+      }).catch(() => { /* conflict/permission: leave the failed record for human retry */ });
+    };
+    const cancel = this.#scheduleTimer(fire, Math.max(0, delayMs));
+    this.#pendingRetryTimers.set(executionId, typeof cancel === "function" ? cancel : () => {});
+  }
+
+  /** Re-arm pending nextRetryAt timers after a host restart. Returns number of timers scheduled. */
+  schedulePendingRetries(): number {
+    let count = 0;
+    const snapshot = this.service.snapshot() as any;
+    for (const task of snapshot.tasks as any[]) for (const execution of task.executions ?? []) {
+      if (execution?.outcome !== "failed" || typeof execution?.nextRetryAt !== "number" || this.#pendingRetryTimers.has(execution.id)) continue;
+      this.#scheduleAutoContinuation(execution.id, execution.retryAction === "resume" ? "resume" : "retry", Math.max(0, execution.nextRetryAt - this.#now()));
+      count += 1;
+    }
+    return count;
   }
 
   /** Cancel a queued or running execution; a user stop never auto-retries. */

@@ -1,5 +1,6 @@
 import type { TaskV3 } from "../shared/task-v3.js";
 import { type TaskCenterService } from "./task-center.js";
+import { type RetryPolicy } from "./retry-policy.js";
 export interface ExecutionCompletion {
     ok: boolean;
     error?: string;
@@ -29,6 +30,10 @@ export interface ExecutionEngineOptions {
     backend: ExecutionBackend;
     maxConcurrent?: number;
     now?: () => number;
+    /** When present, failed settlements are classified by INT-313 policy and scheduled for auto retry/resume. */
+    retryPolicy?: Partial<RetryPolicy>;
+    /** Injectable timer (tests). Return a cancel function when possible. */
+    scheduleTimer?: (callback: () => void, delayMs: number) => (() => void) | void;
 }
 export declare class ExecutionEngine {
     #private;
@@ -48,6 +53,8 @@ export declare class ExecutionEngine {
         executionId: string;
         state: "queued" | "running";
     }>;
+    /** Re-arm pending nextRetryAt timers after a host restart. Returns number of timers scheduled. */
+    schedulePendingRetries(): number;
     /** Cancel a queued or running execution; a user stop never auto-retries. */
     stop(executionId: string): Promise<boolean>;
     /** Retry a failed/interrupted/canceled run as a new execution record. */

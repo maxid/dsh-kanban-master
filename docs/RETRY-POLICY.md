@@ -28,3 +28,17 @@
 - UI 详情抽屉在 `waitingForHuman` 且最近 execution 为 failed/interrupted/canceled 时显示「继续并重置预算」按钮（`data-action="retry-continue"`）。
 - `tests/retry-continue.test.mjs` 3 项 + Chrome 用例第5项：重置审计/清 waiting；engine.retry 调用；非失败状态拒绝；点击「继续并重置预算」→ waitingForHuman false、retryState 清零、version 2、engine.retry("e-ui-failed")。`npm test` 119/119。
 - 仍未接：自动按 nextRetryAt 调度重试；engine.retry 仍失败时不会自动降级/再次提示。
+
+## Engine 自动接线（INT-317）
+
+`ExecutionEngineOptions` 新增 `retryPolicy?: Partial<RetryPolicy>` 与可注入 `scheduleTimer`。`index.ts` 装配引擎时传入 `DEFAULT_RETRY_POLICY`（global maxConcurrent=3）。有 retryPolicy 时：
+
+- `#settle` 失败调用 `planRetry` + `applyRetryDecision`（预算/nextRetryAt/history/system comment）；不再像旧行为立刻 waitingForHuman。
+- `retry_transient` → `execution.nextRetryAt` + `retryAction:"retry"`，用 `scheduleTimer` 到期调用 `engine.retry(executionId)`；`continue`（context/max-tokens 等）→ `nextRetryAt=now` + `retryAction:"resume"` → `engine.resume`。
+- timer 到点先经 store mutate 清掉旧 nextRetryAt（避免重启重复安排），再 retry/resume；冲突/异常保留 failed 记录等待人工。
+- `schedulePendingRetries()`：扫描 failed 且 nextRetryAt 数字的 execution，按 `nextRetryAt-now` 重挂 timer；同 execution 去重。`index.ts` 在 `engine.reconcile()` 后调用。
+- 无 retryPolicy 时保持旧行为（failed 直接 waitingForHuman）。
+- 结果：3 次瞬态失败→3 次 timer（30s/2m/10m），第4次失败 wait_human；max-tokens 失败→continue 轮 (continuationRound 1)；timer fired success → in_review。
+- tests/engine-retry.test.mjs 3 项（fake timing，fake backend），npm test 122/122。
+
+仍未做：CRON/time of nextRetryAt 等持久化定时跨进程在真实 host 的完整演练；到点 retry 的 conflict 重新排程；checkpoint/lease 等之前缺口。
