@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 3,
+  "id": "t-example-a1b2c3",
+  "title": "修正导出按钮对齐",
+  "description": "导出按钮在窄屏下换行到第二行。",
+  "prompt": "修复 docs/EXPORT 页面按钮对齐，并运行相关测试。",
+  "workspaceId": "ws-example-0002",
+  "status": "in_progress",
+  "blocked": false,
+  "blockedBy": ["t-example-prereq"],
+  "waitingForHuman": false,
+  "priority": "P1",
+  "tags": [],
+  "origin": "agent",
+  "progress": null,
+  "checklist": [
+    { "id": "c1", "text": "按钮在窄屏下保持同一行", "checked": false }
+  ],
+  "comments": [
+    {
+      "id": "c1",
+      "body": "[系统] 执行已开始。",
+      "version": 1,
+      "createdAt": 1793694532136
+    }
+  ],
+  "executions": [
+    {
+      "id": "e1",
+      "trigger": "manual",
+      "startedAt": 1793694532136,
+      "outcome": "running",
+      "sessionId": "session-example-0002",
+      "isolation": "worktree"
+    }
+  ],
+  "execution": { "mode": "claim" },
+  "model": {
+    "provider": "deepseek-official",
+    "model": "deepseek-flash",
+    "reasoningEffort": "high"
+  },
+  "presetId": "standard",
+  "permission": "workspace-write",
+  "isolation": "worktree",
+  "branch": "task/export-button+t-example-a1b2c3",
+  "claimedBy": "session-example-0002",
+  "claimedAt": 1793694532136,
+  "version": 2,
+  "createdAt": 1793694532136,
+  "updatedAt": 1793694532600,
+  "createdBy": { "kind": "user" },
+  "updatedBy": { "kind": "agent", "sessionId": "session-example-0002" },
+  "legacyRefs": [
+    {
+      "system": "dsh-taskboard",
+      "id": "t-example-a1b2c3",
+      "kind": "task",
+      "status": "in_progress",
+      "urgency": "normal",
+      "version": 2
+    }
+  ],
+  "legacy": {
+    "urgency": "normal"
+  },
+  "lockedFields": []
+}

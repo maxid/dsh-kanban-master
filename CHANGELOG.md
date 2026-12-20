@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- INT-002：统一 Task v3 schema / TS 类型 / 字段映射表与 ADR-0001；增加状态机、`done` 仅人、优先级与 `ifVersion` 语义测试。
+
 ## [0.1.0] - 2026-12-20
 
 - M0 初始工程骨架：TypeScript host 入口（仅加载日志）、DSH bundle patch、MIT 主许可与

@@ -41,7 +41,10 @@ npm test
 
 | 路径 | 说明 |
 | --- | --- |
-| `src/` | TypeScript 源码（M0 仅骨架入口） |
+| `src/` | TypeScript 源码（`index.ts` host 骨架；`shared/task-v3.ts` 统一任务类型与纯函数） |
+| `schema/task-v3.schema.json` | Task v3 的 JSON Schema（机器可读规范） |
+| `examples/` | 两来源的 Task v3 校验样例 |
+| `docs/adr/` | 架构决策记录（ADR-0001 统一任务模型） |
 | `tests/` | `node --test` 测试 |
 | `docs/design/` | 设计说明书与任务规范清单（随版本提交） |
 | `cordis.patch.yml` | DSH bundle patch；把 `dsh-kanban-master` host 行插入 profile |

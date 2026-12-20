@@ -19,7 +19,9 @@
     "LICENSE",
     "NOTICE",
     "THIRD_PARTY_NOTICES.md",
-    "LICENSES/"
+    "LICENSES/",
+    "schema/",
+    "examples/"
   ],
   "keywords": [
     "dsh",
@@ -56,6 +58,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
+    "ajv": "^8.20.0",
     "typescript": "~5.7.2"
   }
 }

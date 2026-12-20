@@ -1,0 +1,180 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/maxid/dsh-kanban-master/schema/task-v3.schema.json",
+  "title": "dsh-kanban-master Task v3",
+  "description": "Unified task model for dsh-kanban-master: dsh-taskboard lifecycle + Super Kanban observation fields.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "title",
+    "description",
+    "prompt",
+    "workspaceId",
+    "status",
+    "blocked",
+    "priority",
+    "tags",
+    "origin",
+    "lockedFields",
+    "comments",
+    "executions",
+    "version",
+    "createdAt",
+    "updatedAt"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 3 },
+    "id": { "type": "string", "minLength": 1 },
+    "title": { "type": "string", "minLength": 1 },
+    "description": { "type": "string" },
+    "prompt": { "type": "string" },
+    "workspaceId": { "type": "string" },
+    "workspaceTitle": { "type": "string" },
+    "workspacePath": { "type": "string" },
+    "status": {
+      "enum": ["backlog", "todo", "in_progress", "in_review", "done", "canceled", "archived"]
+    },
+    "blocked": { "type": "boolean" },
+    "blockedBy": {
+      "type": "array",
+      "items": { "type": "string" },
+      "uniqueItems": true
+    },
+    "waitingForHuman": { "type": "boolean" },
+    "waitingReason": { "type": "string", "maxLength": 500 },
+    "priority": { "enum": ["P0", "P1", "P2", "P3"] },
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "origin": { "enum": ["manual", "session", "agent", "external", "periodic", "imported"] },
+    "originEdited": { "type": "boolean" },
+    "creationSource": { "type": "string" },
+    "goal": {
+      "type": "object",
+      "properties": {
+        "text": { "type": "string" },
+        "status": { "enum": ["active", "done", "none"] },
+        "source": { "type": "string" }
+      }
+    },
+    "progress": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+    "acceptanceCriteria": { "type": "string" },
+    "subtasks": { "type": "array", "items": { "$ref": "#/definitions/subtask" } },
+    "checklist": { "type": "array", "items": { "$ref": "#/definitions/checklistItem" } },
+    "evidence": { "type": "array", "items": { "type": "object" } },
+    "keyFacts": { "type": "array", "items": { "type": "object" } },
+    "issues": { "type": "array", "items": { "type": "object" } },
+    "nextSteps": { "type": "array", "items": { "type": "string" } },
+    "artifacts": { "type": "array", "items": { "type": "object" } },
+    "milestones": { "type": "array", "items": { "type": "object" } },
+    "sessions": { "type": "array", "items": { "$ref": "#/definitions/sessionRef" } },
+    "primarySessionId": { "type": ["string", "null"] },
+    "sessionContext": { "type": "object" },
+    "ai": { "type": "object" },
+    "attention": { "type": ["string", "null"] },
+    "review": { "type": ["object", "null"] },
+    "completionBasis": { "type": ["string", "null"] },
+    "lockedFields": { "type": "array", "items": { "type": "string" } },
+    "history": { "type": "array", "items": { "type": "object" } },
+    "notes": { "type": "string" },
+    "dueDate": { "type": ["string", "null"] },
+    "projectId": { "type": ["string", "null"] },
+    "relations": { "type": "array", "items": { "type": "object" } },
+    "resolvedIssues": { "type": "array", "items": { "type": "object" } },
+    "execution": { "type": "object" },
+    "model": {
+      "type": ["object", "null"],
+      "required": ["provider", "model"],
+      "properties": {
+        "provider": { "type": "string" },
+        "model": { "type": "string" },
+        "reasoningEffort": { "type": "string" }
+      }
+    },
+    "presetId": { "type": "string" },
+    "permission": { "enum": ["read-only", "workspace-write", "danger-full-access"] },
+    "isolation": { "enum": ["none", "worktree"] },
+    "branch": { "type": "string" },
+    "branches": { "type": "object", "additionalProperties": { "type": "string" } },
+    "claimedBy": { "type": "string" },
+    "claimedAt": { "type": "number" },
+    "comments": { "type": "array", "items": { "type": "object" } },
+    "executions": { "type": "array", "items": { "type": "object" } },
+    "executionsPruned": { "type": "integer", "minimum": 0 },
+    "spawnedFrom": { "type": "string" },
+    "trashedAt": { "type": "number" },
+    "version": { "type": "integer", "minimum": 1 },
+    "createdAt": { "type": "number" },
+    "updatedAt": { "type": "number" },
+    "lastActivityAt": { "type": "number" },
+    "createdBy": { "$ref": "#/definitions/actor" },
+    "updatedBy": { "$ref": "#/definitions/actor" },
+    "archivedFromStatus": {
+      "enum": ["backlog", "todo", "in_progress", "in_review", "done", "canceled", "archived"]
+    },
+    "legacyRefs": { "type": "array", "items": { "$ref": "#/definitions/legacyRef" } },
+    "legacy": { "type": "object" },
+    "external": { "type": "object" },
+    "jira": { "type": "object" },
+    "jiraAcceptance": { "type": "object" }
+  },
+  "definitions": {
+    "actor": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["user", "agent", "system"] },
+        "sessionId": { "type": "string" },
+        "name": { "type": "string" }
+      }
+    },
+    "subtask": {
+      "type": "object",
+      "required": ["id", "text"],
+      "properties": {
+        "id": { "type": "string" },
+        "text": { "type": "string" },
+        "done": { "type": "boolean" },
+        "source": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "seq": { "type": ["number", "null"] },
+        "doneByUser": { "type": "boolean" }
+      }
+    },
+    "checklistItem": {
+      "type": "object",
+      "required": ["id", "text", "checked"],
+      "properties": {
+        "id": { "type": "string" },
+        "text": { "type": "string" },
+        "checked": { "type": "boolean" },
+        "checkedBy": {},
+        "checkedAt": { "type": "number" },
+        "note": { "type": "string" }
+      }
+    },
+    "sessionRef": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "seqEnd": { "type": "integer" },
+        "evidenceCount": { "type": "integer" }
+      }
+    },
+    "legacyRef": {
+      "type": "object",
+      "required": ["system", "id"],
+      "properties": {
+        "system": { "type": "string" },
+        "id": { "type": "string" },
+        "kind": { "type": "string" },
+        "status": { "type": "string" },
+        "priority": { "type": "string" },
+        "urgency": { "type": "string" },
+        "version": { "type": "integer" }
+      }
+    }
+  }
+}

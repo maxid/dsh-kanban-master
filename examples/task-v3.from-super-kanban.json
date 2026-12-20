@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 3,
+  "id": "t_5f1c2ab9c0de1234",
+  "title": "补齐看板导出说明",
+  "description": "",
+  "prompt": "",
+  "workspaceId": "ws-example-0001",
+  "workspaceTitle": "示例工作区",
+  "workspacePath": "/demo/workspace",
+  "status": "in_review",
+  "blocked": false,
+  "priority": "P2",
+  "tags": ["示例"],
+  "origin": "session",
+  "originEdited": false,
+  "creationSource": "rules",
+  "goal": {
+    "text": "补齐看板导出说明",
+    "status": "active",
+    "source": "task"
+  },
+  "progress": 50,
+  "acceptanceCriteria": "",
+  "subtasks": [
+    {
+      "id": "s_1",
+      "text": "编写导出说明",
+      "done": true,
+      "source": "ai",
+      "sessionId": "session-example-0001",
+      "seq": 12,
+      "doneByUser": false
+    }
+  ],
+  "checklist": [],
+  "evidence": [
+    {
+      "id": "e_1",
+      "kind": "user",
+      "text": "用户要求补齐导出说明",
+      "quote": "请补齐导出说明",
+      "seq": 8,
+      "time": 1793694532136,
+      "sessionId": "session-example-0001"
+    }
+  ],
+  "keyFacts": [],
+  "issues": [],
+  "nextSteps": ["运行 npm test 验证"],
+  "artifacts": [
+    {
+      "id": "a_1",
+      "name": "EXPORT.md",
+      "path": "docs/EXPORT.md",
+      "sessionId": "session-example-0001",
+      "seq": 20,
+      "time": 1793694532136,
+      "description": ""
+    }
+  ],
+  "milestones": [],
+  "sessions": [
+    {
+      "id": "session-example-0001",
+      "title": "补齐看板导出说明",
+      "seqEnd": 24,
+      "evidenceCount": 2
+    }
+  ],
+  "primarySessionId": "session-example-0001",
+  "sessionContext": {
+    "sessionId": "session-example-0001",
+    "title": "补齐看板导出说明",
+    "isLive": false,
+    "turnCount": 2,
+    "lastTurnEnd": "completed",
+    "lastActivityAt": 1793694532136,
+    "pendingUserSeq": 0,
+    "todoTotal": 2,
+    "todoDone": 1
+  },
+  "ai": {
+    "analyzedAt": "2026-12-20T08:00:00.000Z",
+    "model": "deepseek-flash",
+    "provider": "deepseek-official",
+    "confidence": 0.82,
+    "reason": "本轮已收尾，待人工确认",
+    "engine": "llm"
+  },
+  "attention": "acceptance",
+  "review": null,
+  "completionBasis": null,
+  "lockedFields": ["status"],
+  "history": [
+    {
+      "at": "2026-12-20T08:00:00.000Z",
+      "kind": "create",
+      "by": "ai",
+      "engine": "rules",
+      "note": "自动任务"
+    }
+  ],
+  "notes": "",
+  "dueDate": null,
+  "projectId": null,
+  "relations": [],
+  "resolvedIssues": [],
+  "comments": [],
+  "executions": [],
+  "version": 3,
+  "createdAt": 1793694532136,
+  "updatedAt": 1793694532999,
+  "lastActivityAt": 1793694532136,
+  "createdBy": { "kind": "system" },
+  "updatedBy": { "kind": "system" },
+  "legacyRefs": [
+    {
+      "system": "super-kanban",
+      "id": "t_5f1c2ab9c0de1234",
+      "kind": "task",
+      "status": "done",
+      "priority": "P2"
+    }
+  ],
+  "legacy": {
+    "superKanbanOrigin": "auto",
+    "superKanbanStatus": "done"
+  }
+}
