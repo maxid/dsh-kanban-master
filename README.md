@@ -38,6 +38,7 @@ DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、agent 
 - [M3 可靠性故障注入与恢复演练（INT-315，部分）](./docs/M3-RELIABILITY-DRILL.md)
 - [模板、附件、导入导出（INT-402，部分）](./docs/TRANSFER.md)
 - [VitePress 文档站与部署说明（DOC-01/02/04）](./site/README.md)
+- [DOC-05 站点验收记录（部分）](./docs/DOC-05-SITE-AUDIT.md)
 - [M4 发布就绪报告（INT-404，部分）](./docs/M4-RELEASE-READINESS.md)
 - [0.1.0 发布说明草稿](./docs/RELEASE-NOTES-0.1.0.md)
 - [M2 迁移演练报告](./docs/design/m2-migration-rehearsal.md) · [隔离宿主验证](./docs/design/m2-host-validation.md) · [回归差异](./docs/design/m2-regression-report.md)

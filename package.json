@@ -59,7 +59,8 @@
     "drill:reliability": "npm run build && node scripts/reliability-drill.mjs",
     "docs:build": "cd site && npm run build",
     "docs:dev": "cd site && npm run dev",
-    "docs:check": "cd site && npm run check"
+    "docs:check": "cd site && npm run check",
+    "audit:site": "cd site && npm run build && node scripts/site-audit.mjs"
   },
   "dsh": {
     "bundle": {

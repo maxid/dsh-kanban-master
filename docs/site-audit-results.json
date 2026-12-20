@@ -1,0 +1,138 @@
+{
+  "generatedAt": "2026-12-20T15:29:40.166Z",
+  "base": "/dsh-kanban-master/",
+  "pages": [
+    {
+      "path": "/dsh-kanban-master/",
+      "title": "dsh-kanban-master",
+      "lang": "zh-CN",
+      "h1": 1,
+      "headings": [
+        "H1:dsh-kanban-master证据、执行与验收，归在一本账上。",
+        "H2:统一任务核心",
+        "H2:执行内核",
+        "H2:人来做最后一步"
+      ],
+      "images": 0,
+      "imagesWithoutAlt": 0,
+      "emptyLinks": 0,
+      "canonical": "https://maxid.github.io/dsh-kanban-master/",
+      "metaDescription": "DSH 的统一任务中心",
+      "overflow": false,
+      "mobile": {
+        "overflow": false,
+        "width": 390,
+        "viewport": 390
+      }
+    },
+    {
+      "path": "/dsh-kanban-master/guide/",
+      "title": "指南 | dsh-kanban-master",
+      "lang": "zh-CN",
+      "h1": 1,
+      "headings": [
+        "H2:指南",
+        "H1:指南 ​"
+      ],
+      "images": 0,
+      "imagesWithoutAlt": 0,
+      "emptyLinks": 0,
+      "canonical": "https://maxid.github.io/dsh-kanban-master/guide/",
+      "metaDescription": "DSH 的统一任务中心",
+      "overflow": false,
+      "mobile": {
+        "overflow": false,
+        "width": 390,
+        "viewport": 390
+      }
+    },
+    {
+      "path": "/dsh-kanban-master/en/",
+      "title": "dsh-kanban-master",
+      "lang": "en-US",
+      "h1": 1,
+      "headings": [
+        "H1:dsh-kanban-masterEvidence, execution and acceptance on one l",
+        "H2:Unified task core",
+        "H2:Execution kernel",
+        "H2:A human accepts the result"
+      ],
+      "images": 0,
+      "imagesWithoutAlt": 0,
+      "emptyLinks": 0,
+      "canonical": "https://maxid.github.io/dsh-kanban-master/en/",
+      "metaDescription": "The unified task center for DSH",
+      "overflow": false,
+      "mobile": {
+        "overflow": false,
+        "width": 390,
+        "viewport": 390
+      }
+    },
+    {
+      "path": "/dsh-kanban-master/guide/execution",
+      "title": "执行与验收 | dsh-kanban-master",
+      "lang": "zh-CN",
+      "h1": 1,
+      "headings": [
+        "H2:指南",
+        "H1:执行与验收 ​"
+      ],
+      "images": 0,
+      "imagesWithoutAlt": 0,
+      "emptyLinks": 0,
+      "canonical": "https://maxid.github.io/dsh-kanban-master/guide/execution/",
+      "metaDescription": "DSH 的统一任务中心",
+      "overflow": false,
+      "mobile": {
+        "overflow": false,
+        "width": 390,
+        "viewport": 390
+      }
+    },
+    {
+      "path": "/dsh-kanban-master/guide/limitations",
+      "title": "已知限制 | dsh-kanban-master",
+      "lang": "zh-CN",
+      "h1": 1,
+      "headings": [
+        "H2:指南",
+        "H1:已知限制 ​"
+      ],
+      "images": 0,
+      "imagesWithoutAlt": 0,
+      "emptyLinks": 0,
+      "canonical": "https://maxid.github.io/dsh-kanban-master/guide/limitations/",
+      "metaDescription": "DSH 的统一任务中心",
+      "overflow": false,
+      "mobile": {
+        "overflow": false,
+        "width": 390,
+        "viewport": 390
+      }
+    }
+  ],
+  "dark": {
+    "darkClass": true,
+    "bg": "rgb(29, 26, 22)",
+    "brand": "#b93d26"
+  },
+  "keyboard": {
+    "tag": "A",
+    "text": "Skip to content",
+    "outline": "auto"
+  },
+  "content": {
+    "zhGuideHtml": 8,
+    "enGuideHtml": 8,
+    "countsMatch": true,
+    "requiredTerms": {
+      "metrics": true,
+      "limitationsVisible": true
+    }
+  },
+  "lighthouse": "not run (no Lighthouse/PSI access; targets only)",
+  "notes": [
+    "Chrome channel headless audit; no axe-core/Lighthouse."
+  ]
+}
