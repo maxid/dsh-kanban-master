@@ -21,3 +21,14 @@
 - 凭据未接入 DSH secret store/OS keychain；模块仅拆分对象，未实现持久化加密。
 - 旧版具体差异说明只在 docs；没有 provider 级 settings 映射/凭据字段表。
 - 如需要完整外部同步，需把旧 taskboard 的 external-provider/sync/jira 客户端移植为独立适配器，并做真实/夹具端到端测试。
+
+## 适配器夹具与同步核心（清单1/2 补口）
+
+`src/host/external-sync.ts`：
+- `ExternalAdapter` 接口 `{provider, fetch(connection, credentials): Promise<ExternalItem[]>}`；`syncExternalItems(service, connection, credentials, adapter, now?)`。
+- Fixture adapter 可完全离线测试，无真实外部账号。
+- 同步：用 `externalItemKey(connectionId, projectId, type, id)` + task.externalKey 查找；新任务按 mappings 的 projectId→workspaceId 创建（origin external、tags ["external"]、externalSource url/status/assignedTo、status importStatus/backlog|todo、urgency→P0/P1/P2）；已有任务只更新未锁定字段（title/description/priority/externalSource），版本 +1，更新锁字段不改。
+- 失败：adapter.fetch 抛错时返回 `{ok:false,error}`，**不调用 store.mutate**、ledger 字节不变。无映射 project 计 skipped。
+- 凭据只传给 adapter 的 fetch，不序列化进 ledger / externalSource（测试包含 secret token 不存在于 snapshot JSON）。
+- `tests/external-sync.test.mjs` 2 项：fixture 创建2个（本地任务保留）→再同步 unchanged 2→改 title/urgency 更新2、本地任务不动；adapter 抛错 ledger 不变、locked title 不改、未映射跳过。`npm test` 141 tests / 140 pass / 1 skip。
+- 仍缺：没有真实 Jira/禅道/TAPD HTTP client；没有设置/HTTP/UI 触发入口；同步无自动重试/调度；`external sessions auto include` 仍未实现；credential store 仍未加密保存。
