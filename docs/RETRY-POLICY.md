@@ -26,5 +26,5 @@
 - 调 `resetRetryBudget(task)` 清 `transientRetries/continuationRound/noProgressStreak`，清 `waitingForHuman`/`waitingReason`，`task.version += 1`，写 `history` `retry_budget_reset`。
 - 若 `service.executionEngine` 已装配，随后 `engine.retry(latestExecutionId)` 发起新的 execution（返回 `{resumed:true,executionId}`）；无 engine 则 `resumed:false`（仅重置）。
 - UI 详情抽屉在 `waitingForHuman` 且最近 execution 为 failed/interrupted/canceled 时显示「继续并重置预算」按钮（`data-action="retry-continue"`）。
-- `tests/retry-continue.test.mjs` 3 项：重置审计/清 waiting；engine.retry 调用；非失败状态拒绝。`npm test` 118/118。
-- 仍未接：自动按 nextRetryAt 调度重试；engine.retry 仍失败时不会自动降级/再次提示；UI button 未新增 Chrome 场景（只 Node 服务测试）。
+- `tests/retry-continue.test.mjs` 3 项 + Chrome 用例第5项：重置审计/清 waiting；engine.retry 调用；非失败状态拒绝；点击「继续并重置预算」→ waitingForHuman false、retryState 清零、version 2、engine.retry("e-ui-failed")。`npm test` 119/119。
+- 仍未接：自动按 nextRetryAt 调度重试；engine.retry 仍失败时不会自动降级/再次提示。

@@ -105,6 +105,7 @@ function seedTasks() {
     base("t-ui-attention", "Eta follow up", "todo", { attention: "review" }),
     base("t-ui-scheduled", "Theta scheduled", "todo", { execution: { mode: "scheduled", cron: "*/5 * * * *", nextRunAt: now + 600_000 } }),
     base("t-ui-output", "Iota report", "in_review", { artifacts: [{ id: "a1", name: "report.md", path: "report.md" }], evidence: [{ id: "e1", text: "evidence text" }] }),
+    base("t-ui-retry", "Retry exhausted task", "in_progress", { waitingForHuman: true, waitingReason: "retry exhausted", retryState: { transientRetries: 3, continuationRound: 0, noProgressStreak: 0 }, executions: [{ id: "e-ui-failed", outcome: "failed", attempt: 1, errorMessage: "429 too many", errorCategory: "transient" }] }),
   ];
   for (let i = 0; i < 30; i += 1) tasks.push(base(`t-ui-bulk-${i}`, `Bulk task ${String(i).padStart(2, "0")}`, i % 2 === 0 ? "backlog" : "todo"));
   return tasks;
@@ -406,8 +407,36 @@ test("Chrome: side tab type, side pane, session-header button and floating summa
   await floatButton.waitFor();
   await floatButton.click();
   await page.locator(".km-float-card").waitFor();
-  await page.waitForFunction(() => /待验收 2 · 待处理 2/.test(document.querySelector(".km-float-card")?.textContent || ""));
-  assert.match(await page.locator(".km-float-card").innerText(), /运行中 2 · 最近 40/);
+  await page.waitForFunction(() => /待验收 2 · 待处理 3/.test(document.querySelector(".km-float-card")?.textContent || ""));
+  assert.match(await page.locator(".km-float-card").innerText(), /运行中 3 · 最近 41/);
   await page.locator(".km-float-card button").click();
   await page.locator(".km-float-card").waitFor({ state: "detached" });
+});
+
+
+test("Chrome: waiting-for-human failed task offers continue/reset-budget and calls engine.retry", async (t) => {
+  const fixture = await startFixture(t);
+  const retried = [];
+  fixture.service.executionEngine = { async retry(executionId) { retried.push(executionId); return { executionId: "e-ui-new", state: "queued" }; } };
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  const waitState = async (predicate, message) => {
+    for (let i = 0; i < 250; i += 1) { if (predicate(fixture.service.snapshot())) return; await new Promise((resolve) => setTimeout(resolve, 20)); }
+    throw new Error(message);
+  };
+  await page.goto(fixture.base + "/?task=t-ui-retry", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-drawer").waitFor();
+  assert.match(await page.locator(".km-drawer").innerText(), /retry exhausted/);
+  const button = page.locator('[data-action="retry-continue"]');
+  await button.waitFor();
+  await button.click();
+  await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-retry").waitingForHuman === false, "waitingForHuman was not cleared");
+  await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-retry").retryState?.transientRetries === 0, "retry budget was not reset");
+  assert.deepEqual(retried, ["e-ui-failed"]);
+  const task = fixture.service.snapshot().tasks.find((candidate) => candidate.id === "t-ui-retry");
+  assert.equal(task.version, 2);
+  assert.ok(task.history.some((entry) => entry.kind === "retry_budget_reset"));
 });
