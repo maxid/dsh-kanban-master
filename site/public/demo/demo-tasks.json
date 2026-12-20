@@ -1,0 +1,145 @@
+{
+  "note": "Synthetic demo data for screenshots and docs. Not real cards, sessions or personal paths.",
+  "generatedAt": "2026-11-03T08:28:52.136Z",
+  "tasks": [
+    {
+      "schemaVersion": 3,
+      "id": "demo-design",
+      "title": "梳理任务中心的信息架构",
+      "description": "合成演示任务（无真实数据）",
+      "prompt": "",
+      "workspaceId": "demo-workspace",
+      "status": "done",
+      "blocked": false,
+      "priority": "P1",
+      "tags": [
+        "demo"
+      ],
+      "origin": "manual",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136
+    },
+    {
+      "schemaVersion": 3,
+      "id": "demo-schema",
+      "title": "为统一账本写迁移与回滚",
+      "description": "合成演示任务（无真实数据）",
+      "prompt": "",
+      "workspaceId": "demo-workspace",
+      "status": "in_review",
+      "blocked": false,
+      "priority": "P1",
+      "tags": [
+        "demo"
+      ],
+      "origin": "manual",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136,
+      "checklist": [
+        {
+          "id": "demo-c1",
+          "text": "备份旧账本",
+          "checked": true
+        },
+        {
+          "id": "demo-c2",
+          "text": "真实验收",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "schemaVersion": 3,
+      "id": "demo-ui",
+      "title": "统一看板：看板与列表视图",
+      "description": "合成演示任务（无真实数据）",
+      "prompt": "",
+      "workspaceId": "demo-workspace",
+      "status": "in_progress",
+      "blocked": false,
+      "priority": "P0",
+      "tags": [
+        "demo"
+      ],
+      "origin": "manual",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136,
+      "claimedBy": "demo-session-ui"
+    },
+    {
+      "schemaVersion": 3,
+      "id": "demo-busy",
+      "title": "修复观察扫描的计数边界",
+      "description": "合成演示任务（无真实数据）",
+      "prompt": "",
+      "workspaceId": "demo-workspace",
+      "status": "todo",
+      "blocked": false,
+      "priority": "P2",
+      "tags": [
+        "demo"
+      ],
+      "origin": "manual",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136
+    },
+    {
+      "schemaVersion": 3,
+      "id": "demo-blocked",
+      "title": "多仓 worktree 合并演练",
+      "description": "合成演示任务（无真实数据）",
+      "prompt": "",
+      "workspaceId": "demo-workspace",
+      "status": "todo",
+      "blocked": true,
+      "priority": "P1",
+      "tags": [
+        "demo"
+      ],
+      "origin": "manual",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136
+    },
+    {
+      "schemaVersion": 3,
+      "id": "demo-backlog",
+      "title": "考虑审批倒计时与 hold",
+      "description": "合成演示任务（无真实数据）",
+      "prompt": "",
+      "workspaceId": "demo-workspace",
+      "status": "backlog",
+      "blocked": false,
+      "priority": "P3",
+      "tags": [
+        "demo"
+      ],
+      "origin": "manual",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136
+    }
+  ]
+}

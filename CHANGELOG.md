@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 - INT-404（部分）：全量 check 106/106、bench:ledger 1,000任务记录、npm audit 0、rehearsal、站点 build；M4 发布就绪报告与 0.1.0 release notes 草稿；多项 P0/P1 缺口明示，不可发布。
+- DOC-03（部分）：`site/scripts/generate-assets.mjs` 合成 demo JSON、4 张 SVG 图、OG PNG、favicon、docs 站首页浅/深/窄截图；嵌入图带 alt/尺寸/lazy；site build+quality gate+audit 通过。未生成统一 UI 截图。
 - DOC-05（部分）：site/scripts/site-audit.mjs + docs/site-audit-results.json 基础 a11y（h1/alt/空链接）、390px 无溢出、暗色、键盘首个 Tab、中英结构一致性；Lighthouse 未测，内容负责人评审未做，DOC-03 资产缺。
 - DOC-04（部分）：GitHub Pages workflow（build+deploy artifact）、sitemap/robots/canonical/og:url/robots meta、`site/scripts/check-site.mjs` 质量门（`npm run docs:check`）、部署说明；本地 build+sitemap+gate 通过，未实际线上部署。
 - DOC-02：站点中英内容架构重写——installation/core concepts/execution & acceptance/rollback/limitations、API/tools/settings/security、contributing，导航与sidebar更新；site build 1.24s 预检补偿；无旧站截图。

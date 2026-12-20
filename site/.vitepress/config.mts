@@ -10,7 +10,12 @@ export default defineConfig({
   cleanUrls: true,
   srcExclude: ['README.md'],
   lastUpdated: true,
-  head: [['meta', { name: 'theme-color', content: '#b93d26' }], ['meta', { name: 'robots', content: 'index,follow' }]],
+  head: [
+    ['meta', { name: 'theme-color', content: '#b93d26' }], ['meta', { name: 'robots', content: 'index,follow' }],
+    ['link', { rel: 'icon', href: '/dsh-kanban-master/favicon.svg', type: 'image/svg+xml' }],
+    ['meta', { property: 'og:image', content: 'https://maxid.github.io/dsh-kanban-master/og-cover.png' }],
+    ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
+  ],
   locales: {
     root: { label: '简体中文', lang: 'zh-CN', title: 'dsh-kanban-master', description: 'DSH 的统一任务中心' },
     en: { label: 'English', lang: 'en-US', title: 'dsh-kanban-master', description: 'The unified task center for DSH', link: '/en/' },

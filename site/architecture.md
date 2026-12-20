@@ -7,3 +7,9 @@
 - **兼容窗口**：旧两个前缀只读 200，写请求 405。
 
 完整设计和任务规范在仓库 `docs/design/`。
+
+
+<figure>
+<img src="/architecture.svg" alt="统一任务中心架构：TaskCenterService、HTTP/SSE、统一 UI、观察、执行与 Git 隔离，唯一真相账本。" width="1200" height="680" loading="lazy">
+<figcaption>新绘制架构图；合成设计图，无真实数据。</figcaption>
+</figure>
