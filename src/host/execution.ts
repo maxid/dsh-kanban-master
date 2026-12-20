@@ -14,6 +14,7 @@ import { TaskCenterError, type TaskCenterService } from "./task-center.js";
 import { assertTaskVersion } from "./ledger-store.js";
 import { DEFAULT_RETRY_POLICY, applyRetryDecision, planRetry, type RetryPolicy } from "./retry-policy.js";
 import type { RunSupervisor } from "./run-supervisor.js";
+import { planResume } from "./checkpoint.js";
 
 export interface ExecutionCompletion { ok: boolean; error?: string }
 
@@ -176,13 +177,41 @@ export class ExecutionEngine {
         if (!acquired) throw new Error("execution lease is held by another instance");
         this.#startLeaseHeartbeat(executionId);
       }
+      let prompt = buildExecutionPrompt(task);
+      const isContinuation = Number(record.continuationRound) > 0 || typeof record.resumeSessionId === "string";
+      if (isContinuation) {
+        const plan = planResume(task, { id: executionId, sessionId: record.resumeSessionId ?? record.sessionId }, {
+          sessionAvailable: true, runId: executionId, attempt: Number(record.attempt) || 1,
+        });
+        if (plan.strategy === "no-work") {
+          await this.service.store.mutate("execution.no_work", (draft: any) => {
+            const target = draft.tasks.find((candidate: TaskV3) => candidate.id === taskId) as TaskV3 | undefined;
+            const execution = target?.executions.find((candidate: any) => candidate?.id === executionId) as Record<string, any> | undefined;
+            if (target === undefined || execution === undefined || execution.outcome !== "queued") return;
+            execution.checkpoint = plan.checkpoint;
+            execution.outcome = "succeeded"; execution.endedAt = this.#now(); execution.noWork = true;
+            if (target.status === "todo" && !target.lockedFields.includes("status")) transitionTask(target, "in_progress", "agent", this.#now());
+            if (target.status === "in_progress" && !target.lockedFields.includes("status")) transitionTask(target, "in_review", "agent", this.#now());
+            delete target.claimedBy; delete target.claimedAt; target.updatedAt = this.#now();
+          });
+          await this.#releaseLease(executionId);
+          this.#active.delete(executionId);
+          void this.#pump();
+          return;
+        }
+        prompt = plan.prompt;
+        await this.service.store.mutate("execution.checkpoint", (draft: any) => {
+          const execution = draft.tasks.flatMap((candidate: any) => candidate.executions ?? []).find((row: any) => row?.id === executionId);
+          if (execution !== undefined) execution.checkpoint = plan.checkpoint;
+        });
+      }
       let handle: ExecutionHandle;
       try {
         handle = await this.backend.start({
           task: structuredClone(task), executionId, attempt: Number(record.attempt) || 1,
           continuationRound: Number(record.continuationRound) || 0,
           ...(typeof record.resumeSessionId === "string" ? { resumeSessionId: record.resumeSessionId } : {}),
-          prompt: buildExecutionPrompt(task),
+          prompt,
         });
       } catch (error) {
         await this.#markFailedBeforeSession(executionId, taskId, error);

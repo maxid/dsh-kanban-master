@@ -20,3 +20,13 @@
 - 未接入 ExecutionEngine.resume/ExecutionStartRequest：`planResume` 生成的 prompt/session 尚未被派发路径消费；checkpoint 未持久化到 execution.record。
 - “无剩余工作直接 in_review”只在计划层返回 no-work，未自动执行状态迁移。
 - comment 截断/敏感信息脱敏用了 observation 的 redactSecrets，但没有对完整执行报告所有字段做独立审计。
+
+## Engine 接入（INT-319）
+
+`ExecutionEngine.#dispatch` 对 continuation（`continuationRound > 0` 或 `resumeSessionId`）调用 `planResume(task, {id: executionId, sessionId: record.resumeSessionId ?? record.sessionId}, {sessionAvailable:true, runId: executionId, attempt})`：
+- 把 `plan.prompt` 作为 backend.start 的 prompt（含 `续跑 runId=… attempt=…` 与交接包：DoD/报告/错误/分支/评论；要求先核对、不要重做）。
+- `plan.checkpoint` 持久到 `execution.checkpoint`。
+- `plan.strategy === "no-work"`：不调用 backend；store mutate 把 execution 置 `outcome:"succeeded"`、`noWork:true`，任务（非 locked）`in_progress→in_review`，清 claim，释放 lease，不产生额外轮次。
+- 非 continuation 的普通 start 仍使用 `buildExecutionPrompt`（含验收退回原因）；auto retry 的 transient 失败无 resumeFrom，不走 handoff。
+- `tests/engine-handoff.test.mjs` 2 项：resume prompt 含 runId/attempt/DoD/不要重做，execution.checkpoint 持久 pending 项；全 checklist 勾完 + 无 nextSteps 时 backend request 0、outcome succeeded/noWork/in_review。`npm test` 129/129。
+- 仍未接真实 session 日志：lastSeq/lastTurn 仍由 source 提供（Engine 调用 planResume 未传 source），无 ctx.agents.resume 真实会话行为变化（DshBackend 已优先 resume）。
