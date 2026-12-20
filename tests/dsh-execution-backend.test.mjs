@@ -111,3 +111,22 @@ test("fake-agents Engine end-to-end: execution.start → in_review → done, and
   assert.match(failed.waitingReason, /429 too many/);
   assert.equal(failed.executions[0].outcome, "failed");
 });
+
+test("host entry wires ExecutionEngine with maxConcurrent 3 when agents are injected", async (t) => {
+  const previous = process.env.DSH_HOME;
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "kanban-dsh-entry-"));
+  process.env.DSH_HOME = home;
+  t.after(() => { if (previous === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previous; fs.rmSync(home, { recursive: true, force: true }); });
+  const mod = await import("../lib/index.js");
+  const fake = fakeAgents();
+  let service;
+  mod.apply({
+    logger: { info() {}, warn() {} }, provide: (_name, value) => { service = value; }, effect: () => {},
+    inject: (deps, callback) => {
+      if (deps[0] === "agents") callback({ agents: fake.agents, effect: (inner) => { inner(); } });
+    },
+  });
+  assert.equal(typeof service.executionEngine?.startTask, "function");
+  assert.equal(service.executionEngine.maxConcurrent, 3);
+  await service.ready();
+});

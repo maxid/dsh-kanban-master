@@ -16,9 +16,9 @@
 
 ## 测试
 
-`tests/dsh-execution-backend.test.mjs` 4 项：事件结果映射；create/followup/cancel/isAlive/完成/dispose；resume 优先 & resume 失败回退 create；fake-agents 的 Engine 端到端（execution.start→in_review→accept→done；error outcome→failed+waitingForHuman+reason 含 429）。
+`tests/dsh-execution-backend.test.mjs` 5 项：事件结果映射；create/followup/cancel/isAlive/完成/dispose；resume 优先 & resume 失败回退 create；fake-agents 的 Engine 端到端（execution.start→in_review→accept→done；error outcome→failed+waitingForHuman+reason 含 429）。
 `tests/task-center-api.test.mjs` 的 host entry 测试更新了 agents 注入分支（无 agents 时安全降级）。
-`npm test` 114/114。
+`npm test` 115/115。
 
 ## 仍未验证/限制
 
