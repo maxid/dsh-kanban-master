@@ -38,7 +38,7 @@ function multiRepo(t) {
   return { root, nested };
 }
 
-test("bounded discovery lists root+nested repos, respects maxDepth/maxRepos, and finds pure-container repos", (t) => {
+test("bounded discovery lists root+nested repos, respects maxDepth/maxRepos, and finds pure-container repos", async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "kanban-discover-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   initRepo(root, "root.txt", "r\n");
@@ -58,6 +58,12 @@ test("bounded discovery lists root+nested repos, respects maxDepth/maxRepos, and
   initRepo(path.join(container, "repo", "a"), "a.txt", "a\n");
   const pure = discoverRepos(container);
   assert.deepEqual(pure.repos.map((repo) => repo.repo), ["repo/a"]);
+  const face = createGitFace();
+  const pureMirror = await prepareMirror(face, container, "t-pure", "Pure container");
+  assert.equal(pureMirror.repos.length, 1);
+  assert.equal(pureMirror.repos[0].repo, "repo/a");
+  assert.equal(pureMirror.repos[0].worktreePath, path.join(container, ".dsh-worktrees", "t-pure", "repo", "a"));
+  assert.equal(fs.existsSync(pureMirror.repos[0].worktreePath), true);
 });
 
 test("a root+nested mirror shares branch, mirrors paths, collects per-repo facts, merges both and cleans children first", async (t) => {
