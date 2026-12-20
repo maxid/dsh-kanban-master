@@ -61,5 +61,6 @@ export default defineConfig({
     const href = `${SITE_ORIGIN}${SITE_BASE}${path}`
     return [['link', { rel: 'canonical', href }], ['meta', { property: 'og:url', content: href }], ['meta', { property: 'og:type', content: 'website' }]]
   },
+  transformHtml(html) { return html.replace(/id="VPContent"/, 'id="VPContent" role="main"') },
   ignoreDeadLinks: false,
 })

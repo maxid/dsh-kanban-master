@@ -35,3 +35,13 @@
 ## 结论
 
 基础结构/移动/暗色/基础 a11y 自动检查可用；**DOC-05 完整验收未通过**，需补 Lighthouse 实测、完整 a11y 审核、人工内容评审与 DOC-03 资产。
+
+
+## Lighthouse 实测（补口）
+
+- 2026-12-20：`npm install --save-dev lighthouse`（13.9.1），`npm run docs:build`，本地 `vite preview`（built site）。
+- 移动端 Lighthouse（Chrome headless，`--only-categories=performance,accessibility,best-practices,seo`）；结果 JSON 已存 [lighthouse-mobile.json](./lighthouse-mobile.json)。
+- 初轮 score：performance 100 / accessibility 98 / best-practices 100 / seo 100；唯一 a11y 失败 = `landmark-one-main`（VitePress `VPContent` 是 div）。
+- 修复：`site/.vitepress/config.mts` 加 `transformHtml` 给 `id="VPContent"` 加 `role="main"`（构建期所有页）。重启 preview 后重测：**100 / 100 / 100 / 100**。
+- 注：第一次重测 best-practices 96 是 preview server 仍 serve 旧 index（assets 404 console error），重启 preview 后恢复 100；重测步骤与分数已记录。
+- 这满足清单3的「Lighthouse 性能/SEO/可访问性结果目标记录」（移动端本次本地成绩；未测 desktop profile / 线上 Pages URL）。
