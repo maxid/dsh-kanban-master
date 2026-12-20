@@ -20,3 +20,11 @@
 - 与 ExecutionEngine 派发路径的 lease 校验（dispatch 前 acquire+心跳、CAS 双派发防护）未接入；RunSupervisor 目前独立模块。
 - 真实 DSH session-auto-resume 的接口对接只是选项级仲裁，未验证真实宿主行为。
 - 现有 ExecutionEngine.reconcile 逻辑与 supervisor.reconcile 未合并。
+
+## Engine 接入（INT-318，main 之后）
+
+- `ExecutionEngine.supervisor?: RunSupervisor`。`#dispatch` 在 backend.start 前 `supervisor.acquire(executionId)`；acquired=false → 抛 "execution lease is held by another instance" → 走失败结算（不启动 backend，不双派发）。
+- 获取成功后每 `Math.max(1000, leaseMs/3)` ms 调 `supervisor.heartbeat(executionId)`（timer unref）；`#settle` finally / `stop` / backend.start 失败 / 外层异常都会 `supervisor.release(executionId)` 并清 heartbeat timer。
+- `index.ts`：创建 `RunSupervisor({service, engine, backend})` 并赋给 `engine.supervisor`；`engine.reconcile()` 后再 `await supervisor.reconcile()`，然后 `schedulePendingRetries`。
+- 测试：`tests/engine-lease-integration.test.mjs` 5 项：dispatch lease owner/expires、运行中 heartbeat 续期（clock 从 1000→5000，expiresAt 5300）、settle 后 lease 清、stop 清 lease、foreign live lease 阻止 dispatch（backend 0 request、failed/lease error）、host entry wiring 挂 supervisor。`npm test` 127/127。
+- 仍缺：真实多实例/跨进程租约竞争未演练；lease 冲突被记为 failed+waitingForHuman（未自动重排重试）；RunSupervisor 的 reconcile 之后只 adopt 现有 running/isAlive，不会把 expired 后需 resume 的队列自动排队（沿用 engine reconcile）。

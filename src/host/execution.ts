@@ -13,6 +13,7 @@ import { transitionTask } from "../shared/task-domain.js";
 import { TaskCenterError, type TaskCenterService } from "./task-center.js";
 import { assertTaskVersion } from "./ledger-store.js";
 import { DEFAULT_RETRY_POLICY, applyRetryDecision, planRetry, type RetryPolicy } from "./retry-policy.js";
+import type { RunSupervisor } from "./run-supervisor.js";
 
 export interface ExecutionCompletion { ok: boolean; error?: string }
 
@@ -68,6 +69,9 @@ export class ExecutionEngine {
   readonly #retryPolicy: RetryPolicy | undefined;
   readonly #scheduleTimer: (callback: () => void, delayMs: number) => (() => void) | void;
   readonly #pendingRetryTimers = new Map<string, () => void>();
+  readonly #leaseHeartbeats = new Map<string, ReturnType<typeof setInterval>>();
+  /** Optional INT-311 lease supervisor; when attached, dispatch acquires a lease and renews it. */
+  supervisor?: RunSupervisor;
   #pumping = false;
 
   constructor(options: ExecutionEngineOptions) {
@@ -128,6 +132,20 @@ export class ExecutionEngine {
     return { executionId: outcome.result, state: this.#active.size < this.maxConcurrent && this.#queue.length > 0 ? "queued" : "queued" };
   }
 
+  #startLeaseHeartbeat(executionId: string): void {
+    if (this.supervisor === undefined) return;
+    const interval = Math.max(1000, Math.floor(this.supervisor.leaseMs / 3));
+    const timer = setInterval(() => { void this.supervisor?.heartbeat(executionId).catch(() => {}); }, interval);
+    (timer as any).unref?.();
+    this.#leaseHeartbeats.set(executionId, timer);
+  }
+  async #releaseLease(executionId: string): Promise<void> {
+    const timer = this.#leaseHeartbeats.get(executionId);
+    if (timer !== undefined) clearInterval(timer);
+    this.#leaseHeartbeats.delete(executionId);
+    try { await this.supervisor?.release(executionId); } catch { /* lease owner might have changed */ }
+  }
+
   async #pump(): Promise<void> {
     if (this.#pumping) return;
     this.#pumping = true;
@@ -153,6 +171,11 @@ export class ExecutionEngine {
       const task = snapshot.tasks.find((candidate: TaskV3) => candidate.id === taskId) as TaskV3 | undefined;
       const record = task?.executions.find((execution: any) => execution?.id === executionId) as Record<string, any> | undefined;
       if (task === undefined || record === undefined) { this.#active.delete(executionId); return; }
+      if (this.supervisor !== undefined) {
+        const acquired = await this.supervisor.acquire(executionId);
+        if (!acquired) throw new Error("execution lease is held by another instance");
+        this.#startLeaseHeartbeat(executionId);
+      }
       let handle: ExecutionHandle;
       try {
         handle = await this.backend.start({
@@ -163,6 +186,7 @@ export class ExecutionEngine {
         });
       } catch (error) {
         await this.#markFailedBeforeSession(executionId, taskId, error);
+        await this.#releaseLease(executionId);
         this.#active.delete(executionId);
         void this.#pump();
         return;
@@ -190,6 +214,7 @@ export class ExecutionEngine {
       });
     } catch (error) {
       await this.#markFailedBeforeSession(executionId, taskId, error).catch(() => {});
+      await this.#releaseLease(executionId);
       this.#active.delete(executionId);
       void this.#pump();
     }
@@ -238,6 +263,7 @@ export class ExecutionEngine {
       });
       if (scheduled !== undefined) this.#scheduleAutoContinuation(executionId, scheduled.action, scheduled.delayMs);
     } finally {
+      await this.#releaseLease(executionId);
       this.#active.delete(executionId);
       void this.#pump();
     }
@@ -295,6 +321,7 @@ export class ExecutionEngine {
       task.updatedAt = this.#now();
       cancelled = true;
     });
+    await this.#releaseLease(executionId);
     this.#active.delete(executionId);
     void this.#pump();
     return cancelled;

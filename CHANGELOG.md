@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - INT-405：用户明确批准仅创建 GitHub tag `v0.1.0` 与 GitHub Release（0.1.0 技术预览），npm 未发布；发布说明链接迁移指南并公开已知 P0/P1 缺口。
 - INT-404（部分）：全量 check 106/106、bench:ledger 1,000任务记录、npm audit 0、rehearsal、站点 build；M4 发布就绪报告与 0.1.0 release notes 草稿；多项 P0/P1 缺口明示，生产就绪结论仍为未达到（随后由 INT-405 经用户批准仅作 GitHub 技术预览发布）。
 - INT-316 真实宿主尝试：隔离 DSH 0.3.0-rc.4 启动成功，execution.start 200 queued → 真实 agents.create/session → turn/end 错误 → failed+waitingForHuman；隔离 home 无 provider adapter/凭据故未成功模型回复。报告 docs/design/m3-host-validation.md。
+- INT-318：RunSupervisor lease 接入 ExecutionEngine（dispatch acquire、定时 heartbeat、settle/stop release；index 装配 supervisor + reconcile 后 adopt；foreign lease 阻止 dispatch）；tests/engine-lease-integration.test.mjs 5 项、npm test 127/127。
 - INT-317：ExecutionEngine retryPolicy 自动接线（#settle planRetry/applyRetryDecision；retry_transient 到期自动 retry、context 到期自动 resume；schedulePendingRetries 重启重挂 timer）；index 传 DEFAULT_RETRY_POLICY；tests/engine-retry.test.mjs 3 项、npm test 122/122。
 - INT-313 补口：`task.retry_continue` 重置预算/清 waitingForHuman（version+1）+ 可选 engine.retry；详情抽屉「继续并重置预算」按钮；tests/retry-continue.test.mjs 3 项 + Chrome 第5用例；npm test 119/119。
 - INT-316：`dsh-execution-backend.ts` 用真实 ctx.agents create/resume + followup/whenIdle/cancel/isAlive + session turn/end 映射；index.ts 在 agents 注入时装配 ExecutionEngine/backend；fake agents 集成测试+host-entry stub 更新；npm test 115/115（含 host-entry agents 注入测试）；真实模型宿主验证仍未做。

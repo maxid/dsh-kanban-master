@@ -14,6 +14,7 @@ import type { OwnerAdmissionConnection } from "./host/owner-auth.js";
 import { createObservationRunner } from "./host/observation.js";
 import { ExecutionEngine } from "./host/execution.js";
 import { DEFAULT_RETRY_POLICY } from "./host/retry-policy.js";
+import { RunSupervisor } from "./host/run-supervisor.js";
 import { createDshExecutionBackend, type DshAgentsLike } from "./host/dsh-execution-backend.js";
 import { resolveDshHome } from "./host/dsh-home.js";
 import { registerTaskboardTools, workspaceFace, type WorkspaceFace } from "./host/tools.js";
@@ -112,11 +113,13 @@ export function apply(ctx: HostContext): void {
     try {
       const backend = createDshExecutionBackend({ agents });
       const engine = new ExecutionEngine({ service, backend, maxConcurrent: 3, retryPolicy: DEFAULT_RETRY_POLICY });
+      const supervisor = new RunSupervisor({ service, engine, backend });
+      engine.supervisor = supervisor;
       service.executionEngine = engine;
       if (typeof agentCtx.effect === "function") {
         agentCtx.effect(() => () => { if (service.executionEngine === engine) delete service.executionEngine; }, "dsh-kanban-master: execution engine");
       }
-      void engine.reconcile().then(() => { try { engine.schedulePendingRetries(); } catch { /* best effort */ } }).catch(() => { /* queued runs can be retried after host restart */ });
+      void engine.reconcile().then(async () => { try { await supervisor.reconcile(); } catch { /* lease adoption is best effort */ } try { engine.schedulePendingRetries(); } catch { /* best effort */ } }).catch(() => { /* queued runs can be retried after host restart */ });
     } catch { ctx.logger?.warn?.("[dsh-kanban-master] execution engine wiring failed"); }
   });
 

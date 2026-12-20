@@ -1,6 +1,7 @@
 import type { TaskV3 } from "../shared/task-v3.js";
 import { type TaskCenterService } from "./task-center.js";
 import { type RetryPolicy } from "./retry-policy.js";
+import type { RunSupervisor } from "./run-supervisor.js";
 export interface ExecutionCompletion {
     ok: boolean;
     error?: string;
@@ -40,6 +41,8 @@ export declare class ExecutionEngine {
     readonly service: TaskCenterService;
     readonly backend: ExecutionBackend;
     readonly maxConcurrent: number;
+    /** Optional INT-311 lease supervisor; when attached, dispatch acquires a lease and renews it. */
+    supervisor?: RunSupervisor;
     constructor(options: ExecutionEngineOptions);
     get activeCount(): number;
     get queuedCount(): number;
