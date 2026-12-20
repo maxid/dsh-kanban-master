@@ -56,7 +56,9 @@
     "bench:ledger": "node scripts/bench-ledger.mjs",
     "migrate:v3": "node scripts/migrate-v3.mjs",
     "rehearsal": "node scripts/migration-rehearsal.mjs",
-    "drill:reliability": "npm run build && node scripts/reliability-drill.mjs"
+    "drill:reliability": "npm run build && node scripts/reliability-drill.mjs",
+    "docs:build": "cd site && npm run build",
+    "docs:dev": "cd site && npm run dev"
   },
   "dsh": {
     "bundle": {

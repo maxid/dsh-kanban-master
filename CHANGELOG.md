@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- DOC-01：独立 site/ VitePress 1.6 站骨架，base=/dsh-kanban-master/，zh 根/en 双语，自定义暖纸主题、local search、dark mode；`npm run docs:build`；site 不在 npm tarball；内容占位待 DOC-02/03。
 - INT-402（部分）：`transfer.ts` JSON 导出 envelope / import 严格预览 / merge-replace 应用 + backup / CSV 导出 / 附件 metadata 校验与 sha256(5MiB cap)；tests 4 项、npm test 106/106；模板/二进制附件/UI/设置导出未做。
 - INT-315（部分）：`scripts/reliability-drill.mjs` + `docs/reliability-drill-results.json`，覆盖分类策略 11 类与 lease 过期恢复指标；`npm run drill:reliability`；无真实 DSH 中断恢复演练，未接 Engine。
 - INT-314（部分）：`execution-group.ts` 持久 ExecutionGroup 字段/创建更新取消/删除任务；serial gateOn、parallel 组×全局×workspace×model 并发规划、halt/continue/paused/canceled、blockedBy、progress/blocked；tests 4 项、npm test 102/102；无 API/UI/Engine 接线。

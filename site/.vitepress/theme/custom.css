@@ -1,0 +1,26 @@
+:root {
+  --vp-c-brand-1: #b93d26;
+  --vp-c-brand-2: #9b2f1b;
+  --vp-c-brand-3: #b93d26;
+  --vp-c-bg: #f5eedc;
+  --vp-c-bg-alt: #eee3ca;
+  --vp-c-bg-soft: #f0e5d0;
+  --vp-c-divider: #cdbf9f;
+  --vp-c-text-1: #211d16;
+  --vp-font-family-base: "Iowan Old Style", "Songti SC", "Noto Serif CJK SC", Georgia, serif;
+  --vp-font-family-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+.dark {
+  --vp-c-bg: #1d1a16;
+  --vp-c-bg-alt: #29251f;
+  --vp-c-bg-soft: #2a251d;
+  --vp-c-divider: #5d5240;
+  --vp-c-text-1: #ede4d2;
+}
+body { background-image: repeating-linear-gradient(0deg, rgba(70,50,20,.035) 0 1px, transparent 1px 29px); }
+.VPHero .name { letter-spacing: -.04em; }
+.VPHero .text { max-width: 22ch; font-family: "Iowan Old Style", "Songti SC", Georgia, serif; }
+.VPFeature { border-top: 3px solid var(--vp-c-brand-1); border-radius: 0; box-shadow: 1px 2px 0 rgba(120,90,40,.18); }
+.vp-doc h1 { letter-spacing: -.02em; }
+.vp-doc table { display: table; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
