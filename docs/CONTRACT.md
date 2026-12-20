@@ -53,6 +53,11 @@ Base: `http://<DSH host>/task-center/api`。响应为 JSON（除 `/events`）。
 | `task.comment_add` | `id`, `ifVersion`, `body`（非空）；可选 `sessionId`（agent 调用时） | 更新后的 TaskV3（`comments` 追加 `{id, body, author, createdAt}`） |
 | `task.checklist` | `id`, `ifVersion`, `action`（`add`/`check`/`uncheck`）；`items?`（add，1..10 条 ≤200 字）、`itemId?`（check/uncheck）、`note?`（≤400） | 更新后的 TaskV3；勾选不会改变 status，archived 不可写 |
 | `task.delete` | `id`, `ifVersion` | 软删除后的 TaskV3：设置 `trashedAt`（不物理删除） |
+| `task.accept` | `id`, `ifVersion`, `confirmUnchecked?` | 人验收：in_review→done；未勾清单需 confirmUnchecked:true；写 accepted/reportExecutionId 审计 |
+| `task.reject` | `id`, `ifVersion`, `reason` | 人退回：in_review→in_progress；写 review.lastRejectionReason 与 history；下一次执行 prompt 带上它 |
+| `task.release` | `id`, `ifVersion` | 释放 in_progress 的 claim → todo（清 claimedBy） |
+| `execution.start` | `id`, `ifVersion?` | 需要 service.executionEngine；启动 ExecutionEngine 队列（未装配→501 not-configured） |
+| `execution.stop` / `execution.retry` / `execution.resume` | `executionId` | 停止 / 重试 failed|interrupted|canceled / 续跑前一 session |
 
 ### 错误码
 

@@ -10,6 +10,7 @@ import { chromium } from "playwright";
 import { LedgerStore } from "../lib/host/ledger-store.js";
 import { TaskCenterService } from "../lib/host/task-center.js";
 import { createTaskCenterRoutes } from "../lib/host/task-center-http.js";
+import { ExecutionEngine } from "../lib/host/execution.js";
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -272,4 +273,81 @@ test("Chrome: detail drawer covers observation & execution tasks, checklist/comm
   await page.getByRole("button", { name: "移至 待验收" }).click();
   await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-exec").status === "in_review", "execution task transition did not land");
   assert.deepEqual(external, [], "the page only talks to the same-origin owner API");
+});
+
+
+test("Chrome: acceptance confirmation, reject reason, execution start/stop/retry and release controls", async (t) => {
+  const fixture = await startFixture(t);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  const waitState = async (predicate, message) => {
+    for (let i = 0; i < 250; i += 1) { if (predicate(fixture.service.snapshot())) return; await new Promise((resolve) => setTimeout(resolve, 20)); }
+    throw new Error(message);
+  };
+  const requests = [], handles = [];
+  let sessionCounter = 0;
+  const backend = {
+    async start(request) {
+      requests.push(request);
+      const deferred = Promise.withResolvers();
+      const handle = { sessionId: `ui-session-${++sessionCounter}`, completion: deferred.promise, resolve: (outcome) => deferred.resolve(outcome), cancel: async () => {} };
+      handles.push(handle); return handle;
+    }, isAlive: () => false,
+  };
+  const engine = new ExecutionEngine({ service: fixture.service, backend, maxConcurrent: 1 });
+  fixture.service.executionEngine = engine;
+
+  await page.goto(fixture.base + "/?task=t-ui-review", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-drawer").waitFor();
+  assert.equal(await page.getByRole("button", { name: "验收通过" }).isEnabled(), true);
+  await page.getByRole("button", { name: "验收通过" }).click();
+  await page.getByRole("alert").filter({ hasText: "还有 1 项未勾选" }).waitFor();
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-review").status, "in_review");
+  await page.getByLabel("未勾完也确认验收").check();
+  await page.getByRole("button", { name: "验收通过" }).click();
+  await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-review").status === "done", "UI acceptance did not land");
+  const accepted = fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-review");
+  assert.equal(accepted.completionBasis, "user");
+  assert.equal(accepted.review.acceptedBy, "user");
+  assert.ok(accepted.history.some((entry) => entry.kind === "accepted"));
+
+  await page.goto(fixture.base + "/?task=t-ui-output", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-drawer").waitFor();
+  const rejectButton = page.getByRole("button", { name: "退回修改" });
+  assert.equal(await rejectButton.isDisabled(), true);
+  await page.getByLabel("退回原因").fill("Please add tests");
+  assert.equal(await rejectButton.isEnabled(), true);
+  await rejectButton.click();
+  await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-output").status === "in_progress", "UI reject did not land");
+  const rejected = fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-output");
+  assert.equal(rejected.review.lastRejectionReason, "Please add tests");
+  assert.ok(rejected.history.some((entry) => entry.kind === "rejected" && entry.note === "Please add tests"));
+
+  await page.goto(fixture.base + "/?task=t-ui-progress", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-drawer").waitFor();
+  await page.getByRole("button", { name: "释放认领" }).click();
+  await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-progress").status === "todo", "release did not clear the claim");
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-progress").claimedBy, undefined);
+
+  await page.goto(fixture.base + "/?task=t-ui-todo", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-drawer").waitFor();
+  await page.getByRole("button", { name: "立即执行" }).click();
+  await waitState(() => requests.length === 1, "backend request did not start");
+  await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-todo").status === "in_progress", "execution did not start");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator(".km-drawer").waitFor();
+  await page.getByRole("button", { name: "停止" }).click();
+  await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-todo").status === "todo", "stop did not return task to todo");
+  await page.getByRole("button", { name: "重试" }).click();
+  await waitState(() => requests.length === 2, "retry did not dispatch");
+  handles[1].resolve({ ok: true });
+  await engine.waitForIdle();
+  await page.goto(fixture.base + "/?task=t-ui-todo", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-drawer").waitFor();
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-todo").status, "in_review");
+  await page.getByRole("button", { name: "验收通过" }).click();
+  await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-todo").status === "done", "post-execution acceptance did not land");
 });

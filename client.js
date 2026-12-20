@@ -136,11 +136,14 @@ window.__ModuleLoader__.load({
         h("small", null, `v${task.version}`));
     }
 
-    function DetailDrawer({ task, tasks, busy, onClose, onMove, onChecklist, onComment }) {
+    function DetailDrawer({ task, tasks, busy, onClose, onMove, onChecklist, onComment, onAccept, onReject, onExecution, onRelease }) {
       const [note, setNote] = useState("");
       const [sending, setSending] = useState(false);
+      const [confirmUnchecked, setConfirmUnchecked] = useState(false);
+      const [rejectReason, setRejectReason] = useState("");
+      const [actionHint, setActionHint] = useState("");
       const closeRef = useRef(null);
-      useEffect(() => { setNote(""); }, [task.id]);
+      useEffect(() => { setNote(""); setConfirmUnchecked(false); setRejectReason(""); setActionHint(""); }, [task.id]);
       useEffect(() => { if (closeRef.current) closeRef.current.focus(); }, [task.id]);
       useEffect(() => {
         const onKey = (event) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } };
@@ -148,9 +151,10 @@ window.__ModuleLoader__.load({
         return () => window.removeEventListener("keydown", onKey);
       }, [onClose]);
       if (!task) return null;
-      const transitions = (TRANSITIONS[task.status] || []);
+      const transitions = (TRANSITIONS[task.status] || []).filter((to) => to !== "done");
       const blocked = (task.blockedBy || []).map((id) => tasks.find((candidate) => candidate.id === id) || { id, title: id, status: "missing" });
       const checklist = task.checklist || [];
+      const unchecked = checklist.filter((item) => !item.checked).length;
       const comments = task.comments || [];
       const executions = task.executions || [];
       const goal = task.goal || null;
@@ -202,7 +206,40 @@ window.__ModuleLoader__.load({
           h("div", { className: "km-actions", style: { marginTop: "14px" } },
             transitions.map((to) => h("button", { key: to, type: "button", className: "km-btn km-move", disabled: busy || task.trashedAt !== undefined,
               onClick: () => onMove(task, to) }, `移至 ${statusLabel(to)}`)),
-            task.trashedAt !== undefined ? h("span", { className: "km-inline" }, "该任务在回收站，只读查看。") : null),
+            task.trashedAt !== undefined ? h("span", { className: "km-inline" }, "该任务在回收站，只读查看。") : null,
+            (() => {
+              const latest = executions[executions.length - 1];
+              const active = [...executions].reverse().find((execution) => execution && (execution.outcome === "running" || execution.outcome === "queued"));
+              const canStart = task.status === "todo" && active === undefined && task.trashedAt === undefined;
+              const canStop = active !== undefined;
+              const canRetry = latest !== undefined && ["failed", "interrupted", "canceled"].includes(latest.outcome) && active === undefined;
+              const canResume = latest !== undefined && latest.outcome === "succeeded" && active === undefined;
+              const canRelease = task.status === "in_progress" && task.claimedBy !== undefined;
+              if (!canStart && !canStop && !canRetry && !canResume && !canRelease) return null;
+              return h("span", { className: "km-actions", "data-section": "execution-actions", style: { marginLeft: "10px" } },
+                canStart ? h("button", { type: "button", className: "km-btn", "data-action": "execution-start", disabled: busy, onClick: () => onExecution(task, "start") }, "立即执行") : null,
+                canStop ? h("button", { type: "button", className: "km-btn", "data-action": "execution-stop", disabled: busy, onClick: () => onExecution(task, "stop", active.id) }, "停止") : null,
+                canRetry ? h("button", { type: "button", className: "km-btn", "data-action": "execution-retry", disabled: busy, onClick: () => onExecution(task, "retry", latest.id) }, "重试") : null,
+                canResume ? h("button", { type: "button", className: "km-btn", "data-action": "execution-resume", disabled: busy, onClick: () => onExecution(task, "resume", latest.id) }, "续跑") : null,
+                canRelease ? h("button", { type: "button", className: "km-btn", "data-action": "release", disabled: busy, onClick: () => onRelease(task) }, "释放认领") : null);
+            })()),
+          task.status === "in_review" ? h("div", { className: "km-acceptance-panel", "data-section": "acceptance-actions", style: { marginTop: "12px" } },
+            unchecked > 0 ? h(React.Fragment, null,
+              h("p", { role: "note" }, `还有 ${unchecked} 项验收清单未勾选。`),
+              h("label", { className: "km-toggle" }, h("input", { type: "checkbox", checked: confirmUnchecked, disabled: busy, "aria-label": "未勾完也确认验收", onChange: (event) => setConfirmUnchecked(event.target.checked) }), "未勾完也确认验收")) : h("p", null, "验收清单已全部勾选。"),
+            h("div", { className: "km-actions", style: { marginTop: "8px" } },
+              h("button", { type: "button", className: "km-btn km-accept", "data-action": "accept", disabled: busy || task.trashedAt !== undefined, onClick: async () => {
+                if (unchecked > 0 && !confirmUnchecked) { setActionHint(`还有 ${unchecked} 项未勾选：请先勾选，或勾选「未勾完也确认验收」。`); return; }
+                setActionHint("");
+                const ok = await onAccept(task, confirmUnchecked);
+                if (ok) setConfirmUnchecked(false);
+              } }, "验收通过"),
+              h("button", { type: "button", className: "km-btn km-reject", "data-action": "reject", disabled: busy || !rejectReason.trim(), onClick: async () => {
+                const ok = await onReject(task, rejectReason.trim());
+                if (ok) setRejectReason("");
+              } }, "退回修改")),
+            h("input", { className: "km-select", style: { width: "100%", marginTop: "8px" }, "aria-label": "退回原因", placeholder: "退回原因（验收不通过时填写）", value: rejectReason, disabled: busy, maxLength: 4000, onChange: (event) => setRejectReason(event.target.value) }),
+            actionHint ? h("p", { className: "km-error-detail", role: "alert", style: { color: "var(--km-red)" } }, actionHint) : null) : null,
           section("overview", "目标与来源会话",
             h(React.Fragment, null,
               goal && goal.text ? h("p", null, `${goal.text}（${goal.status || "active"}${goal.source ? ` · ${goal.source}` : ""}）`) : null,
@@ -366,6 +403,49 @@ window.__ModuleLoader__.load({
         } catch (error) { setToast(`评论未添加：${error instanceof Error ? error.message : String(error)}`); return false; }
         finally { setBusy(false); }
       };
+      const acceptTask = async (task, confirmUnchecked) => {
+        if (busy) return false;
+        setBusy(true);
+        try {
+          await requestJson("/task-center/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.accept", payload: { id: task.id, ifVersion: task.version, confirmUnchecked: confirmUnchecked === true } }) });
+          setToast(`已验收通过「${task.title || task.id}」——done 只能由人确认。`);
+          await load(true);
+          return true;
+        } catch (error) { setToast(`验收未通过：${error instanceof Error ? error.message : String(error)}`); return false; }
+        finally { setBusy(false); }
+      };
+      const rejectTask = async (task, reason) => {
+        if (busy) return false;
+        setBusy(true);
+        try {
+          await requestJson("/task-center/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.reject", payload: { id: task.id, ifVersion: task.version, reason } }) });
+          setToast("已退回修改，退回原因会进入下一轮执行提示。");
+          await load(true);
+          return true;
+        } catch (error) { setToast(`退回未完成：${error instanceof Error ? error.message : String(error)}`); return false; }
+        finally { setBusy(false); }
+      };
+      const executionAction = async (task, action, executionId) => {
+        if (busy) return;
+        setBusy(true);
+        try {
+          const payload = action === "start" ? { id: task.id, ifVersion: task.version } : { executionId };
+          await requestJson("/task-center/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: `execution.${action}`, payload }) });
+          setToast({ start: "已加入执行队列。", stop: "已停止执行。", retry: "已重试执行。", resume: "已请求续跑。" }[action] || "执行操作已提交。");
+          await load(true);
+        } catch (error) { setToast(`执行操作未完成：${error instanceof Error ? error.message : String(error)}`); }
+        finally { setBusy(false); }
+      };
+      const releaseClaim = async (task) => {
+        if (busy) return;
+        setBusy(true);
+        try {
+          await requestJson("/task-center/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.release", payload: { id: task.id, ifVersion: task.version } }) });
+          setToast("已释放认领。");
+          await load(true);
+        } catch (error) { setToast(`释放未完成：${error instanceof Error ? error.message : String(error)}`); }
+        finally { setBusy(false); }
+      };
       const onDragStart = (event, task) => { setDragging(task.id); try { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.effectAllowed = "move"; } catch { /* ignore */ } };
       const onDrop = async (event, status) => { event.preventDefault(); setDropTarget(null); const id = dragging || event.dataTransfer.getData("text/plain"); setDragging(null); const task = tasks.find((candidate) => candidate.id === id); if (task && task.status !== status) await moveTask(task, status); };
       const focusTask = focusId ? tasks.find((task) => task.id === focusId) : null;
@@ -436,7 +516,7 @@ window.__ModuleLoader__.load({
         h("nav", { className: "km-tabs", role: "tablist", "aria-label": "任务视图" }, columns),
         h(Toolbar, { query, setQuery, blockedOnly, setBlockedOnly, sortBy, setSortBy, workspaceFilter, setWorkspaceFilter, workspaces }),
         state.loading ? null : body,
-        focusTask ? h(DetailDrawer, { task: focusTask, tasks, busy, onClose: () => setFocusId(null), onMove: moveTask, onChecklist: toggleChecklist, onComment: addComment }) : null,
+        focusTask ? h(DetailDrawer, { task: focusTask, tasks, busy, onClose: () => setFocusId(null), onMove: moveTask, onChecklist: toggleChecklist, onComment: addComment, onAccept: acceptTask, onReject: rejectTask, onExecution: executionAction, onRelease: releaseClaim }) : null,
         toast ? h("div", { className: "km-toast", role: "status" }, toast) : null);
     }
 

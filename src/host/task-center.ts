@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import type { TaskActor, TaskPriority, TaskStatus, TaskV3, TaskOrigin } from "../shared/task-v3.js";
 import type { TaskLedgerV3 } from "../shared/ledger-v3.js";
 import type { ObservationRunner } from "./observation.js";
+import type { ExecutionEngine } from "./execution.js";
 import { TASK_ORIGINS, TASK_PRIORITIES, TASK_STATUSES } from "../shared/task-v3.js";
 import {
   TaskDomainError,
@@ -64,6 +65,7 @@ export class TaskCenterService {
   #init: Promise<void> | undefined;
   #closed = false;
   observationRunner?: ObservationRunner;
+  executionEngine?: ExecutionEngine;
 
   constructor(options: { store: LedgerStore; now?: () => number }) {
     this.store = options.store;
@@ -109,6 +111,13 @@ export class TaskCenterService {
         case "task.claim": return await this.#claim(payload);
         case "task.comment_add": return await this.#comment(payload, actorKind);
         case "task.checklist": return await this.#checklist(payload, actorKind);
+        case "task.accept": return await this.#accept(payload, actorKind);
+        case "task.reject": return await this.#reject(payload, actorKind);
+        case "task.release": return await this.#release(payload);
+        case "execution.start": return await this.#executionStart(payload);
+        case "execution.stop": return await this.#executionStop(payload);
+        case "execution.retry": return await this.#executionRetry(payload);
+        case "execution.resume": return await this.#executionResume(payload);
         case "task.delete": return await this.#delete(payload);
         case "observation.scan.start": {
           if (this.observationRunner === undefined) {
@@ -338,6 +347,89 @@ export class TaskCenterService {
       return structuredClone(task);
     });
     return { data: out.result, revision: out.revision };
+  }
+
+  async #accept(payload: Record<string, unknown>, actorKind: ActorKind): Promise<DispatchResult<TaskV3>> {
+    if (actorKind !== "user") throw new TaskCenterError("human-only-done", "done is a human-only acceptance action", 403);
+    const id = requireString(payload.id, "id");
+    const ifVersion = requireIfVersion(payload);
+    const confirmUnchecked = payload.confirmUnchecked === true;
+    const out = await this.store.mutateTask(id, ifVersion, "task.accept", (task) => {
+      if (task.status === "in_review" && (task.checklist ?? []).some((item) => !item.checked) && !confirmUnchecked) {
+        throw new TaskCenterError("unchecked-checklist", "acceptance checklist has unchecked items; pass confirmUnchecked:true to accept anyway", 409);
+      }
+      transitionTask(task, "done", "user", this.#now());
+      const reportExecution = [...task.executions].reverse().find((execution: any) => execution?.report) as Record<string, any> | undefined;
+      task.review = {
+        ...(task.review ?? {}), acceptedAt: this.#now(), acceptedBy: "user",
+        ...(reportExecution ? { reportExecutionId: reportExecution.id } : {}),
+      };
+      task.history = [...(task.history ?? []), {
+        kind: "accepted", by: "user", at: this.#now(),
+        note: reportExecution ? `accepted with report ${String(reportExecution.id)}` : "accepted without report",
+      }];
+      task.updatedBy = { kind: "user" };
+      return structuredClone(task);
+    });
+    return { data: out.result, revision: out.revision };
+  }
+
+  async #reject(payload: Record<string, unknown>, actorKind: ActorKind): Promise<DispatchResult<TaskV3>> {
+    if (actorKind !== "user") throw new TaskCenterError("human-only-done", "only the owner can reject an acceptance", 403);
+    const id = requireString(payload.id, "id");
+    const ifVersion = requireIfVersion(payload);
+    const reason = requireString(payload.reason, "reason");
+    if (reason.length > 4000) invalid("reason must be at most 4000 characters");
+    const out = await this.store.mutateTask(id, ifVersion, "task.reject", (task) => {
+      transitionTask(task, "in_progress", "user", this.#now());
+      task.review = { ...(task.review ?? {}), lastRejectionReason: reason, rejectedAt: this.#now(), rejectedBy: "user" };
+      task.history = [...(task.history ?? []), { kind: "rejected", by: "user", at: this.#now(), note: reason }];
+      task.updatedBy = { kind: "user" };
+      return structuredClone(task);
+    });
+    return { data: out.result, revision: out.revision };
+  }
+
+  async #release(payload: Record<string, unknown>): Promise<DispatchResult<TaskV3>> {
+    const id = requireString(payload.id, "id");
+    const ifVersion = requireIfVersion(payload);
+    const out = await this.store.mutateTask(id, ifVersion, "task.release", (task) => {
+      if (task.status !== "in_progress" || task.claimedBy === undefined) {
+        throw new TaskCenterError("conflict", "task has no active claim to release", 409);
+      }
+      transitionTask(task, "todo", "user", this.#now());
+      delete task.claimedBy; delete task.claimedAt;
+      task.updatedBy = { kind: "user" };
+      return structuredClone(task);
+    });
+    return { data: out.result, revision: out.revision };
+  }
+
+  #execution(id: string): ExecutionEngine {
+    if (this.executionEngine === undefined) throw new TaskCenterError("not-configured", "execution backend is not attached", 501);
+    return this.executionEngine;
+  }
+
+  async #executionStart(payload: Record<string, unknown>): Promise<DispatchResult<unknown>> {
+    const id = requireString(payload.id, "id");
+    const ifVersion = payload.ifVersion === undefined ? undefined : requireIfVersion(payload);
+    const outcome = await this.#execution(id).startTask(id, { ...(ifVersion === undefined ? {} : { ifVersion }) });
+    return { data: outcome, revision: this.store.snapshot.revision };
+  }
+  async #executionStop(payload: Record<string, unknown>): Promise<DispatchResult<unknown>> {
+    const executionId = requireString(payload.executionId, "executionId");
+    const stopped = await this.#execution(executionId).stop(executionId);
+    return { data: { stopped }, revision: this.store.snapshot.revision };
+  }
+  async #executionRetry(payload: Record<string, unknown>): Promise<DispatchResult<unknown>> {
+    const executionId = requireString(payload.executionId, "executionId");
+    const outcome = await this.#execution(executionId).retry(executionId);
+    return { data: outcome, revision: this.store.snapshot.revision };
+  }
+  async #executionResume(payload: Record<string, unknown>): Promise<DispatchResult<unknown>> {
+    const executionId = requireString(payload.executionId, "executionId");
+    const outcome = await this.#execution(executionId).resume(executionId);
+    return { data: outcome, revision: this.store.snapshot.revision };
   }
 
   async #delete(payload: Record<string, unknown>): Promise<DispatchResult<TaskV3>> {

@@ -4,6 +4,8 @@ export interface ExecutionCompletion {
     ok: boolean;
     error?: string;
 }
+/** The prompt seen by an execution includes the last human rejection reason. */
+export declare function buildExecutionPrompt(task: TaskV3): string;
 export interface ExecutionStartRequest {
     task: TaskV3;
     executionId: string;

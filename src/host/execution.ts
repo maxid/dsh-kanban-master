@@ -14,6 +14,15 @@ import { TaskCenterError, type TaskCenterService } from "./task-center.js";
 import { assertTaskVersion } from "./ledger-store.js";
 
 export interface ExecutionCompletion { ok: boolean; error?: string }
+
+/** The prompt seen by an execution includes the last human rejection reason. */
+export function buildExecutionPrompt(task: TaskV3): string {
+  const base = task.prompt || task.description || task.title;
+  const review = task.review as Record<string, unknown> | null | undefined;
+  const rejection = review?.lastRejectionReason;
+  return typeof rejection === "string" && rejection.trim().length > 0
+    ? `${base}\n\n上次验收退回原因：${rejection}` : base;
+}
 export interface ExecutionStartRequest {
   task: TaskV3;
   executionId: string;
@@ -136,7 +145,7 @@ export class ExecutionEngine {
           task: structuredClone(task), executionId, attempt: Number(record.attempt) || 1,
           continuationRound: Number(record.continuationRound) || 0,
           ...(typeof record.resumeSessionId === "string" ? { resumeSessionId: record.resumeSessionId } : {}),
-          prompt: task.prompt || task.description || task.title,
+          prompt: buildExecutionPrompt(task),
         });
       } catch (error) {
         await this.#markFailedBeforeSession(executionId, taskId, error);
