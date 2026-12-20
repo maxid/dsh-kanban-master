@@ -145,3 +145,21 @@ test("warnings report unknown urgency/field/orphan blockers while preserving dat
   assert.equal(dup.ledger.tasks.length, 14, "titles are never auto-merged");
   assert.ok(dup.report.dedupeCandidates.some((candidate) => candidate.tasks.length >= 2));
 });
+
+test("after apply, deleting both legacy source files (simulated old-plugin uninstall) leaves the unified ledger intact", async (t) => {
+  const { home, paths } = makeHome(t);
+  const applied = await applyMigration({ dshHome: home, now: () => 1793694532136 });
+  assert.equal(applied.ok, true, JSON.stringify(applied.report.issues));
+  const before = fs.readFileSync(paths.targetLedger, "utf8");
+  fs.rmSync(paths.superKanbanState);
+  fs.rmSync(paths.taskboardLedger);
+  assert.equal(fs.readFileSync(paths.targetLedger, "utf8"), before, "new ledger is independent of legacy sources");
+  const ledger = JSON.parse(before);
+  assert.equal(ledger.schemaVersion, 3);
+  assert.equal(ledger.tasks.length, 14);
+  // A fresh read path (LedgerStore) still opens and loads all tasks with no legacy source present.
+  const { LedgerStore } = await import("../lib/host/ledger-store.js");
+  const store = new LedgerStore({ filePath: paths.targetLedger });
+  await store.load();
+  assert.equal(store.snapshot.tasks.length, 14);
+});

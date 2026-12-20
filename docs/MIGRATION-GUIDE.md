@@ -84,3 +84,8 @@ node scripts/migrate-v3.mjs rollback --yes --dsh-home "$DSH_HOME"
 - `npm run rehearsal`
 - 迁移器测试 `tests/ledger-migration.test.mjs`、`tests/migration-fixtures.test.mjs`
 - 旧只读兼容 `tests/task-center-api.test.mjs`
+
+
+## 旧插件停用/卸载后的新数据独立性（补测）
+
+`tests/ledger-migration.test.mjs` 新增：apply 成功→删除 SK/TB 两个旧源文件（模拟旧插件卸载清理）→统一 ledger 字节内容不变，且新 `LedgerStore.load()` 仍读出 14 个任务。说明新账本不再依赖旧源文件。注意这是文件级模拟测试，未在真实 DSH profile 中实际卸载旧插件（真实 GUI 卸载流程未验证）。
