@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- INT-310（部分）：统一 settings schema/默认值/严格校验 + `settings.get/update` 命令（ledger.settings.unified，串行并发、迁移兼容）；tests/settings.test.mjs 3 项；i18n/a11y/设置 UI 未完成。
 - INT-309（部分）：多形态入口——sidebarRightTabs 注册、sidebar.right.pane.tab 侧栏嵌入 BoardPage、conversation.session.header.utilities 页头按钮（layout.selectPanel）、shell.overlay 悬浮入口/轮询摘要；第 4 个 Chrome 用例通过、npm test 83/83。审批/便签/快聊/续做草稿/悬浮看板完整形态未迁入，清单仅 1、4 项。
 - INT-308：执行动作与验收/退回流程——human-only `task.accept`（未勾清单需 confirmUnchecked；写审计与 reportExecutionId）、`task.reject`（原因入下一次 prompt）、`task.release`、`execution.start/stop/retry/resume` 命令；详情抽屉验收区与执行按钮；Chrome 用例 + service 测试；见 `docs/ACCEPTANCE.md`。
 - INT-307：增强任务详情抽屉（目标/来源会话、验收 checklist+报告、执行配置与记录、worktree、证据/问题/下一步/产出/子任务、评论+历史时间线、关系属性、锁定/AI 待确认来源、checklist/comment 操作、版本冲突 toast、Escape/Tab 焦点与 390px 窄屏）；新增 `task.checklist` 命令；第二项 Chrome 用例；npm test 78/78。

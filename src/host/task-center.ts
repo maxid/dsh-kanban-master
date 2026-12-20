@@ -7,6 +7,7 @@ import type { TaskActor, TaskPriority, TaskStatus, TaskV3, TaskOrigin } from "..
 import type { TaskLedgerV3 } from "../shared/ledger-v3.js";
 import type { ObservationRunner } from "./observation.js";
 import type { ExecutionEngine } from "./execution.js";
+import { applySettingsPatch, readUnifiedSettings, DEFAULT_UNIFIED_SETTINGS } from "../shared/settings.js";
 import { TASK_ORIGINS, TASK_PRIORITIES, TASK_STATUSES } from "../shared/task-v3.js";
 import {
   TaskDomainError,
@@ -118,6 +119,8 @@ export class TaskCenterService {
         case "execution.stop": return await this.#executionStop(payload);
         case "execution.retry": return await this.#executionRetry(payload);
         case "execution.resume": return await this.#executionResume(payload);
+        case "settings.get": return { data: { settings: readUnifiedSettings(this.store.snapshot), defaults: DEFAULT_UNIFIED_SETTINGS }, revision: this.store.snapshot.revision };
+        case "settings.update": return await this.#settingsUpdate(payload);
         case "task.delete": return await this.#delete(payload);
         case "observation.scan.start": {
           if (this.observationRunner === undefined) {
@@ -430,6 +433,19 @@ export class TaskCenterService {
     const executionId = requireString(payload.executionId, "executionId");
     const outcome = await this.#execution(executionId).resume(executionId);
     return { data: outcome, revision: this.store.snapshot.revision };
+  }
+
+  async #settingsUpdate(payload: Record<string, unknown>): Promise<DispatchResult<ReturnType<typeof readUnifiedSettings>>> {
+    if (payload.patch === undefined) throw new TaskCenterError("invalid-input", "settings.update requires a patch object", 400);
+    const out = await this.store.mutate("settings.update", (draft: any) => {
+      const current = readUnifiedSettings(draft);
+      let next;
+      try { next = applySettingsPatch(current, payload.patch); }
+      catch (error) { throw new TaskCenterError("invalid-input", error instanceof Error ? error.message : String(error), 400); }
+      draft.settings = { ...(draft.settings ?? {}), unified: next };
+      return next;
+    });
+    return { data: out.result, revision: out.revision };
   }
 
   async #delete(payload: Record<string, unknown>): Promise<DispatchResult<TaskV3>> {
