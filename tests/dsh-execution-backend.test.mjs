@@ -130,3 +130,27 @@ test("host entry wires ExecutionEngine with maxConcurrent 3 when agents are inje
   assert.equal(service.executionEngine.maxConcurrent, 3);
   await service.ready();
 });
+
+test("goal-armed backend creates a Goal instead of followup, waits across rounds and resolves when the goal completes", async () => {
+  const fake = fakeAgents();
+  let goal = { id: "goal-1", revision: 3, phase: "paused", activation: "disarmed", roundsStarted: 0, maxGoalRounds: 20 };
+  const created = [], cleared = [];
+  const goals = {
+    get() { return { ...goal }; },
+    clear(agent, ref) { cleared.push(ref); goal = { ...goal, phase: "complete", revision: goal.revision + 1 }; return {}; },
+    create(agent, request) { created.push({ agent, request }); goal = { ...goal, id: "goal-2", revision: 4, phase: "active", activation: "armed", roundsStarted: 0 }; return { ...goal }; },
+  };
+  const backend = createDshExecutionBackend({ agents: fake.agents, goals, goalPollMs: 2, goalIdleGraceMs: 1000 });
+  const handle = await backend.start({ task: task(), executionId: "e-goal", attempt: 1, continuationRound: 0, prompt: "execute the whole goal" });
+  assert.equal(cleared.length, 1); assert.deepEqual(cleared[0], { id: "goal-1", revision: 3 });
+  assert.equal(created.length, 1); assert.equal(created[0].request.objective, "execute the whole goal"); assert.equal(created[0].request.maxGoalRounds, 20);
+  assert.equal(fake.calls.followup.length, 0, "goal round driver starts the work; no duplicate user followup");
+  let settled = false; handle.completion.then(() => { settled = true; });
+  fake.resolveIdle();
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.equal(settled, false, "an active armed goal is not treated as a completed execution");
+  goal = { ...goal, phase: "complete", revision: 5, roundsStarted: 1 };
+  fake.resolveIdle();
+  assert.deepEqual(await handle.completion, { ok: true });
+  assert.equal(settled, true); assert.equal(fake.calls.dispose, 1);
+});

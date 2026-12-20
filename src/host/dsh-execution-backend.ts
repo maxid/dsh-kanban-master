@@ -16,10 +16,56 @@ export interface DshAgentsLike {
   get(id: string): DshAgentLike | undefined;
   list?(): DshAgentLike[];
 }
+export interface DshGoalViewLike {
+  id?: string; revision?: number; phase?: "active" | "paused" | "blocked" | "complete" | string;
+  activation?: "armed" | "disarmed"; roundsStarted?: number; maxGoalRounds?: number;
+  blockedReason?: { code?: string; message?: string };
+}
+export interface DshGoalsLike {
+  create(agent: DshAgentLike, request: { objective: string; maxGoalRounds?: number }): unknown;
+  get?(agent: DshAgentLike): DshGoalViewLike | undefined;
+  clear?(agent: DshAgentLike, ref: { id: string; revision: number }): unknown;
+}
 export interface DshExecutionBackendOptions {
   agents: DshAgentsLike;
+  goals?: DshGoalsLike | (() => DshGoalsLike | undefined);
+  goalMaxRounds?: number;
+  goalPollMs?: number;
+  goalIdleGraceMs?: number;
   newSessionId?: () => string;
   cwdForTask?: (task: ExecutionStartRequest["task"]) => string | undefined;
+}
+
+/**
+ * Wait for a goal-armed session to finish. The goal-round driver queues the
+ * next autonomous round when the agent is idle; keep waiting until the goal is
+ * terminal (or no longer armed). Returns undefined when the caller should fall
+ * back to the ordinary turn/end classification.
+ */
+export async function waitForGoalCompletion(
+  agent: DshAgentLike, goals: DshGoalsLike, options: { pollMs?: number; idleGraceMs?: number } = {},
+): Promise<ExecutionCompletion | undefined> {
+  const pollMs = Math.max(1, options.pollMs ?? 100);
+  const idleGraceMs = Math.max(pollMs * 2, options.idleGraceMs ?? 10_000);
+  let lastSignature = "";
+  let stableSince = 0;
+  for (;;) {
+    await agent.whenIdle();
+    let goal: DshGoalViewLike | undefined;
+    try { goal = goals.get?.(agent); } catch { return undefined; }
+    if (goal === undefined) return undefined;
+    if (goal.phase === "complete") return { ok: true };
+    if (goal.phase === "blocked") {
+      const reason = goal.blockedReason;
+      return { ok: false, error: `goal blocked${reason?.code ? `: ${reason.code}` : ""}${reason?.message ? ` — ${reason.message}` : ""}` };
+    }
+    if (goal.phase !== "active") return { ok: false, error: `goal ${String(goal.phase ?? "inactive")}` };
+    if (goal.activation !== undefined && goal.activation !== "armed") return undefined;
+    const signature = `${goal.id ?? ""}:${goal.revision ?? ""}:${goal.roundsStarted ?? ""}`;
+    if (signature !== lastSignature) { lastSignature = signature; stableSince = Date.now(); }
+    else if (Date.now() - stableSince >= idleGraceMs) return undefined;
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
 }
 
 function agentOptions(task: ExecutionStartRequest["task"]): any | undefined {
@@ -73,14 +119,34 @@ export function createDshExecutionBackend(options: DshExecutionBackendOptions): 
       const agent = handle.agent;
       const createdAt = agent?.id;
       if (typeof createdAt !== "string" || createdAt.length === 0) throw new Error("DSH agent handle has no session id");
-      try {
-        agent.followup({ content: [{ type: "text", text: request.prompt }], source: { kind: "user" } });
-      } catch (error) {
-        try { await handle.dispose?.(); } catch { /* best effort */ }
-        throw error;
+      const goals = typeof options.goals === "function" ? options.goals() : options.goals;
+      let goalStarted = false;
+      if (goals !== undefined && typeof goals.create === "function") {
+        try {
+          const existing = goals.get?.(agent);
+          if (existing !== undefined && existing.phase !== "complete" && typeof existing.id === "string" && typeof existing.revision === "number" && typeof goals.clear === "function") {
+            goals.clear(agent, { id: existing.id, revision: existing.revision });
+          }
+          goals.create(agent, { objective: request.prompt, maxGoalRounds: Math.max(1, Math.floor(options.goalMaxRounds ?? 20)) });
+          goalStarted = true;
+        } catch { goalStarted = false; /* keep ordinary followup path when goal creation is unavailable/rejected */ }
+      }
+      if (!goalStarted) {
+        try {
+          agent.followup({ content: [{ type: "text", text: request.prompt }], source: { kind: "user" } });
+        } catch (error) {
+          try { await handle.dispose?.(); } catch { /* best effort */ }
+          throw error;
+        }
       }
       const completion = (async (): Promise<ExecutionCompletion> => {
         try {
+          if (goalStarted && goals !== undefined) {
+            const goalOutcome = await waitForGoalCompletion(agent, goals, {
+              pollMs: options.goalPollMs, idleGraceMs: options.goalIdleGraceMs,
+            });
+            if (goalOutcome !== undefined) return goalOutcome;
+          }
           await agent.whenIdle();
           return completionFromSessionEvents(agent.session?.snapshotEvents?.() ?? []);
         } catch (error) {

@@ -87,3 +87,11 @@
 - 反馈：打开待验收任务详情时，长 token 撑宽文字/内容整体超出窗高。
 - 修复：`.km-drawer, .km-drawer * { min-width:0; }`；`.km-drawer p/li/h2/h3/small/span/a { overflow-wrap:anywhere; word-break:break-word; }`；ul max-width 100% + padding-left 20；textarea/input/select max-width:100%；`.km-drawer { max-height:calc(100vh - 40px); overflow-y:auto; }` 与 10px webkit scrollbar。
 - 新 Chrome 用例：给 t-ui-review 注入 2 条超长 comment（70 次 long-token、100 次 segment 的 URL）+ 1000 次重复的描述长文本，1000×560 视口打开：detail scrollWidth<=clientWidth、page scrollWidth<=innerWidth、scrollHeight>clientHeight、可滚到底。npm test 150 tests /149 pass /1 skip。
+
+## 会话跳转与执行按钮（INT-322）
+
+- helpers `taskSessionIds(task)`（primarySessionId → sessions[].id → 最近 executions[].sessionId → claimedBy → createdBy/updatedBy.sessionId → 最近 comments author.sessionId）和 `openSessionTarget(id)`（懒取 `runtimeCtx.get('uiWorkspace').openSession(id)`，fallback `sessions.open(id)`）。
+- TaskCard 在主 chips 加「打开会话」按钮（aria-label 打开任务关联会话 <shortid>）；详情 meta 加「打开会话」；「目标与来源会话」里的主会话变成 `.km-link` 可点；execution rows 有「打开会话」。点击后若 current runtime 无 navigation，则 toast「当前 DSH 无法打开该会话（可能已归档或不可用）」。
+- 执行动作按钮：立即执行 / 重试 / 续跑 / 继续并重置预算 → `km-btn km-btn-primary km-action-primary`（实心 accent + font-weight600），停止保持普通。
+- 测试：Chrome 新用例打开 t-ui-review → 点击主会话 link 设置 window.__kmOpenedSession；点击卡片会话 link；t-ui-todo 立即执行、t-ui-exec 续跑、t-ui-retry 重试的 button class 都含 km-btn-primary。npm test 152/151/1 skip。
+- 未在真实 DSH 中点击会话链接验证（fixture uiWorkspace mock 已测；官方服务名参考 dsh-taskboard 的 ctx.get('uiWorkspace')）。

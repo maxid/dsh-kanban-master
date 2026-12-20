@@ -32,3 +32,12 @@
 ## 隔离真实宿主尝试（2026-12-20）
 
 见 [m3-host-validation.md](./design/m3-host-validation.md)：DSH 0.3.0-rc.4 / 端口 56793 加载插件并 `execution.start` 成功 queued，真实 `ctx.agents.create` 生成 session、真实 turn/end 失败映射；三个合成任务都因 isolate home 无 provider adapter/凭据而 failed（`UNKNOWN: ... no provider/model`、`NO_ADAPTER`）。未得到成功模型回复，未完成 real host in_review→done 闭环。
+
+## Goal 自动执行（INT-322）
+
+- `createDshExecutionBackend` 新选项 `goals`（service 或 getter；index 通过 `agentCtx.get("goals")` 取 DSH `ctx.goals`）。
+- 启动：若 goals 可用，先 `goals.get(agent)`：若已有非 complete goal 且可 clear，则 `goals.clear(agent,{id,revision})`；随后 `goals.create(agent,{objective: request.prompt, maxGoalRounds:20})` **不再调用 `agent.followup`**，让 dsh-goal-round-driver 自动授予后续 round。goals 不可用/创建失败时回退旧 followup 路径。
+- 完成：`waitForGoalCompletion(agent, goals,{pollMs,idleGraceMs})` 在每个 `agent.whenIdle()` 后读 goal；`complete`→`{ok:true}`；`blocked`→error `goal blocked: <code> — <message>`；`paused/其它`→error；active armed 则等待下一轮；active disarmed 或 10s 无进展→返回 undefined，交给 `completionFromSessionEvents` 旧逻辑分类。
+- options：`goalMaxRounds` (默认20)、`goalPollMs` (100)、`goalIdleGraceMs` (10000)。
+- 测试 `tests/dsh-execution-backend.test.mjs` 第6项：已有 paused goal 被 clear → create(objective=prompt,max20)、followup 不调用；active 时 completion 不提前完成；goal 变 complete 后 completion `{ok:true}`、dispose=1。另 Chrome 测会话链接/执行按钮 primary 通过；npm test 152 tests/151 pass/1 skip。
+- 注意：未在真实会话中实际点「立即执行」触发模型 goal 多轮（仅 fake goals 单元测试；`ctx.goals` 经 cordis_inspect 确认存在）；若宿主无 goal-round-driver，active armed 在 10s 无进展会回退 last turn/end（没有 turn/end 则 failed），不会有 followup 兜底。需要实测。

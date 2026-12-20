@@ -78,3 +78,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - INT-321 详情长标题修复：`.km-drawer-top` 左侧 min-width:0/flex:1，关闭按钮 flex:0 0 auto/nowrap；h2 overflow-wrap:anywhere（避免长任务标题挤压关闭按钮）。
 - INT-321 报告目标修正：`taskboard_execution_report` 增加可选 `taskId`，避免同 session 持有多个任务时写到旧的 succeeded execution（本机曾误写到旧 smoke 任务）；本地任务 t_fbb79... 报告已写入 e_report_a31efc2dd7。
 - INT-321 溢出修复：详情所有文本 overflow-wrap:anywhere/word-break:break-word，min-width:0；长 token/长 URL 不再撑宽，long detail 内部滚动。Chrome 注入超长文本回归用例通过；npm test 150 tests/149 pass/1 skip。
+- INT-322：任务卡片/详情/执行记录关联会话链接（uiWorkspace.openSession 优先，sessions.open fallback）；立即执行/重试/续跑/继续并重置预算按钮升级 primary 强调；DshExecutionBackend 启动时用 ctx.goals.create(objective=prompt,maxGoalRounds=20) 并由 goal-round-driver 自动续轮（无 goals 回退 followup），等 goal complete/blocked；测试 npm test 152 tests/151 pass/1 skip。

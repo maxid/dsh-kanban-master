@@ -44,6 +44,7 @@ const APP_JS = `(function () {
     },
     get(name) {
       if (name === "layout") return { selectPanel(panel) { window.__kmOpenedPanel = panel; } };
+      if (name === "uiWorkspace") return { openSession(id) { window.__kmOpenedSession = id; } };
       return undefined;
     },
   };
@@ -675,4 +676,34 @@ test("Chrome: in-review detail wraps long tokens without horizontal overflow and
   assert.ok(m.sh > m.ch, "detail must scroll vertically for long content: " + JSON.stringify(m));
   await page.locator(".km-drawer").evaluate((el) => { el.scrollTop = el.scrollHeight; });
   assert.ok((await page.locator(".km-drawer").evaluate((el) => el.scrollTop)) > 0);
+});
+
+
+test("Chrome: task sessions link to DSH navigation and execution action buttons are primary", async (t) => {
+  const fixture = await startFixture(t);
+  await fixture.service.store.mutate("ui-retry-visible", (draft) => { const row = draft.tasks.find((x) => x.id === "t-ui-retry"); row.waitingForHuman = false; });
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/?task=t-ui-review", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-drawer").waitFor();
+  await page.getByRole("button", { name: "打开主会话 sess-ui-review" }).click();
+  await page.waitForFunction(() => window.__kmOpenedSession === "sess-ui-review");
+  await page.locator(".km-drawer").waitFor({ state: "detached" });
+
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-column").first().waitFor();
+  const label = await page.locator('[aria-label^="打开任务关联会话"]').first().getAttribute("aria-label");
+  await page.locator('[aria-label^="打开任务关联会话"]').first().click();
+  await page.waitForFunction(() => typeof window.__kmOpenedSession === "string");
+
+  for (const [id, action] of [["t-ui-todo", "execution-start"], ["t-ui-exec", "execution-resume"], ["t-ui-retry", "execution-retry"]]) {
+    await page.goto(fixture.base + "/?task=" + id, { waitUntil: "domcontentloaded" });
+    await page.locator(".km-drawer").waitFor();
+    const cls = await page.locator(`[data-action="${action}"]`).getAttribute("class");
+    assert.match(cls || "", /km-btn-primary/, `${action} should be a primary action button (${id}); card link was ${label}`);
+    await page.keyboard.press("Escape");
+  }
 });
