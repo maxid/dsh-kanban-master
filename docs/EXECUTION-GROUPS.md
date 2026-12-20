@@ -29,3 +29,10 @@
 - UI：看板卡片新增 checkbox（aria-label `选择任务 <title>`）；看板顶部 `[data-section="group-actions"]` 显示已选 N 项、`串行执行`/`并行执行`/`清除选择`；创建走 `group.create`，成功后清选择并 toast（提示尚未自动调度）。维护视图 `[data-section="groups"]` 列出标题、policy、暂停/取消/进行中、gateOn、已达门数量。
 - tests：`tests/group-commands.test.mjs`（create→persist→update paused→cancel→group.plan canceled state→invalid input），Chrome 第 8 例（多选 Beta/Gamma→串行执行→settings group serial 2 taskIds→维护显示 串行/0/2 已达门）。`npm test` 132/132。
 - 仍缺：UI 只显示已保存 group 字段+gate 进度，不显示 group.plan 的 blocked 原因/具体 state（halted/completed）也不显示 dispatch；无 UI pause/cancel 按钮；无多选 shift 批量等。
+
+## 全局公平分配（清单2补口）
+
+- `planGroups` 不再只是逐组独立规划：先得到每组的候选 dispatch，再用全局剩余并发 `globalMax - 运行中` 做**轮转（round-robin）**分配：每轮每个 group 最多拿 1 个 slot；slot 用尽后剩余候选标 `concurrency_limit`。
+- 同时跨组检查 `workspaceMaxConcurrency`（未隔离写任务）与 `modelMaxConcurrency`；跨组冲突分别标 `workspace_concurrency_limit` / `model_concurrency_limit`。
+- 测试：两 parallel groups、global=3 → 总计 3（g1 2 + g2 1），各先得 1；同 workspace 未隔离两组仅 1 个 dispatch，另一个 blocked；同 model 上限 1 也只有 1 个。`tests/execution-group.test.mjs` 5 项通过；`npm test` 133/133。
+- 公平性只在单次 plan 内轮转；未做跨 tick 持久 cursor/优先级加权，也不存在真正的 FIFO 队列实现（无运行时调度接入）。

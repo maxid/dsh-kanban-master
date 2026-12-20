@@ -126,5 +126,45 @@ export function planGroupGroup(input: GroupPlanInput, group: ExecutionGroup): Gr
 }
 
 export function planGroups(input: GroupPlanInput): GroupPlan[] {
-  return input.groups.map((group) => planGroupGroup(input, group));
+  const plans = input.groups.map((group) => planGroupGroup(input, group));
+  const byId = new Map(input.tasks.map((task) => [task.id, task]));
+  const globalMax = Math.max(1, input.globalMaxConcurrency ?? 3);
+  const workspaceMax = Math.max(1, input.workspaceMaxConcurrency ?? 1);
+  const modelLimits = input.modelMaxConcurrency ?? {};
+  let remaining = Math.max(0, globalMax - input.tasks.filter((task) => task.status === "in_progress").length);
+  const wsRunning = new Map<string, number>();
+  const modelRunning = new Map<string, number>();
+  for (const task of input.tasks) if (task.status === "in_progress") {
+    wsRunning.set(task.workspaceId, (wsRunning.get(task.workspaceId) ?? 0) + 1);
+    if (task.model?.model) modelRunning.set(task.model.model, (modelRunning.get(task.model.model) ?? 0) + 1);
+  }
+  const queues = new Map(plans.map((plan) => [plan.groupId, [...plan.dispatch]]));
+  for (const plan of plans) plan.dispatch = [];
+  let progressed = true;
+  while (remaining > 0 && progressed) {
+    progressed = false;
+    for (const plan of plans) {
+      if (remaining <= 0) break;
+      const queue = queues.get(plan.groupId);
+      if (queue === undefined || queue.length === 0) continue;
+      const task = byId.get(queue[0]);
+      if (task === undefined) { plan.blocked.push({ taskId: queue.shift()!, reason: "task_missing" }); progressed = true; continue; }
+      if (task.isolation !== "worktree" && (wsRunning.get(task.workspaceId) ?? 0) >= workspaceMax) {
+        plan.blocked.push({ taskId: queue.shift()!, reason: "workspace_concurrency_limit" }); progressed = true; continue;
+      }
+      const modelKey = task.model?.model; const cap = modelKey ? modelLimits[modelKey] : undefined;
+      if (cap !== undefined && (modelRunning.get(modelKey!) ?? 0) >= cap) {
+        plan.blocked.push({ taskId: queue.shift()!, reason: "model_concurrency_limit" }); progressed = true; continue;
+      }
+      const id = queue.shift()!;
+      plan.dispatch.push(id); remaining -= 1; progressed = true;
+      wsRunning.set(task.workspaceId, (wsRunning.get(task.workspaceId) ?? 0) + 1);
+      if (modelKey) modelRunning.set(modelKey, (modelRunning.get(modelKey) ?? 0) + 1);
+    }
+  }
+  for (const plan of plans) {
+    const queue = queues.get(plan.groupId) ?? [];
+    for (const id of queue) plan.blocked.push({ taskId: id, reason: "concurrency_limit" });
+  }
+  return plans;
 }

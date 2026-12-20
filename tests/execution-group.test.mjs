@@ -81,3 +81,27 @@ test("blockedBy gates are respected with group gateOn, and groups survive a serv
   const restored = readExecutionGroups(s2.snapshot());
   assert.equal(restored.length, 1); assert.equal(restored[0].paused, true); assert.deepEqual(restored[0].taskIds, ["a", "b"]);
 });
+
+test("planGroups round-robins global slots across groups and enforces cross-group workspace caps", () => {
+  const g1 = group({ id: "g1", policy: "parallel", taskIds: ["a1", "a2"], maxConcurrency: 2 });
+  const g2 = group({ id: "g2", policy: "parallel", taskIds: ["b1", "b2"], maxConcurrency: 2 });
+  const tasks = ["a1", "a2", "b1", "b2"].map((id) => task(id));
+  let plans = planGroups({ groups: [g1, g2], tasks, globalMaxConcurrency: 3 });
+  assert.equal(plans.reduce((n, plan) => n + plan.dispatch.length, 0), 3, "global cap respected across groups");
+  assert.equal(plans[0].dispatch.length, 2); assert.equal(plans[1].dispatch.length, 1, "round-robin gives each group a slot first");
+  assert.equal(plans[1].blocked.some((entry) => entry.reason === "concurrency_limit"), true);
+
+  const w1 = group({ id: "w1", policy: "parallel", taskIds: ["x1"], maxConcurrency: 2 });
+  const w2 = group({ id: "w2", policy: "parallel", taskIds: ["x2"], maxConcurrency: 2 });
+  const wtasks = [task("x1", { isolation: "none" }), task("x2", { isolation: "none" })];
+  plans = planGroups({ groups: [w1, w2], tasks: wtasks, globalMaxConcurrency: 3, workspaceMaxConcurrency: 1 });
+  assert.equal(plans.reduce((n, plan) => n + plan.dispatch.length, 0), 1, "same workspace unisolated cap shared by groups");
+  assert.equal(plans[1].blocked.some((entry) => entry.reason === "workspace_concurrency_limit"), true);
+
+  const m1 = group({ id: "m1", policy: "parallel", taskIds: ["y1"], maxConcurrency: 2 });
+  const m2 = group({ id: "m2", policy: "parallel", taskIds: ["y2"], maxConcurrency: 2 });
+  const mtasks = [task("y1", { model: { provider: "x", model: "same" } }), task("y2", { model: { provider: "x", model: "same" } })];
+  plans = planGroups({ groups: [m1, m2], tasks: mtasks, globalMaxConcurrency: 3, modelMaxConcurrency: { same: 1 } });
+  assert.equal(plans.reduce((n, plan) => n + plan.dispatch.length, 0), 1);
+  assert.equal(plans[1].blocked.some((entry) => entry.reason === "model_concurrency_limit"), true);
+});

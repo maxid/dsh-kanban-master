@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - INT-404（部分）：全量 check 106/106、bench:ledger 1,000任务记录、npm audit 0、rehearsal、站点 build；M4 发布就绪报告与 0.1.0 release notes 草稿；多项 P0/P1 缺口明示，生产就绪结论仍为未达到（随后由 INT-405 经用户批准仅作 GitHub 技术预览发布）。
 - INT-316 真实宿主尝试：隔离 DSH 0.3.0-rc.4 启动成功，execution.start 200 queued → 真实 agents.create/session → turn/end 错误 → failed+waitingForHuman；隔离 home 无 provider adapter/凭据故未成功模型回复。报告 docs/design/m3-host-validation.md。
 - INT-310 补口：维护视图 SettingsPanel（模型/并发/权限/隔离/扫描/AI预算/dataPath/locale/theme）→ settings.update；Chrome 第7用例验证保存+非法值拒绝；npm test 130/130。i18n/theme 消费未做。
+- INT-314 清单2补口：planGroups 全局轮转公平分配+跨组 workspace/model 上限；tests 新 1 项、npm test 133/133。
 - INT-314 补口：TaskCenterService group.create/update/cancel/plan；看板多选 checkbox + 串行/并行执行 buttons；维护执行组进度展示；tests/group-commands + Chrome 第8例；npm test 132/132。仍无 UI pause/cancel 与 plan blocked 详情。
 - INT-319：Engine continuation 使用 planResume prompt + execution.checkpoint 持久；no-work 不调 backend 直接 succeeded+in_review；tests/engine-handoff.test.mjs 2 项、npm test 129/129。
 - INT-318：RunSupervisor lease 接入 ExecutionEngine（dispatch acquire、定时 heartbeat、settle/stop release；index 装配 supervisor + reconcile 后 adopt；foreign lease 阻止 dispatch）；tests/engine-lease-integration.test.mjs 5 项、npm test 127/127。
