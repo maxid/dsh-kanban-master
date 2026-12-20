@@ -26,6 +26,7 @@ export declare class TaskCenterService {
     subscribe(listener: (ledger: TaskLedgerV3) => void): () => void;
     dispatch(op: string, payload?: Record<string, unknown>, options?: {
         actorKind?: ActorKind;
+        sessionId?: string;
     }): Promise<DispatchResult>;
     /** List tasks with optional exact-match filters (read-only convenience). */
     listTasks(query?: {

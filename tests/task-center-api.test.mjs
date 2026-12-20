@@ -273,7 +273,7 @@ test("SSE is revisioned, reconnect with the same cursor is idempotent, and an ol
   await stale.close();
 });
 
-test("the host entry registers all three prefixes with auth:required and exposes the taskCenter service", async (t) => {
+test("the host entry registers auth:required prefixes, taskCenter service, ten tools and the protocol text", async (t) => {
   const previous = process.env.DSH_HOME;
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "task-center-entry-"));
   process.env.DSH_HOME = home;
@@ -284,18 +284,31 @@ test("the host entry registers all three prefixes with auth:required and exposes
   const mod = await import("../lib/index.js");
   const registrations = [];
   const provided = [];
+  const registeredTools = [];
+  const sections = [];
   let service;
   mod.apply({
     logger: { info() {}, warn() {} },
     provide: (name, value) => { provided.push(name); service = value; },
     effect: (callback) => { callback(); },
     inject: (deps, callback) => {
-      assert.deepEqual(deps, ["connection", "webServer"]);
-      callback({
-        connection: testConnection(),
-        webServer: { register: (options) => { registrations.push(options); return () => {}; } },
-        effect: (callback) => { callback(); },
-      });
+      if (deps[0] === "connection") {
+        assert.deepEqual(deps, ["connection", "webServer"]);
+        callback({
+          connection: testConnection(),
+          webServer: { register: (options) => { registrations.push(options); return () => {}; } },
+          effect: (inner) => { inner(); },
+        });
+      } else if (deps[0] === "workspaceRegistry") {
+        callback({ workspaceRegistry: undefined });
+      } else {
+        assert.deepEqual(deps, ["tools", "systemPrompt"]);
+        callback({
+          tools: { register: (tool) => { registeredTools.push(tool); return () => {}; } },
+          systemPrompt: { section: (options) => { sections.push(options); return () => {}; } },
+          effect: (inner) => { inner(); },
+        });
+      }
     },
   });
   assert.deepEqual(provided, ["taskCenter"]);
@@ -305,5 +318,15 @@ test("the host entry registers all three prefixes with auth:required and exposes
     "/dsh-taskboard", "/super-kanban/api", "/task-center/api",
   ].sort());
   assert.ok(registrations.every((entry) => entry.auth === "required" && entry.kind === "prefix" && typeof entry.handler === "function"));
+  assert.equal(registeredTools.length, 10);
+  assert.deepEqual(registeredTools.map((tool) => tool.name).sort(), [
+    "taskboard_comment_add", "taskboard_comments", "taskboard_create", "taskboard_delete",
+    "taskboard_execution_report", "taskboard_get", "taskboard_list", "taskboard_move",
+    "taskboard_update", "taskboard_checklist",
+  ].sort());
+  assert.equal(sections.length, 1);
+  assert.equal(sections[0].name, "plugin:dsh-kanban-master");
+  assert.match(sections[0].text, /先读后动/);
+  assert.match(sections[0].text, /done/);
   assert.doesNotThrow(() => mod.apply({}));
 });

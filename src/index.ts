@@ -12,6 +12,12 @@ import { TaskCenterService } from "./host/task-center.js";
 import { createTaskCenterRoutes } from "./host/task-center-http.js";
 import type { OwnerAdmissionConnection } from "./host/owner-auth.js";
 import { resolveDshHome } from "./host/dsh-home.js";
+import { registerTaskboardTools, workspaceFace, type WorkspaceFace } from "./host/tools.js";
+import {
+  PROTOCOL_SECTION_NAME,
+  PROTOCOL_SECTION_ORDER,
+  TASKBOARD_PROTOCOL,
+} from "./host/protocol-text.js";
 
 export const name = "dsh-kanban-master";
 
@@ -31,9 +37,20 @@ interface WebServerFace {
   register: (options: WebServerRegistration) => (() => void) | void;
 }
 
+interface ToolRegistryFace {
+  register: (tool: { name: string }) => unknown;
+}
+
+interface SystemPromptFace {
+  section: (options: { name: string; order: number; text: string }) => (() => void) | void;
+}
+
 interface InjectContext {
   connection?: OwnerAdmissionConnection;
   webServer?: WebServerFace;
+  workspaceRegistry?: unknown;
+  tools?: ToolRegistryFace;
+  systemPrompt?: SystemPromptFace;
   effect?: (callback: () => (() => void) | void, label?: string) => unknown;
 }
 
@@ -58,6 +75,30 @@ export function apply(ctx: HostContext): void {
   try { ctx.provide?.("taskCenter", service); } catch { ctx.logger?.warn?.("[dsh-kanban-master] taskCenter service unavailable"); }
 
   ctx.effect?.(() => () => { void service.close(); }, "dsh-kanban-master: service lifetime");
+
+  let activeWorkspaces: WorkspaceFace | undefined;
+  ctx.inject?.(["workspaceRegistry"], (wsCtx) => {
+    try { activeWorkspaces = workspaceFace(wsCtx.workspaceRegistry); } catch { activeWorkspaces = undefined; }
+  });
+
+  ctx.inject?.(["tools", "systemPrompt"], (toolCtx) => {
+    try {
+      if (toolCtx.tools !== undefined) {
+        const disposeTools = registerTaskboardTools(
+          { tools: toolCtx.tools },
+          { service, workspaces: () => activeWorkspaces, now: () => Date.now() },
+        );
+        const cleanup = (): void => { for (const dispose of disposeTools.splice(0)) { try { dispose(); } catch { /* ignore */ } } };
+        if (typeof toolCtx.effect === "function") toolCtx.effect(() => cleanup, "dsh-kanban-master: taskboard tools");
+      }
+    } catch { ctx.logger?.warn?.("[dsh-kanban-master] taskboard tools failed to register"); }
+    try {
+      if (toolCtx.systemPrompt !== undefined && typeof toolCtx.systemPrompt.section === "function") {
+        const dispose = toolCtx.systemPrompt.section({ name: PROTOCOL_SECTION_NAME, order: PROTOCOL_SECTION_ORDER, text: TASKBOARD_PROTOCOL });
+        if (typeof toolCtx.effect === "function") toolCtx.effect(() => dispose, "dsh-kanban-master: protocol section");
+      }
+    } catch { ctx.logger?.warn?.("[dsh-kanban-master] protocol section failed to register"); }
+  });
 
   ctx.inject?.(["connection", "webServer"], (webCtx) => {
     const webServer = webCtx.webServer;

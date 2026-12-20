@@ -20,6 +20,7 @@ DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、agent 
 - [过渡期共存与迁移说明（M1）](./docs/COEXISTENCE.md)
 - [双账本 → 统一 v3 迁移手册（INT-202）](./docs/MIGRATION.md)
 - [Task Center HTTP / SSE / service 契约（INT-204）](./docs/CONTRACT.md)
+- [taskboard_* 工具契约（INT-205）](./docs/TOOLS.md)
 
 ## 环境要求
 

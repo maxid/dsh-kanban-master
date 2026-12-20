@@ -20,9 +20,24 @@ interface WebServerRegistration {
 interface WebServerFace {
     register: (options: WebServerRegistration) => (() => void) | void;
 }
+interface ToolRegistryFace {
+    register: (tool: {
+        name: string;
+    }) => unknown;
+}
+interface SystemPromptFace {
+    section: (options: {
+        name: string;
+        order: number;
+        text: string;
+    }) => (() => void) | void;
+}
 interface InjectContext {
     connection?: OwnerAdmissionConnection;
     webServer?: WebServerFace;
+    workspaceRegistry?: unknown;
+    tools?: ToolRegistryFace;
+    systemPrompt?: SystemPromptFace;
     effect?: (callback: () => (() => void) | void, label?: string) => unknown;
 }
 /** Minimal structural host-context face used by the entry. */

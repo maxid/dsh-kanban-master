@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- INT-205：把 10 个 `taskboard_*` 工具接到统一账本（工具名/参数/错误码保留、ifVersion 原子写、认领边界、done 闸、锁定/blockedBy/waitingForHuman、评论/清单/执行报告），并通过 systemPrompt 注入工作协议；见 `docs/TOOLS.md`。
 - INT-204：新增 owner-only Task Center API（`/task-center/api` 查询、命令、SSE revision 流）、Cordis `taskCenter` 服务、旧 `/super-kanban/api` 与 `/dsh-taskboard` 的只读 `/state` 兼容层；契约见 `docs/CONTRACT.md`。
 - INT-202：新增双账本迁移器 `src/host/ledger-migration.ts` + `scripts/migrate-v3.mjs`（dry-run/apply/rollback、manifest、逐字节备份、幂等续跑、未知字段/枚举/孤儿依赖报告）与 `docs/MIGRATION.md`。
 - INT-203：新增统一任务域规则 `src/shared/task-domain.ts`（状态机/agent 不得 done/同 workspace 认领/blockedBy 校验/等待与 blocked 独立/锁定字段保护/AI 完成建议落 in_review）。

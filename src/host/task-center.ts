@@ -94,14 +94,14 @@ export class TaskCenterService {
   async dispatch(
     op: string,
     payload: Record<string, unknown> = {},
-    options: { actorKind?: ActorKind } = {},
+    options: { actorKind?: ActorKind; sessionId?: string } = {},
   ): Promise<DispatchResult> {
     await this.ready();
     if (!isRecord(payload)) invalid("payload must be an object");
     const actorKind = options.actorKind ?? "user";
     try {
       switch (op) {
-        case "task.create": return await this.#create(payload);
+        case "task.create": return await this.#create(payload, options);
         case "task.update": return await this.#update(payload, actorKind);
         case "task.move": return await this.#move(payload, actorKind);
         case "task.claim": return await this.#claim(payload);
@@ -119,7 +119,10 @@ export class TaskCenterService {
     }
   }
 
-  async #create(payload: Record<string, unknown>): Promise<DispatchResult<TaskV3>> {
+  async #create(
+    payload: Record<string, unknown>,
+    options: { actorKind?: ActorKind; sessionId?: string } = {},
+  ): Promise<DispatchResult<TaskV3>> {
     const title = requireString(payload.title, "title");
     const status = payload.status === undefined ? "backlog" : payload.status;
     if (status !== "backlog" && status !== "todo") invalid("task.create status must be backlog or todo");
@@ -133,8 +136,17 @@ export class TaskCenterService {
     for (const field of ["description", "prompt"] as const) {
       if (payload[field] !== undefined && typeof payload[field] !== "string") invalid(`${field} must be a string`);
     }
+    if (payload.blockedBy !== undefined && (!Array.isArray(payload.blockedBy) || payload.blockedBy.some((id) => typeof id !== "string"))) {
+      invalid("blockedBy must be a string array");
+    }
+    if (payload.blocked !== undefined && typeof payload.blocked !== "boolean") invalid("blocked must be a boolean");
+    if (payload.waitingForHuman !== undefined && typeof payload.waitingForHuman !== "boolean") invalid("waitingForHuman must be a boolean");
+    if (payload.waitingReason !== undefined && typeof payload.waitingReason !== "string") invalid("waitingReason must be a string");
     const now = this.#now();
     const id = `t_${randomUUID().replaceAll("-", "").slice(0, 16)}`;
+    const actor: TaskActor = options.actorKind === undefined || options.actorKind === "user"
+      ? { kind: "user" }
+      : { kind: "agent", sessionId: options.sessionId };
     const task: TaskV3 = {
       schemaVersion: 3,
       id,
@@ -143,7 +155,7 @@ export class TaskCenterService {
       prompt: typeof payload.prompt === "string" ? payload.prompt : "",
       workspaceId,
       status: status as TaskStatus,
-      blocked: false,
+      blocked: payload.blocked === true,
       priority: priority as TaskPriority,
       tags: [...(tags as string[])],
       origin: origin as TaskOrigin,
@@ -153,12 +165,33 @@ export class TaskCenterService {
       version: 1,
       createdAt: now,
       updatedAt: now,
-      createdBy: { kind: "user" },
-      updatedBy: { kind: "user" },
+      createdBy: actor,
+      updatedBy: actor,
     };
+    if (payload.waitingForHuman === true) {
+      task.waitingForHuman = true;
+      task.waitingReason = typeof payload.waitingReason === "string" ? payload.waitingReason : "";
+    }
+    if (typeof payload.notes === "string") task.notes = payload.notes;
+    if (typeof payload.acceptanceCriteria === "string") task.acceptanceCriteria = payload.acceptanceCriteria;
+    if (typeof payload.dueDate === "string" || payload.dueDate === null) task.dueDate = payload.dueDate as string | null;
+    if (Array.isArray(payload.checklist)) {
+      if (payload.checklist.length > 30 || payload.checklist.some((item) => typeof item !== "string" || item.length === 0 || item.length > 200)) {
+        invalid("checklist must be 1..30 non-empty strings of at most 200 chars");
+      }
+      task.checklist = (payload.checklist as string[]).map((text) => ({
+        id: `ch_${randomUUID().replaceAll("-", "").slice(0, 10)}`,
+        text,
+        checked: false,
+      }));
+    }
+    for (const field of ["execution", "model", "permission", "isolation", "presetId", "branch", "branches"] as const) {
+      if (payload[field] !== undefined) (task as unknown as Record<string, unknown>)[field] = payload[field];
+    }
     const out = await this.store.mutate("task.create", (draft) => {
       if (draft.tasks.some((candidate) => candidate.id === id)) invalid("generated task id collided; retry");
       draft.tasks.push(task);
+      if (Array.isArray(payload.blockedBy)) task.blockedBy = validateBlockedBy(draft, id, payload.blockedBy as string[]);
       return structuredClone(task);
     });
     return { data: out.result, revision: out.revision };
@@ -174,6 +207,7 @@ export class TaskCenterService {
       "title", "description", "prompt", "priority", "tags", "dueDate", "notes",
       "acceptanceCriteria", "projectId", "blocked", "blockedBy", "waitingForHuman",
       "waitingReason", "lockedFields", "origin", "attention", "completionBasis",
+      "permission",
     ]);
     const unknown = Object.keys(patch).filter((key) => !allowed.has(key));
     if (unknown.length > 0) invalid(`unsupported fields: ${unknown.join(", ")}`);
