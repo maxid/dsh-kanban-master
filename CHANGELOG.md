@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- INT-206：Observation 引擎——v4 JSONL/zstd 与 SQLite v3 会话发现、workspace 映射、incremental cache、规则/LLM 研判、AI 预算/降级、脱敏/证据、锁定字段保护、与已有执行任务/INT-101 去重、持久化扫描状态与 AbortSignal 取消；`observation.scan.start/cancel` 命令；见 `docs/OBSERVATION.md`。
 - INT-205：把 10 个 `taskboard_*` 工具接到统一账本（工具名/参数/错误码保留、ifVersion 原子写、认领边界、done 闸、锁定/blockedBy/waitingForHuman、评论/清单/执行报告），并通过 systemPrompt 注入工作协议；见 `docs/TOOLS.md`。
 - INT-204：新增 owner-only Task Center API（`/task-center/api` 查询、命令、SSE revision 流）、Cordis `taskCenter` 服务、旧 `/super-kanban/api` 与 `/dsh-taskboard` 的只读 `/state` 兼容层；契约见 `docs/CONTRACT.md`。
 - INT-202：新增双账本迁移器 `src/host/ledger-migration.ts` + `scripts/migrate-v3.mjs`（dry-run/apply/rollback、manifest、逐字节备份、幂等续跑、未知字段/枚举/孤儿依赖报告）与 `docs/MIGRATION.md`。

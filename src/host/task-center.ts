@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import type { TaskActor, TaskPriority, TaskStatus, TaskV3, TaskOrigin } from "../shared/task-v3.js";
 import type { TaskLedgerV3 } from "../shared/ledger-v3.js";
+import type { ObservationRunner } from "./observation.js";
 import { TASK_ORIGINS, TASK_PRIORITIES, TASK_STATUSES } from "../shared/task-v3.js";
 import {
   TaskDomainError,
@@ -62,6 +63,7 @@ export class TaskCenterService {
   readonly #now: () => number;
   #init: Promise<void> | undefined;
   #closed = false;
+  observationRunner?: ObservationRunner;
 
   constructor(options: { store: LedgerStore; now?: () => number }) {
     this.store = options.store;
@@ -107,6 +109,17 @@ export class TaskCenterService {
         case "task.claim": return await this.#claim(payload);
         case "task.comment_add": return await this.#comment(payload, actorKind);
         case "task.delete": return await this.#delete(payload);
+        case "observation.scan.start": {
+          if (this.observationRunner === undefined) {
+            throw new TaskCenterError("not-configured", "observation engine is not attached", 501);
+          }
+          const report = await this.observationRunner.start(payload.mode === "full" ? "full" : "incremental");
+          return { data: report, revision: this.store.snapshot.revision };
+        }
+        case "observation.scan.cancel": {
+          const cancelling = this.observationRunner?.cancel() ?? false;
+          return { data: { cancelling }, revision: this.store.snapshot.revision };
+        }
         default: throw new TaskCenterError("unknown-command", `unknown command: ${op}`, 400);
       }
     } catch (error) {

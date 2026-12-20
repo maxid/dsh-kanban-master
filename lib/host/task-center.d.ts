@@ -1,5 +1,6 @@
 import type { TaskActor, TaskV3 } from "../shared/task-v3.js";
 import type { TaskLedgerV3 } from "../shared/ledger-v3.js";
+import type { ObservationRunner } from "./observation.js";
 import { LedgerStore } from "./ledger-store.js";
 export type ActorKind = TaskActor["kind"];
 export declare class TaskCenterError extends Error {
@@ -14,6 +15,7 @@ export interface DispatchResult<T = unknown> {
 export declare class TaskCenterService {
     #private;
     readonly store: LedgerStore;
+    observationRunner?: ObservationRunner;
     constructor(options: {
         store: LedgerStore;
         now?: () => number;

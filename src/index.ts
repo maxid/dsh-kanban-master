@@ -11,6 +11,7 @@ import { LedgerStore } from "./host/ledger-store.js";
 import { TaskCenterService } from "./host/task-center.js";
 import { createTaskCenterRoutes } from "./host/task-center-http.js";
 import type { OwnerAdmissionConnection } from "./host/owner-auth.js";
+import { createObservationRunner } from "./host/observation.js";
 import { resolveDshHome } from "./host/dsh-home.js";
 import { registerTaskboardTools, workspaceFace, type WorkspaceFace } from "./host/tools.js";
 import {
@@ -70,6 +71,7 @@ export function apply(ctx: HostContext): void {
   const dshHome = resolveDshHome();
   const store = new LedgerStore({ filePath: defaultLedgerPath(dshHome) });
   const service = new TaskCenterService({ store });
+  service.observationRunner = createObservationRunner(service, { dshHome });
 
   // Stable Cordis service for other plugins: reads/subscriptions and dispatch.
   try { ctx.provide?.("taskCenter", service); } catch { ctx.logger?.warn?.("[dsh-kanban-master] taskCenter service unavailable"); }
