@@ -63,3 +63,33 @@ test("a continuation with no remaining work skips backend entirely and moves to 
   assert.equal(current.executions.find((e) => e.id === resumed.executionId).noWork, true);
   assert.ok(current.executions.find((e) => e.id === resumed.executionId).checkpoint);
 });
+
+test("when resume fails in the DSH backend, a new agent is created and receives the handoff prompt", async (t) => {
+  const { createDshExecutionBackend } = await import("../lib/host/dsh-execution-backend.js");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "kanban-handoff-fallback-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const service = new TaskCenterService({ store: new LedgerStore({ filePath: path.join(home, "ledger.json") }) });
+  await service.init();
+  const task = (await service.dispatch("task.create", { title: "fallback task", status: "todo" })).data;
+  await service.store.mutate("seed previous", (draft) => {
+    const row = draft.tasks.find((candidate) => candidate.id === task.id);
+    row.status = "in_progress";
+    row.checklist = [{ id: "c1", text: "Implement remaining piece", checked: false }];
+    row.nextSteps = ["finish the remaining piece"];
+    row.executions = [{ id: "e-prev", outcome: "failed", attempt: 1, continuationRound: 0, sessionId: "sess-gone", errorMessage: "stream interrupted" }];
+  });
+  const followups = [], created = []; let resumeCalls = 0;
+  const agent = { id: "sess-new", followup(message) { followups.push(message); }, whenIdle: async () => {}, cancel() {}, session: { snapshotEvents: () => [{ type: "turn/end", data: { reason: { kind: "completed" } } }] } };
+  const agents = { async resume() { resumeCalls += 1; throw new Error("session gone"); }, async create(options) { created.push(options); return { agent, dispose: async () => {} }; }, get: () => undefined };
+  const engine = new ExecutionEngine({ service, backend: createDshExecutionBackend({ agents }), maxConcurrent: 1 });
+  service.executionEngine = engine;
+  const resumed = await engine.resume("e-prev");
+  await until(() => followups.length === 1, "new agent did not receive followup");
+  const prompt = followups[0].content[0].text;
+  assert.equal(resumeCalls, 1); assert.equal(created.length, 1, "resume failure falls back to a new session");
+  assert.match(prompt, /续跑交接包/);
+  assert.match(prompt, /Implement remaining piece/);
+  assert.match(prompt, new RegExp(`runId: ${resumed.executionId}`));
+  assert.match(prompt, /不要重做/);
+  await until(async () => (await service.getTask(task.id)).data.status === "in_review");
+});
