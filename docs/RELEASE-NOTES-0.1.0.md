@@ -36,3 +36,6 @@
 - 外部同步（Jira/禅道/TAPD）无真实 provider/适配器；模板、二进制图片附件、健康诊断、设置导入导出、CSV 导入及导入导出 UI 未完成。
 - 真实旧插件卸载后的迁移验证未完成；DOC-02~05 仅部分完成，GitHub Pages 线上部署未验收。
 - 本版为带已知缺口的 GitHub 技术预览，**不发布 npm**，不承诺生产可用；请先阅读迁移指南与发布就绪报告。
+
+
+> 注：以上是 v0.1.0 tag 的发布说明。0.1.0 之后 main 又加入了 INT-316–320 等补口（真实 ctx.agents 后端、lease/retry/checkpoint 接入、执行组与设置面板 UI、截图、Lighthouse、Lighthouse main landmark 修复、迁移独立性和真实宿主测试 backend 闭环）；这些不在 v0.1.0 归档里。当前 main 测试 142（141 pass /1 skip），但仍不宣称生产可用。

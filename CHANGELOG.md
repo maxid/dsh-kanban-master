@@ -67,3 +67,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 尚未实现任务账本、执行器、UI 或文档站。
 
 - INT-403 清单2补口：模拟删除旧源文件后新 ledger 不变、LedgerStore 仍 load 14 任务；tests/ledger-migration.test.mjs 6 项、npm test 135/135。
+
+- 2026-12-21 第50轮：更新 CONTRACT task.execution_report 行、M4 就绪报告最新测试数（142/141/1 skip）、0.1.0 发布说明后注（main 领先 tag，后续补口不在 0.1.0）。

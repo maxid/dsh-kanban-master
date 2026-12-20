@@ -64,3 +64,7 @@
 - 许可证扫描：`npx license-checker --summary`，生产依赖 `--production` 为 MIT 1；全部 dev+prod 分布 MIT 87、ISC 22、Apache-2.0 15、BSD-3-Clause 7、BSD-2-Clause 2、MPL-2.0 1、BlueOak-1.0.0 1、CC-BY-3.0 1、CC0-1.0 1、MIT AND CC-BY-3.0 1、MIT OR CC0-1.0 1（`docs/license-summary.txt`）。`npm audit --omit=dev` 0 vulnerabilities（早前记录）。
 - 后续已补：真实 DSH agents backend、RunSupervisor lease 接入 engine、retry 自动调度、checkpoint/handoff 接入 continuation、执行组 API+UI+全局公平、设置面板 UI、Lighthouse 100×4、统一 UI 截图、迁移后旧源删除独立性测试。仍缺：真实模型 provider 成功闭环（隔离宿主无 adapter/凭据）、i18n 文案切换、外部同步真实 adapter、模板/二进制附件、部分 INT-309 功能；这些不阻塞「测试+CI通过，无未解释 P0/P1」这一检查，但仍是已知产品限制。
 - 用户已于 2026-12-20 发布 v0.1.0（GitHub tag/Release，非 npm）——该 tag 在早期 `21580cf`；后续补口提交不在 v0.1.0 内。
+
+## 最新测试数（2026-12-21 第50轮）
+
+`npm test` → **142 tests / 141 pass / 0 fail / 1 skipped**（截图 env-gated）。新增：`tests/execution-report-command.test.mjs` 1 项；`docs/design/m3-host-validation.md` 记录了测试 backend 的真实宿主完整闭环与真实模型 provider 缺口。
