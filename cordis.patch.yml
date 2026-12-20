@@ -1,0 +1,10 @@
+# dsh-kanban-master bundle patch: inserts the plugin row into the web profile
+# roster. Applied as a profile bundle layer (the `dsh.bundle.patch` manifest
+# field) over dsh-base; activate with a DSH plugin-manager add of this package.
+#
+# The row is a bare plugin by package name: the host half (exports ".") runs in
+# the host process. The browser half is added with its own `dsh.client`
+# declaration once the unified UI milestone lands.
+- insert:
+    - id: dsh-kanban-master
+      name: dsh-kanban-master

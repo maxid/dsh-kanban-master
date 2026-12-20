@@ -1,0 +1,17 @@
+dsh-kanban-master
+Copyright (c) 2026 maxid and contributors
+
+This product is distributed under the MIT License (see LICENSE) and builds on
+the design and (in later milestones) code of these upstream projects:
+
+* dsh-taskboard 0.10.6 — https://github.com/cloader/dsh-taskboard
+  Copyright its contributors. Apache License, Version 2.0.
+  Full license text: LICENSES/Apache-2.0.txt
+
+* Super Kanban 0.12.8 — https://github.com/maxid/dsh-super-kanban
+  (upstream: https://github.com/topmindspace/dsh-super-kanban, 0.12.7)
+  Copyright (c) 2026 TopMindSpace. MIT License (see LICENSE).
+
+Any files copied or adapted from dsh-taskboard remain subject to Apache-2.0
+and retain their attribution. Details and modification notes:
+THIRD_PARTY_NOTICES.md.

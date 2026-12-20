@@ -1,0 +1,65 @@
+# dsh-kanban-master
+
+DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、agent 执行与人工验收放进同一块看板。
+
+> **当前状态：M0 工程骨架（0.1.0）**。本仓库目前只有可构建、可被 DSH 加载的空壳 host 入口，**尚未实现任务账本、执行器、UI、文档站**。请勿用于生产；完整设计与分期见下方设计文档。小的骨架阶段不写入任何用户数据。
+
+## 目标
+
+- **观察**：从 DSH 会话自动提取任务目标、证据、产出与进度（来自 Super Kanban）；
+- **执行**：任务可被 agent 认领/执行，支持模型、preset、权限、调度、worktree 隔离与依赖（来自 dsh-taskboard）；
+- **可靠编排**：Run/Attempt/Lease/Checkpoint、重试退避、断点续跑、宿主重启恢复，以及串行/并行执行组；
+- **人工验收**：`done` 仅由人确认；DoD 清单、执行报告、评论与审计；
+- **多入口**：全页、右侧栏、悬浮、会话页头与审批；中英双语；
+- **文档站**：VitePress + GitHub Pages，内容与视觉重新设计（待后续里程碑）。
+
+## 设计与任务
+
+- [整合设计说明书 v0.2](./docs/design/2026-12-20-super-kanban-taskboard-integration-design.md)
+- [整合任务规范清单 v0.2](./docs/design/2026-12-20-super-kanban-taskboard-task-specs.md)
+
+## 环境要求
+
+| 依赖 | 要求 |
+| --- | --- |
+| DeepSeek Harness | `>=0.3.0-rc.4 <0.4.0-0` |
+| Node.js | `>=24.9.0` |
+
+## 开发
+
+```bash
+npm install
+npm run build
+npm test
+```
+
+- `src/index.ts`：host 入口（M0 仅导出 `name` 与 `apply`，加载时写一条日志）。
+- 构建产出在 `lib/`（已被 `package.json` 的 `files` 收录）。
+- CI 在 `.github/workflows/ci.yml`：Node 24，`npm ci` → 构建 → 测试。
+
+### 目录
+
+| 路径 | 说明 |
+| --- | --- |
+| `src/` | TypeScript 源码（M0 仅骨架入口） |
+| `tests/` | `node --test` 测试 |
+| `docs/design/` | 设计说明书与任务规范清单（随版本提交） |
+| `cordis.patch.yml` | DSH bundle patch；把 `dsh-kanban-master` host 行插入 profile |
+| `LICENSE` / `NOTICE` / `THIRD_PARTY_NOTICES.md` / `LICENSES/` | MIT 主许可与第三方归属说明 |
+
+## 许可与上游归属
+
+本仓库采用 **MIT**。整合基础来自：
+
+- **dsh-taskboard** 0.10.6（Apache-2.0）——账本、状态机、执行与隔离语义的基座；
+- **Super Kanban** 0.12.8（MIT）——会话观察、研判与 UI 能力的来源。
+
+任何取自/改写自 dsh-taskboard 的文件保持 Apache-2.0 条款并保留署名；详情见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) 与 [NOTICE](./NOTICE)。
+
+## 回滚方式
+
+- M0 骨架不会写入用户数据，也不会迁移旧看板数据。要卸载本次试验：从对应 DSH profile 移除 `dsh-kanban-master` 插件（或 `dsh plugin --profile <name> remove dsh-kanban-master`），再重新加载窗口即可；
+- 旧的 `dsh-taskboard` 与 `dsh-super-kanban` 数据/插件不受影响（本仓库未改动它们）；
+- 需要彻底回到基线：删除本 checkout 或 `git revert` 对应提交；若已安装链接，先按上一步卸载。
+
+> 进入 M2 的迁移阶段后，所有迁移都将提供 dry-run、备份与回滚步骤，届时会在 CHANGELOG 与迁移指南中说明。

@@ -1,0 +1,14 @@
+# Changelog
+
+All notable changes to dsh-kanban-master are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-20
+
+- M0 初始工程骨架：TypeScript host 入口（仅加载日志）、DSH bundle patch、MIT 主许可与
+  dsh-taskboard Apache-2.0 / Super Kanban MIT 的第三方归属说明、构建与测试、CI；
+- 收入 v0.2 整合设计说明书与 38 项任务规范清单作为文档基线；
+- 尚未实现任务账本、执行器、UI 或文档站。
