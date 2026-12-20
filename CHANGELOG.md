@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - INT-401（部分）：`external-compat.ts` 连接配置规范化/凭据分离/公共脱敏、externalSessions/JiraTools 默认关闭、同步记录规范化、externalSync 跨重启保留；tests 4 项、npm test 110/110；无真实 provider/适配器/同步。
 - DOC-03（部分）：`site/scripts/generate-assets.mjs` 合成 demo JSON、4 张 SVG 图、OG PNG、favicon、docs 站首页浅/深/窄截图；嵌入图带 alt/尺寸/lazy；site build+quality gate+audit 通过。未生成统一 UI 截图。
 - DOC-05 补口：实测 Lighthouse 移动端 100/100/100/100；transformHtml 给 VPContent 加 role=main 修复 landmark-one-main（98→100）；docs/lighthouse-mobile.json；report 更新。
+- DOC-03 补口：统一 UI 的合成 fixture 截图（浅/深 1440×900、390×844、详情）由 env-gated Chrome 用例生成；site `guide/screenshots` 中英页嵌入图片带 alt/尺寸/lazy；site check + audit 通过；npm test 136（135 pass, 1 skip）。
 - DOC-05（部分）：site/scripts/site-audit.mjs + docs/site-audit-results.json 基础 a11y（h1/alt/空链接）、390px 无溢出、暗色、键盘首个 Tab、中英结构一致性；Lighthouse 未测，内容负责人评审未做，DOC-03 资产缺。
 - DOC-04（部分）：GitHub Pages workflow（build+deploy artifact）、sitemap/robots/canonical/og:url/robots meta、`site/scripts/check-site.mjs` 质量门（`npm run docs:check`）、部署说明；本地 build+sitemap+gate 通过，未实际线上部署。
 - DOC-02：站点中英内容架构重写——installation/core concepts/execution & acceptance/rollback/limitations、API/tools/settings/security、contributing，导航与sidebar更新；site build 1.24s 预检补偿；无旧站截图。

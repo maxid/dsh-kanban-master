@@ -37,3 +37,14 @@ node scripts/site-audit.mjs > ../docs/site-audit-results.json
 ```
 
 `generate-assets.mjs` 通过 Playwright Chrome 生成 OG 与 docs 站截图；所有 SVG/JSON 为脚本内联文本。
+
+## 统一 UI 截图补口
+
+- `tests/ui-browser.test.mjs` 新增 env-gated 用例「unified UI screenshot capture」：`KM_CAPTURE_UI_SCREENSHOTS=1` 时用 Chrome 打开统一 UI 的合成 41-task fixture，保存：
+  - `site/public/screenshots/ui-board-light.png`（1440×900 浅色桌面）
+  - `site/public/screenshots/ui-board-dark.png`（1440×900 深色桌面）
+  - `site/public/screenshots/ui-board-mobile.png`（390×844 窄屏）
+  - `site/public/screenshots/ui-detail-execution.png`（详情抽屉，1440×900）
+- 新页面 `site/guide/screenshots.md` / `site/en/guide/screenshots.md` 嵌入 4 张图，均 `alt` + width/height + loading=lazy；sidebar 加「UI 截图」链接。
+- 验证：`cd site && npm run check` 通过（34 sitemap URLs、35 HTML pages）；site-audit 7 页 images：screenshots 页 4 张，`imagesWithoutAlt=0`；根 `npm test`：136 tests / 135 pass / 0 fail / 1 skipped（该截图用例未设环境变量时 skip；设 env 时 pass）。
+- 仍缺：图片未做压缩管线；未逐张做视觉人工审阅（has metadata via script）。但 DoD 1/2 已满足（来自统一 UI 的合成 fixture，浅/深/桌面/窄屏齐全）。

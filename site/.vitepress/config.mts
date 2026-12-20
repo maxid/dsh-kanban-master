@@ -32,7 +32,7 @@ export default defineConfig({
       '/guide/': [{ text: '指南', items: [
         { text: '概览', link: '/guide/' }, { text: '安装', link: '/guide/installation' }, { text: '核心概念', link: '/guide/concepts' },
         { text: '快速开始', link: '/guide/getting-started' }, { text: '执行与验收', link: '/guide/execution' }, { text: '迁移', link: '/guide/migration' },
-        { text: '回滚', link: '/guide/rollback' }, { text: '已知限制', link: '/guide/limitations' },
+        { text: '回滚', link: '/guide/rollback' }, { text: '已知限制', link: '/guide/limitations' }, { text: 'UI 截图', link: '/guide/screenshots' },
       ] }],
       '/reference/': [{ text: '参考', items: [
         { text: '参考索引', link: '/reference/' }, { text: 'API', link: '/reference/api' }, { text: '工具', link: '/reference/tools' },
@@ -41,7 +41,7 @@ export default defineConfig({
       '/en/guide/': [{ text: 'Guide', items: [
         { text: 'Overview', link: '/en/guide/' }, { text: 'Installation', link: '/en/guide/installation' }, { text: 'Core concepts', link: '/en/guide/concepts' },
         { text: 'Getting started', link: '/en/guide/getting-started' }, { text: 'Execution & acceptance', link: '/en/guide/execution' }, { text: 'Migration', link: '/en/guide/migration' },
-        { text: 'Rollback', link: '/en/guide/rollback' }, { text: 'Known limitations', link: '/en/guide/limitations' },
+        { text: 'Rollback', link: '/en/guide/rollback' }, { text: 'Known limitations', link: '/en/guide/limitations' }, { text: 'UI screenshots', link: '/en/guide/screenshots' },
       ] }],
       '/en/reference/': [{ text: 'Reference', items: [
         { text: 'Reference index', link: '/en/reference/' }, { text: 'API', link: '/en/reference/api' }, { text: 'Tools', link: '/en/reference/tools' },

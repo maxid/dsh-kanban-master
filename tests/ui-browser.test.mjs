@@ -493,3 +493,30 @@ test("Chrome: board multi-select creates a serial execution group and maintenanc
   assert.match(await page.locator('[data-section="groups"]').innerText(), /串行/);
   assert.match(await page.locator('[data-section="groups"]').innerText(), /0\/2 已达门/);
 });
+
+test("Chrome: unified UI screenshot capture (set KM_CAPTURE_UI_SCREENSHOTS=1)", async (t) => {
+  if (process.env.KM_CAPTURE_UI_SCREENSHOTS !== "1") { t.skip("set KM_CAPTURE_UI_SCREENSHOTS=1 to regenerate site screenshots"); return; }
+  const fixture = await startFixture(t);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: "light" });
+  t.after(() => page.close());
+  const out = (name) => path.join(ROOT, "site", "public", "screenshots", name);
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-column").first().waitFor();
+  await page.screenshot({ path: out("ui-board-light.png") });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator(".km-column").first().waitFor();
+  await page.screenshot({ path: out("ui-board-dark.png") });
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-column").first().waitFor();
+  await page.screenshot({ path: out("ui-board-mobile.png") });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(fixture.base + "/?task=t-ui-exec", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-drawer").waitFor();
+  await page.screenshot({ path: out("ui-detail-execution.png") });
+});

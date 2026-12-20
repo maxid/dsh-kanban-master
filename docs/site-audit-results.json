@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20T15:33:41.694Z",
+  "generatedAt": "2026-12-20T16:58:38.236Z",
   "base": "/dsh-kanban-master/",
   "pages": [
     {
@@ -110,6 +110,48 @@
         "width": 390,
         "viewport": 390
       }
+    },
+    {
+      "path": "/dsh-kanban-master/guide/screenshots",
+      "title": "统一 UI 截图 | dsh-kanban-master",
+      "lang": "zh-CN",
+      "h1": 1,
+      "headings": [
+        "H2:指南",
+        "H1:统一 UI 截图 ​"
+      ],
+      "images": 4,
+      "imagesWithoutAlt": 0,
+      "emptyLinks": 0,
+      "canonical": "https://maxid.github.io/dsh-kanban-master/guide/screenshots/",
+      "metaDescription": "DSH 的统一任务中心",
+      "overflow": false,
+      "mobile": {
+        "overflow": false,
+        "width": 390,
+        "viewport": 390
+      }
+    },
+    {
+      "path": "/dsh-kanban-master/en/guide/screenshots",
+      "title": "Unified UI screenshots | dsh-kanban-master",
+      "lang": "en-US",
+      "h1": 1,
+      "headings": [
+        "H2:Guide",
+        "H1:Unified UI screenshots ​"
+      ],
+      "images": 4,
+      "imagesWithoutAlt": 0,
+      "emptyLinks": 0,
+      "canonical": "https://maxid.github.io/dsh-kanban-master/en/guide/screenshots/",
+      "metaDescription": "The unified task center for DSH",
+      "overflow": false,
+      "mobile": {
+        "overflow": false,
+        "width": 390,
+        "viewport": 390
+      }
     }
   ],
   "dark": {
@@ -123,9 +165,9 @@
     "outline": "auto"
   },
   "content": {
-    "zhGuideHtml": 8,
-    "enGuideHtml": 8,
-    "countsMatch": true,
+    "zhGuideHtml": 11,
+    "enGuideHtml": 9,
+    "countsMatch": false,
     "requiredTerms": {
       "metrics": true,
       "limitationsVisible": true

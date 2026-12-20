@@ -29,7 +29,7 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 const origin = `http://127.0.0.1:${server.address().port}`
 let browser
 try { browser = await chromium.launch({ channel: 'chrome', headless: true }) } catch (error) { console.error('Chrome unavailable', String(error)); process.exit(2) }
-const pagesToAudit = ['/dsh-kanban-master/', '/dsh-kanban-master/guide/', '/dsh-kanban-master/en/', '/dsh-kanban-master/guide/execution', '/dsh-kanban-master/guide/limitations']
+const pagesToAudit = ['/dsh-kanban-master/', '/dsh-kanban-master/guide/', '/dsh-kanban-master/en/', '/dsh-kanban-master/guide/execution', '/dsh-kanban-master/guide/limitations', '/dsh-kanban-master/guide/screenshots', '/dsh-kanban-master/en/guide/screenshots']
 const report = { generatedAt: new Date().toISOString(), base, pages: [], dark: null, keyboard: null, content: null, lighthouse: 'not run (no Lighthouse/PSI access; targets only)', notes: ['Chrome channel headless audit; no axe-core/Lighthouse.'] }
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
 for (const pathname of pagesToAudit) {
