@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- INT-306：统一 UI 外壳与视图——`client.js`（main key/侧栏 `dsh-kanban-master`，9 个一级视图，五列看板+blocked 筛选、搜索/排序/分页、拖拽合法迁移+错误 toast、详情抽屉、旧事件/查询深链兼容、响应式账本视觉）；Chrome 工作流 1 项覆盖；见 `docs/UI.md`。
 - INT-305：多仓库镜像隔离与合并（有界 discoverRepos、同分支同构 worktree 镜像、逐仓 collect/merge 汇总、一仓冲突不阻断、子先清理与全量脏预检、mirrorTaskFields）；真实 git 夹具；见 `docs/GIT-MIRROR.md`。
 - INT-304：单仓库 Git 隔离（sanitizeBranchName/worktreePathOf、worktree prepare/reuse、collect、capped diff、--no-ff merge + conflict abort、cleanup refusal、非 git 降级）；真实 git 集成测试；见 `docs/GIT-ISOLATION.md`。
 - INT-303：依赖门禁与人工等待——共享 blockedBy 四类门禁（agent/manual/scheduled/review）、依赖满足判定、门禁开关与原因、waitingForHuman 独立筛选；接入 taskboard_move/调度器；见 `docs/GATES.md`。

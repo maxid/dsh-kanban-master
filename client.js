@@ -1,0 +1,350 @@
+// dsh-kanban-master client — unified Task Center page (INT-306).
+// Plain browser JS; React is supplied by the DSH web module loader.
+window.__ModuleLoader__.load({
+  id: "dsh-kanban-master",
+  factory: (require) => {
+    const React = require("react");
+    const h = React.createElement;
+    const { useCallback, useEffect, useMemo, useState } = React;
+
+    const PANEL_ID = "dsh-kanban-master";
+    const STATUSES = ["backlog", "todo", "in_progress", "in_review", "done"];
+    const STATUS_LABEL = { backlog: "待规划", todo: "待办", in_progress: "进行中", in_review: "待验收", done: "已完成", canceled: "已取消", archived: "已归档" };
+    const PRIORITY_LABEL = { P0: "P0 · 紧急", P1: "P1", P2: "P2", P3: "P3" };
+    const TRANSITIONS = {
+      backlog: ["todo", "canceled"], todo: ["in_progress", "backlog", "canceled"],
+      in_progress: ["in_review", "todo", "canceled"], in_review: ["in_progress", "todo", "done", "canceled", "archived"],
+      done: ["archived", "todo"], canceled: ["archived", "todo"], archived: [],
+    };
+    const VIEWS = [
+      ["board", "看板"], ["inbox", "待处理"], ["projects", "项目"], ["list", "列表"],
+      ["hierarchy", "层级"], ["timeline", "时间线"], ["schedule", "日程"], ["outputs", "产出"], ["maintenance", "维护"],
+    ];
+
+    const CSS = `
+    .km-root { --km-ink:#211d16; --km-paper:#f5eedc; --km-panel:#fffaf0; --km-rule:#cdbf9f; --km-red:#b93d26; --km-teal:#236b62; --km-gold:#a57928;
+      color:var(--km-ink); background:var(--km-paper);
+      background-image: repeating-linear-gradient(0deg, rgba(70,50,20,.035) 0 1px, transparent 1px 29px);
+      min-height:100%; box-sizing:border-box; padding:26px 30px 60px;
+      font-family: "Iowan Old Style", "Songti SC", "Noto Serif CJK SC", Georgia, serif; }
+    @media (prefers-color-scheme: dark) { .km-root { --km-ink:#ede4d2; --km-paper:#1d1a16; --km-panel:#29251f; --km-rule:#5d5240; --km-red:#ff8a6e; --km-teal:#75c4b7; --km-gold:#d7aa58; background-image: repeating-linear-gradient(0deg, rgba(255,240,200,.035) 0 1px, transparent 1px 29px); } }
+    .km-root * { box-sizing:border-box; }
+    .km-head { border-bottom:3px double var(--km-ink); padding-bottom:14px; margin-bottom:16px; display:flex; flex-wrap:wrap; align-items:flex-end; gap:18px; justify-content:space-between; }
+    .km-kicker { font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing:.15em; text-transform:uppercase; color:var(--km-teal); }
+    .km-title { margin:2px 0 0; font-size: clamp(30px, 4.6vw, 58px); line-height:.95; letter-spacing:-.02em; font-weight:650; }
+    .km-sub { margin:7px 0 0; max-width:62ch; color:color-mix(in srgb,var(--km-ink) 70%, transparent); font-size:14px; }
+    .km-stamp { border:1.5px solid var(--km-red); color:var(--km-red); padding:7px 12px; transform:rotate(-1.4deg); font: 12px/1.2 ui-monospace,monospace; white-space:nowrap; }
+    .km-tabs { display:flex; flex-wrap:wrap; gap:3px 16px; border-bottom:1px solid var(--km-rule); margin-bottom:14px; }
+    .km-tab { border:0; background:transparent; color:inherit; font:inherit; font-size:15px; padding:8px 2px 9px; border-bottom:3px solid transparent; cursor:pointer; }
+    .km-tab[aria-selected="true"] { border-color:var(--km-red); font-weight:700; }
+    .km-tab:hover { color:var(--km-red); }
+    .km-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin:0 0 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; }
+    .km-search { flex:1 1 240px; min-width:170px; max-width:480px; padding:8px 10px; border:1px solid var(--km-rule); background:var(--km-panel); color:inherit; font:inherit; }
+    .km-select { padding:7px 8px; border:1px solid var(--km-rule); background:var(--km-panel); color:inherit; font:inherit; }
+    .km-toggle { display:flex; align-items:center; gap:5px; white-space:nowrap; }
+    .km-board { display:grid; grid-template-columns:repeat(5,minmax(190px,1fr)); gap:13px; align-items:start; overflow-x:auto; padding-bottom:8px; }
+    .km-column { background:color-mix(in srgb,var(--km-panel) 72%, transparent); border-top:3px solid var(--km-rule); padding:8px 8px 14px; min-height:170px; }
+    .km-column[data-status="in_review"] { border-top-color:var(--km-gold); }
+    .km-column[data-status="in_progress"] { border-top-color:var(--km-teal); }
+    .km-column[data-status="done"] { border-top-color:#577343; }
+    .km-column.km-drop { outline:2px dashed var(--km-red); outline-offset:-5px; }
+    .km-colhead { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin:0 0 8px; padding:0 2px; }
+    .km-colhead h2 { margin:0; font-size:16px; letter-spacing:.04em; }
+    .km-count { font: 11px ui-monospace,monospace; color:var(--km-teal); }
+    .km-card { background:var(--km-panel); border:1px solid var(--km-rule); border-left:3px solid var(--km-rule); padding:10px 11px 9px; margin:0 0 9px; box-shadow:1px 2px 0 color-mix(in srgb,var(--km-rule) 55%, transparent); cursor:pointer; }
+    .km-card:hover { transform:translateY(-1px); box-shadow:2px 4px 0 color-mix(in srgb,var(--km-rule) 75%, transparent); }
+    .km-card[data-priority="P0"] { border-left-color:var(--km-red); }
+    .km-card[data-priority="P1"] { border-left-color:var(--km-gold); }
+    .km-card[data-blocked="true"] { background:color-mix(in srgb,var(--km-red) 7%, var(--km-panel)); }
+    .km-card h3 { margin:0 0 7px; font-size:15px; line-height:1.35; font-weight:650; }
+    .km-card-meta { display:flex; flex-wrap:wrap; gap:5px 9px; align-items:center; font: 10.5px/1.35 ui-monospace,monospace; color:color-mix(in srgb,var(--km-ink) 68%, transparent); }
+    .km-chip { display:inline-block; border:1px solid var(--km-rule); padding:1px 5px; border-radius:2px; white-space:nowrap; }
+    .km-chip.km-red { color:var(--km-red); border-color:var(--km-red); }
+    .km-chip.km-teal { color:var(--km-teal); border-color:var(--km-teal); }
+    .km-chip.km-gold { color:var(--km-gold); border-color:var(--km-gold); }
+    .km-empty { border:1px dashed var(--km-rule); padding:16px; color:color-mix(in srgb,var(--km-ink) 65%, transparent); font-size:14px; }
+    .km-shelf { margin-top:16px; border-top:1px solid var(--km-rule); padding-top:8px; display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; font: 11px ui-monospace,monospace; }
+    .km-other { margin-top:14px; }
+    .km-other h2, .km-pane-title { font-size:21px; margin:0 0 10px; }
+    .km-pane { max-width:1050px; }
+    .km-list { list-style:none; margin:0; padding:0; }
+    .km-row { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:baseline; padding:10px 4px; border-bottom:1px solid var(--km-rule); cursor:pointer; }
+    .km-row:hover { background:color-mix(in srgb,var(--km-gold) 11%, transparent); }
+    .km-row-title { font-weight:650; flex:1 1 240px; }
+    .km-row small { font-family:ui-monospace,monospace; color:var(--km-teal); }
+    .km-pager { display:flex; gap:10px; align-items:center; margin-top:12px; font:12px ui-monospace,monospace; }
+    .km-btn { border:1px solid var(--km-ink); background:var(--km-panel); color:inherit; padding:6px 10px; font:12px ui-monospace,monospace; cursor:pointer; }
+    .km-btn:hover { background:var(--km-ink); color:var(--km-paper); }
+    .km-btn:disabled { opacity:.45; cursor:not-allowed; }
+    .km-error { border:2px solid var(--km-red); padding:16px; margin:16px 0; color:var(--km-red); }
+    .km-scrim { position:fixed; inset:0; background:rgba(10,8,5,.45); z-index:1000; display:flex; justify-content:flex-end; }
+    .km-drawer { width:min(720px,94vw); height:100%; overflow:auto; background:var(--km-panel); color:var(--km-ink); padding:25px 29px 50px; border-left:3px double var(--km-ink); }
+    .km-drawer h2 { margin:4px 0 8px; font-size:29px; line-height:1.15; }
+    .km-drawer h3 { font-size:15px; border-bottom:1px solid var(--km-rule); padding-bottom:4px; margin:22px 0 8px; }
+    .km-drawer p { white-space:pre-wrap; line-height:1.55; }
+    .km-drawer-top { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
+    .km-actions { display:flex; flex-wrap:wrap; gap:7px; }
+    .km-detail-meta { display:flex; flex-wrap:wrap; gap:7px 12px; font:12px ui-monospace,monospace; color:var(--km-teal); }
+    .km-toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:var(--km-ink); color:var(--km-paper); padding:9px 15px; z-index:1200; max-width:min(620px,90vw); font-size:13px; }
+    .km-loading { padding:50px 8px; font:14px ui-monospace,monospace; }
+    .km-inline { display:inline-block; margin-left:4px; font:12px ui-monospace,monospace; }
+    @media (max-width: 760px) { .km-root { padding:17px 14px 45px; } .km-board { grid-template-columns:repeat(5, minmax(82vw, 1fr)); scroll-snap-type:x mandatory; } .km-column { scroll-snap-align:start; } .km-tabs { gap:0 12px; } .km-tabs .km-tab { font-size:13px; } .km-drawer { width:100%; padding:18px; } }
+    @media (prefers-reduced-motion: reduce) { .km-card, .km-card:hover { transition:none; transform:none; } }
+    :focus-visible { outline:2px solid var(--km-red); outline-offset:2px; }
+    `;
+
+    function priorityLabel(value) { return PRIORITY_LABEL[value] || value || ""; }
+    function statusLabel(value) { return STATUS_LABEL[value] || value; }
+    function fmtTime(value) { if (value === undefined || value === null) return ""; try { return new Date(Number(value)).toLocaleString(); } catch { return String(value); } }
+    function displayId(id) { return String(id || "").slice(0, 10); }
+
+    async function requestJson(path, init) {
+      const response = await fetch(path, { credentials: "same-origin", ...init });
+      let body = null;
+      try { body = await response.json(); } catch { /* non-JSON */ }
+      if (!response.ok || !body || body.ok === false) {
+        throw new Error(body && (body.message || body.error) ? (body.message || body.error) : `请求失败（${response.status}）`);
+      }
+      return body;
+    }
+
+    function TaskCard({ task, onOpen, onDragStart }) {
+      const checklist = task.checklist || [];
+      const checked = checklist.filter((item) => item.checked).length;
+      const chips = [
+        h("span", { className: "km-chip", key: "priority" }, priorityLabel(task.priority)),
+        task.blocked ? h("span", { className: "km-chip km-red", key: "blocked" }, "blocked") : null,
+        task.waitingForHuman ? h("span", { className: "km-chip km-gold", key: "wait" }, "待人工") : null,
+        checklist.length ? h("span", { className: "km-chip km-teal", key: "check" }, `☑ ${checked}/${checklist.length}`) : null,
+        task.claimedBy ? h("span", { className: "km-chip", key: "claim" }, `认领 ${displayId(task.claimedBy)}`) : null,
+      ].filter(Boolean);
+      return h("article", {
+        className: "km-card", "data-task-id": task.id, "data-priority": task.priority, "data-blocked": task.blocked ? "true" : "false",
+        draggable: true, onDragStart: (event) => onDragStart(event, task),
+        onClick: (event) => { if (event.target.closest("button,a,input")) return; onOpen(task.id); },
+      },
+        h("h3", null, h("button", { type: "button", className: "km-card-open", onClick: () => onOpen(task.id), style: { all: "unset", cursor: "pointer" } }, task.title || "未命名任务")),
+        h("div", { className: "km-card-meta" }, h("span", null, displayId(task.id)), chips));
+    }
+
+    function TaskRow({ task, onOpen, extra }) {
+      return h("li", { className: "km-row", "data-task-id": task.id, onClick: () => onOpen(task.id) },
+        h("span", { className: "km-row-title" }, task.title || "未命名任务"),
+        h("small", null, statusLabel(task.status)),
+        h("small", null, priorityLabel(task.priority)),
+        extra || null,
+        h("small", null, `v${task.version}`));
+    }
+
+    function DetailDrawer({ task, tasks, busy, onClose, onMove }) {
+      const [note, setNote] = useState("");
+      useEffect(() => { setNote(""); }, [task.id]);
+      if (!task) return null;
+      const transitions = (TRANSITIONS[task.status] || []);
+      const blocked = (task.blockedBy || []).map((id) => tasks.find((candidate) => candidate.id === id) || { id, title: id, status: "missing" });
+      const checklist = task.checklist || [];
+      const comments = task.comments || [];
+      const executions = task.executions || [];
+      return h("div", { className: "km-scrim", onMouseDown: (event) => { if (event.target === event.currentTarget) onClose(); } },
+        h("aside", { className: "km-drawer", role: "dialog", "aria-modal": "true", "aria-label": "任务详情" },
+          h("div", { className: "km-drawer-top" },
+            h("div", null, h("div", { className: "km-kicker" }, `TASK · ${task.id}`), h("h2", null, task.title || "未命名任务")),
+            h("button", { type: "button", className: "km-btn km-drawer-close", onClick: onClose, "aria-label": "关闭任务详情" }, "关闭")),
+          h("div", { className: "km-detail-meta" },
+            h("span", null, statusLabel(task.status)), h("span", null, priorityLabel(task.priority)), h("span", null, `v${task.version}`),
+            task.workspaceId ? h("span", null, task.workspaceId) : null,
+            task.waitingForHuman ? h("span", null, `等待人工：${task.waitingReason || ""}`) : null,
+            task.blocked ? h("span", null, "blocked") : null,
+            task.trashedAt ? h("span", null, "回收站") : null),
+          h("div", { className: "km-actions", style: { marginTop: "14px" } },
+            transitions.map((to) => h("button", { key: to, type: "button", className: "km-btn km-move", disabled: busy || task.trashedAt !== undefined,
+              onClick: () => onMove(task, to) }, `移至 ${statusLabel(to)}`)),
+            h("button", { type: "button", className: "km-btn", onClick: () => onMove(task, "in_progress") , style: { display: "none" } })),
+          task.description ? h("section", null, h("h3", null, "描述"), h("p", null, task.description)) : null,
+          task.prompt ? h("section", null, h("h3", null, "执行提示"), h("p", null, task.prompt)) : null,
+          blocked.length ? h("section", null, h("h3", null, "前置依赖"), h("ul", null, blocked.map((b) => h("li", { key: b.id }, `${b.title || b.id} · ${statusLabel(b.status)}`)))) : null,
+          checklist.length ? h("section", null, h("h3", null, `验收清单（${checklist.filter((i) => i.checked).length}/${checklist.length}）`),
+            h("ul", null, checklist.map((item) => h("li", { key: item.id }, `${item.checked ? "☑" : "☐"} ${item.text}${item.note ? ` — ${item.note}` : ""}`)))) : null,
+          h("section", null, h("h3", null, "评论"), comments.length === 0 ? h("p", null, "暂无评论。") : h("ul", null, comments.map((comment) => h("li", { key: comment.id }, `${comment.author && comment.author.kind === "agent" ? "agent" : "user"}：${comment.body || ""}`)))),
+          h("section", null, h("h3", null, "执行记录"), executions.length === 0 ? h("p", null, "尚无执行记录。") : h("ul", null, executions.map((execution) => h("li", { key: execution.id }, `${execution.id} · ${execution.outcome}${execution.sessionId ? ` · ${displayId(execution.sessionId)}` : ""}${execution.report ? ` · 报告：${String(execution.report.summary || "").slice(0, 80)}` : ""}`)))),
+          task.evidence && task.evidence.length ? h("section", null, h("h3", null, "证据"), h("ul", null, task.evidence.slice(0, 5).map((item) => h("li", { key: item.id || `${item.seq}-${item.text}` }, `“${String(item.quote || item.text || "").slice(0, 160)}”`)))) : null));
+    }
+
+    function Toolbar({ query, setQuery, blockedOnly, setBlockedOnly, sortBy, setSortBy, workspaceFilter, setWorkspaceFilter, workspaces }) {
+      return h("div", { className: "km-toolbar", role: "search" },
+        h("input", { className: "km-search", type: "search", value: query, onChange: (event) => setQuery(event.target.value), placeholder: "搜索标题、ID 或描述", "aria-label": "搜索任务" }),
+        h("select", { className: "km-select", value: workspaceFilter, onChange: (event) => setWorkspaceFilter(event.target.value), "aria-label": "按工作区筛选" },
+          h("option", { value: "" }, "全部工作区"), workspaces.map((id) => h("option", { key: id, value: id }, id))),
+        h("label", { className: "km-toggle" }, h("input", { type: "checkbox", checked: blockedOnly, onChange: (event) => setBlockedOnly(event.target.checked) }), "只看 blocked"),
+        h("select", { className: "km-select", value: sortBy, onChange: (event) => setSortBy(event.target.value), "aria-label": "排序" },
+          h("option", { value: "updated" }, "最近更新"), h("option", { value: "priority" }, "优先级"), h("option", { value: "title" }, "标题")));
+    }
+
+    function Pager({ page, setPage, pageCount, total, pageSize }) {
+      if (pageCount <= 1) return h("div", { className: "km-pager" }, `共 ${total} 条`);
+      return h("div", { className: "km-pager" },
+        h("button", { type: "button", className: "km-btn", disabled: page <= 1, onClick: () => setPage(page - 1), "aria-label": "上一页" }, "上一页"),
+        h("span", null, `第 ${page} / ${pageCount} 页 · 共 ${total} 条`),
+        h("button", { type: "button", className: "km-btn", disabled: page >= pageCount, onClick: () => setPage(page + 1), "aria-label": "下一页" }, "下一页"));
+    }
+
+    function BoardPage() {
+      const [state, setState] = useState({ loading: true, error: null, ledger: null, revision: 0 });
+      const [view, setView] = useState(() => (VIEWS.some(([id]) => id === new URLSearchParams(window.location.search).get("view")) ? new URLSearchParams(window.location.search).get("view") : "board"));
+      const [query, setQuery] = useState("");
+      const [blockedOnly, setBlockedOnly] = useState(false);
+      const [sortBy, setSortBy] = useState("updated");
+      const [workspaceFilter, setWorkspaceFilter] = useState("");
+      const [page, setPage] = useState(1);
+      const [focusId, setFocusId] = useState(() => new URLSearchParams(window.location.search).get("task"));
+      const [toast, setToast] = useState("");
+      const [busy, setBusy] = useState(false);
+      const [dragging, setDragging] = useState(null);
+      const [dropTarget, setDropTarget] = useState(null);
+      const pageSize = 24;
+
+      const load = useCallback(async (quiet = false) => {
+        if (!quiet) setState((previous) => ({ ...previous, loading: true, error: null }));
+        try {
+          const payload = await requestJson("/task-center/api/state");
+          setState({ loading: false, error: null, ledger: payload.ledger, revision: payload.revision });
+        } catch (error) {
+          setState((previous) => ({ ...previous, loading: false, error: error instanceof Error ? error.message : String(error) }));
+        }
+      }, []);
+
+      useEffect(() => { void load(); }, [load]);
+      useEffect(() => {
+        if (!toast) return undefined;
+        const timer = setTimeout(() => setToast(""), 6000);
+        return () => clearTimeout(timer);
+      }, [toast]);
+      useEffect(() => {
+        const onLegacy = (event) => { if (event?.detail?.id) setFocusId(String(event.detail.id)); };
+        window.addEventListener("super-kanban:open-task", onLegacy);
+        window.addEventListener("dsh-taskboard:focus-task", onLegacy);
+        return () => { window.removeEventListener("super-kanban:open-task", onLegacy); window.removeEventListener("dsh-taskboard:focus-task", onLegacy); };
+      }, []);
+
+      const tasks = useMemo(() => (state.ledger && Array.isArray(state.ledger.tasks) ? state.ledger.tasks : []), [state.ledger]);
+      const workspaces = useMemo(() => [...new Set(tasks.map((task) => task.workspaceId).filter(Boolean))].sort(), [tasks]);
+      const filtered = useMemo(() => {
+        const needle = query.trim().toLowerCase();
+        let list = tasks.filter((task) => !task.trashedAt);
+        if (workspaceFilter) list = list.filter((task) => task.workspaceId === workspaceFilter);
+        if (blockedOnly) list = list.filter((task) => task.blocked === true);
+        if (needle) list = list.filter((task) => [task.id, task.title, task.description].filter(Boolean).join(" ").toLowerCase().includes(needle));
+        const priorityRank = { P0: 0, P1: 1, P2: 2, P3: 3 };
+        list = [...list].sort((a, b) => sortBy === "title" ? String(a.title || "").localeCompare(String(b.title || ""))
+          : sortBy === "priority" ? (priorityRank[a.priority] ?? 9) - (priorityRank[b.priority] ?? 9) || (b.updatedAt || 0) - (a.updatedAt || 0)
+            : (b.updatedAt || 0) - (a.updatedAt || 0));
+        return list;
+      }, [tasks, query, blockedOnly, sortBy, workspaceFilter]);
+      const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+      useEffect(() => { if (page > pageCount) setPage(pageCount); }, [page, pageCount]);
+      useEffect(() => { setPage(1); }, [query, blockedOnly, sortBy, workspaceFilter, view]);
+
+      const openTask = (id) => setFocusId(id);
+      const moveTask = async (task, to) => {
+        if (busy) return;
+        setBusy(true);
+        try {
+          await requestJson("/task-center/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.move", payload: { id: task.id, ifVersion: task.version, to } }) });
+          setToast(`已把「${task.title || task.id}」移至${statusLabel(to)}`);
+          await load(true);
+        } catch (error) {
+          setToast(`未移动：${error instanceof Error ? error.message : String(error)}`);
+        } finally { setBusy(false); }
+      };
+      const onDragStart = (event, task) => { setDragging(task.id); try { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.effectAllowed = "move"; } catch { /* ignore */ } };
+      const onDrop = async (event, status) => { event.preventDefault(); setDropTarget(null); const id = dragging || event.dataTransfer.getData("text/plain"); setDragging(null); const task = tasks.find((candidate) => candidate.id === id); if (task && task.status !== status) await moveTask(task, status); };
+      const focusTask = focusId ? tasks.find((task) => task.id === focusId) : null;
+
+      const columns = VIEWS.map(([id, label]) => h("button", { key: id, type: "button", role: "tab", className: "km-tab", "aria-selected": view === id ? "true" : "false", onClick: () => setView(id) }, label));
+      let body = null;
+      if (state.loading) body = h("div", { className: "km-loading", role: "status" }, "正在读取任务台账…");
+      else if (state.error) body = h("div", { className: "km-error", role: "alert" }, h("p", null, `无法读取任务台账：${state.error}`), h("button", { type: "button", className: "km-btn", onClick: () => void load() }, "重试"));
+      else if (tasks.length === 0 && view === "board") body = h("div", { className: "km-empty" }, "还没有任务。可以扫描会话，或在旧看板创建任务。");
+      else if (view === "board") {
+        body = h(React.Fragment, null,
+          h("div", { className: "km-board", "aria-label": "任务看板" }, STATUSES.map((status) => {
+            const rows = filtered.filter((task) => task.status === status);
+            return h("section", { key: status, className: `km-column${dropTarget === status ? " km-drop" : ""}`, "data-status": status,
+              onDragOver: (event) => { event.preventDefault(); if (dropTarget !== status) setDropTarget(status); }, onDragLeave: () => { if (dropTarget === status) setDropTarget(null); },
+              onDrop: (event) => void onDrop(event, status) },
+              h("div", { className: "km-colhead" }, h("h2", null, statusLabel(status)), h("span", { className: "km-count" }, String(rows.length))),
+              rows.length === 0 ? h("div", { className: "km-empty" }, "这一列没有任务。") : rows.map((task) => h(TaskCard, { key: task.id, task, onOpen: openTask, onDragStart })));
+          })),
+          (() => {
+            const others = filtered.filter((task) => task.status === "canceled" || task.status === "archived");
+            const trash = tasks.filter((task) => task.trashedAt !== undefined);
+            if (others.length === 0 && trash.length === 0) return null;
+            return h("div", { className: "km-shelf" },
+              h("span", null, `已取消 ${filtered.filter((t) => t.status === "canceled").length}`), h("span", null, `已归档 ${filtered.filter((t) => t.status === "archived").length}`), h("span", null, `回收站 ${trash.length}`),
+              others.slice(0, 8).map((task) => h("button", { key: task.id, type: "button", className: "km-btn", onClick: () => openTask(task.id) }, `${statusLabel(task.status)} · ${task.title || task.id}`)));
+          })());
+      } else if (view === "list") {
+        const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
+        body = h("div", { className: "km-pane" }, h("h2", { className: "km-pane-title" }, "任务列表"),
+          paged.length === 0 ? h("div", { className: "km-empty" }, "没有匹配的任务。") : h("ul", { className: "km-list" }, paged.map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask }))),
+          h(Pager, { page, setPage, pageCount, total: filtered.length, pageSize }));
+      } else if (view === "inbox") {
+        const waiting = filtered.filter((task) => task.waitingForHuman || task.blocked || (task.attention && task.attention !== "none"));
+        body = h("div", { className: "km-pane" }, h("h2", { className: "km-pane-title" }, "待处理"), h("p", null, "等待人工、blocked 或需要关注的卡片。"),
+          waiting.length === 0 ? h("div", { className: "km-empty" }, "目前没有待处理事项。") : h("ul", { className: "km-list" }, waiting.map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask, extra: h("small", null, task.waitingForHuman ? `等待：${task.waitingReason || ""}` : task.attention || "blocked") }))));
+      } else if (view === "projects") {
+        body = h("div", { className: "km-pane" }, h("h2", { className: "km-pane-title" }, "项目"),
+          workspaces.length === 0 ? h("div", { className: "km-empty" }, "暂无工作区。") : h("ul", { className: "km-list" }, workspaces.map((id) => { const rows = filtered.filter((task) => task.workspaceId === id); return h("li", { key: id, className: "km-row" }, h("button", { type: "button", className: "km-btn", onClick: () => { setWorkspaceFilter(id); setView("list"); } }, id), h("span", null, `${rows.length} 个任务`), h("small", null, `${rows.filter((t) => t.status === "in_progress").length} 进行中`)); })));
+      } else if (view === "hierarchy") {
+        body = h("div", { className: "km-pane" }, h("h2", { className: "km-pane-title" }, "层级"), h("p", null, "按前置依赖展示的简单层级（子任务先于前驱缩进）。"),
+          filtered.length === 0 ? h("div", { className: "km-empty" }, "暂无可显示任务。") : h("ul", { className: "km-list" }, filtered.slice((page - 1) * pageSize, page * pageSize).map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask, extra: h("small", null, (task.blockedBy || []).length ? `前置 ${task.blockedBy.length}` : "根任务") }))),
+          h(Pager, { page, setPage, pageCount, total: filtered.length, pageSize }));
+      } else if (view === "timeline") {
+        body = h("div", { className: "km-pane" }, h("h2", { className: "km-pane-title" }, "时间线"),
+          h("ul", { className: "km-list" }, filtered.slice(0, 40).map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask, extra: h("small", null, fmtTime(task.updatedAt)) }))));
+      } else if (view === "schedule") {
+        const scheduled = filtered.filter((task) => task.execution && task.execution.mode === "scheduled");
+        body = h("div", { className: "km-pane" }, h("h2", { className: "km-pane-title" }, "日程"), h("p", null, "已配置一次性 runAt 或 cron 的任务。"),
+          scheduled.length === 0 ? h("div", { className: "km-empty" }, "暂无定时任务。") : h("ul", { className: "km-list" }, scheduled.map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask, extra: h("small", null, `${task.execution.cron || "一次性"}${task.execution.nextRunAt ? ` · 下次 ${fmtTime(task.execution.nextRunAt)}` : ""}${task.execution.lastSkipReason ? ` · ${task.execution.lastSkipReason}` : ""}`) }))));
+      } else if (view === "outputs") {
+        const withOutputs = filtered.filter((task) => (task.artifacts || []).length > 0 || (task.evidence || []).length > 0);
+        body = h("div", { className: "km-pane" }, h("h2", { className: "km-pane-title" }, "产出"),
+          withOutputs.length === 0 ? h("div", { className: "km-empty" }, "还没有产出或证据。") : h("ul", { className: "km-list" }, withOutputs.map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask, extra: h("small", null, `${(task.artifacts || []).length} 产出 · ${(task.evidence || []).length} 证据`) }))));
+      } else {
+        const scan = state.ledger && state.ledger.observation && state.ledger.observation.scan;
+        body = h("div", { className: "km-pane" }, h("h2", { className: "km-pane-title" }, "维护"),
+          h("p", null, `台账 revision ${state.revision} · ${tasks.length} 张任务`),
+          h("p", null, scan ? `最近观察扫描：${scan.state || "unknown"} · processed ${scan.processed || 0}/${scan.total || 0} · created ${scan.created || 0} · updated ${scan.updated || 0}` : "尚无观察扫描记录。"),
+          h("button", { type: "button", className: "km-btn", onClick: () => void load() }, "刷新台账"));
+      }
+
+      return h("div", { className: "km-root", "data-super-kanban": "page", "data-view": view },
+        h("style", null, CSS),
+        h("header", { className: "km-head" },
+          h("div", null, h("div", { className: "km-kicker" }, "DSH KANBAN MASTER · 统一任务中心"), h("h1", { className: "km-title" }, "任务看板"), h("p", { className: "km-sub" }, "来自 DSH 会话的证据、可认领的执行与人工验收，归在一本账上。")),
+          h("div", { className: "km-stamp" }, `台账 rev ${state.revision ?? "—"} · ${tasks.length} 张任务`)),
+        h("nav", { className: "km-tabs", role: "tablist", "aria-label": "任务视图" }, columns),
+        h(Toolbar, { query, setQuery, blockedOnly, setBlockedOnly, sortBy, setSortBy, workspaceFilter, setWorkspaceFilter, workspaces }),
+        state.loading ? null : body,
+        focusTask ? h(DetailDrawer, { task: focusTask, tasks, busy, onClose: () => setFocusId(null), onMove: moveTask }) : null,
+        toast ? h("div", { className: "km-toast", role: "status" }, toast) : null);
+    }
+
+    const CSS_ID = "dsh-kanban-master-style";
+    function apply(ctx) {
+      if (typeof document !== "undefined" && !document.getElementById(CSS_ID)) {
+        const style = document.createElement("style");
+        style.id = CSS_ID;
+        style.textContent = CSS;
+        document.head.appendChild(style);
+      }
+      ctx.slots.inject("main", function* registerMain() {
+        yield ctx.slots.register({ name: "main", key: PANEL_ID, locale: "dsh-kanban-master" }, BoardPage);
+      });
+      ctx.slots.inject("sidebar.panellist", () => ctx.slots.register({ name: "sidebar.panellist", id: PANEL_ID, order: 2, label: () => "任务看板", locale: "dsh-kanban-master" },
+        function KanbanIcon({ size }) { return h("span", { "aria-hidden": "true", style: { fontSize: (size || 18) + "px", lineHeight: 1 } }, "▦"); }));
+    }
+
+    return { apply, inject: ["slots"] };
+  },
+});

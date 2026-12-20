@@ -1,0 +1,39 @@
+# 统一 UI 外壳与视图（INT-306）
+
+新增 `client.js`（DSH Web 的 `./client` 模块，`window.__ModuleLoader__` 工厂格式），并在 `package.json` 宣告：
+
+- `exports["./client"] = "./client.js"`, `files` 包含 `client.js`
+- `dsh.client = { platform:"web", inject:[dsh-client-locale, dsh-client-ui-layout, dsh-client-ui-sidebar] }`
+
+## 入口与兼容
+
+- panel id 与 main key：`dsh-kanban-master`；**唯一**侧栏入口 `sidebar.panellist` id 同为 `dsh-kanban-master`，label「任务看板」。
+- 旧链接事件兼容：监听 `super-kanban:open-task` 与 `dsh-taskboard:focus-task`，`detail.id` 打开同一任务详情抽屉；也支持 `?task=<id>` 初始定位、`?view=<board|list|...>` 初始视图。
+- 没有其他 panel id 的重复入口。
+
+## 一级视图
+
+页头 + tablist（9 个）：**看板**（backlog / todo / in_progress / in_review / done 五列 + 取消/归档 shelf + 回收站计数）、**待处理**（waitingForHuman / blocked / attention）、**项目**（按 workspace 分组）、**列表**、**层级**、**时间线**、**日程**（execution.mode=scheduled）、**产出**（artifacts/evidence）、**维护**（revision、任务数、observation.scan 状态、刷新）。
+
+统一工具栏：搜索（标题/ID/描述）、按 workspace 筛选、只看 blocked、排序（最近更新/优先级/标题）。列表视图分页（24 条/页，上一页/下一页与页码）。加载中、请求失败（错误框 + 重试按钮）、无任务/无匹配空态都可用。
+
+## 交互
+
+- 卡片可拖拽（HTML5 DnD）到五列之一：发 `POST /task-center/api/command` `task.move`，带 id+ifVersion；成功后重载 state，失败在底部 toast 显示服务端 message（如 `cannot move task from todo to done`）。拖到非法列不会改变数据，错误可读。
+- 点击卡片/标题打开右侧详情抽屉：标题、状态/优先级/version/workspace、waitingForHuman/blocked/trashed、描述/prompt、blockedBy 前置、checklist 勾选状态（☑/☐）、评论、executions/报告摘要、evidence quote，以及合法状态迁移按钮（发 task.move）。Esc/关闭/遮罩可关闭（关闭按钮在测试中覆盖）。
+- 当前 UI 初始加载与每次命令后重新 `GET /state`；未在客户端接入 SSE 增量（下阶段可加）。没有乐观更新，冲突直接显示错误。
+
+## 样式
+
+“账本/印刷室”视觉：暖纸底 + 横格纹、宋体/衬线标题、等宽 meta、朱红印章与双线页头；深色偏好媒体查询、窄屏横向 snap 滚动、reduced-motion、清晰的 `:focus-visible`。CSS 全部由 `client.js` 自带，无外部资产。
+
+## 浏览器验证
+
+`tests/ui-browser.test.mjs`：Node 静态 fixture + 真实 `TaskCenterService` API + 本机 Chrome（Playwright channel chrome；缺浏览器则测试自动 skip）。覆盖：唯一侧栏注册、9 tabs、五列齐全、blocked 筛选、列表分页/搜索/空态、拖拽 backlog→todo 成功（state + version 变）、非法 todo→done 被拒并 toast 提示、两个旧事件打开详情抽屉、API 错误显示与重试恢复。`npm test` 77/77。
+
+## 已知限制（留给 307–310）
+
+- 详情抽屉较简（完整字段/执行操作/版本冲突提示将在 INT-307/308）。
+- SK 旧浏览器工作流没有逐条迁移，只新增权威 Chrome 工作流覆盖本任务检查点。
+- 仅中文文案与单页视图；i18n/a11y/theme 全量检查属于 INT-310。
+- 未接入 SSE；刷新只在初始/命令后。

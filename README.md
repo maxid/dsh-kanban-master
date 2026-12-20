@@ -2,7 +2,7 @@
 
 DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、agent 执行与人工验收放进同一块看板。
 
-> **当前状态：M2 统一任务核心开发中（0.1.0）**。已实现：Task v3 模型与账本存储、任务域语义、双账本迁移 CLI、owner-only Task Center HTTP/SSE API 与只读旧前缀兼容层。执行器/调度/统一 UI/文档站仍在后续里程碑；请勿用于生产。
+> **当前状态：M3 执行内核与统一界面开发中（0.1.0）**。已实现：Task v3 账本/API/工具/观察引擎/迁移、Execution Engine、调度器、依赖门、Git 隔离与多仓镜像、统一看板 UI 初版（client.js）。执行器接入/可靠性/文档站仍在后续里程碑；请勿用于生产。
 
 ## 目标
 
@@ -27,6 +27,7 @@ DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、agent 
 - [依赖门禁与人工等待（INT-303）](./docs/GATES.md)
 - [单仓库 Git 隔离（INT-304）](./docs/GIT-ISOLATION.md)
 - [多仓库镜像隔离与合并（INT-305）](./docs/GIT-MIRROR.md)
+- [统一 UI 外壳与视图（INT-306）](./docs/UI.md)
 - [M2 迁移演练报告](./docs/design/m2-migration-rehearsal.md) · [隔离宿主验证](./docs/design/m2-host-validation.md) · [回归差异](./docs/design/m2-regression-report.md)
 
 ## 环境要求
