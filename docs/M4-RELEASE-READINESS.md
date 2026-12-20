@@ -1,6 +1,8 @@
-# M4 发布就绪报告（INT-404，部分）
+# M4 发布就绪报告（INT-404 基线；INT-405 发版更新）
 
-日期 2026-12-20。**结论：未达到“可发布”标准。** 自动化测试/基准/安全审计通过若干项，但多张 M3/M4 卡仍有未完成 DoD，产品不可宣称完成或生产可用。下一步需用户确认是否接受已知缺口，或继续补齐；发版（INT-405）未经用户明确同意不执行。
+日期 2026-12-20。**生产就绪结论：未达到“可发布”标准。** 自动化测试/基准/安全审计通过若干项，但多张 M3/M4 卡仍有未完成 DoD，产品不可宣称完成或生产可用。
+
+**发版记录（INT-405）**：用户于 2026-12-20 明确批准“仅发布 GitHub tag / Release”，知悉并接纳已知缺口，只做 0.1.0 GitHub 技术预览；**npm 未发布**。见 [0.1.0 发布说明](./RELEASE-NOTES-0.1.0.md)。
 
 ## 1. 全量回归
 
@@ -8,26 +10,26 @@
 
 | 命令 | 结果 |
 | --- | --- |
-| `npm run check`（build + test） | 退出 0；**tests 106 / pass 106 / fail 0 / skipped 0** |
+| `npm run check`（build + test） | 退出 0；**tests 115 / pass 115 / fail 0 / skipped 0**（INT-405 发布前复跑） |
 | 其中 `tests/ui-browser.test.mjs` Chrome 工作流 | 4 个用例通过（真实 Chrome channel） |
 | `cd site && npm run build` | VitePress build 成功（~1.67s，无 dead link） |
 | `npm run rehearsal` | dry-run/apply/幂等/rollback 成功 |
-| `npm pack --dry-run --json` | 116 files，无 site/ |
+| `npm pack --dry-run --json` | 124 files，无 site/ 或 node_modules/（INT-405 发布前复跑） |
 
-**CI**：`.github/workflows/ci.yml` 存在；本轮只做本地 `npm run check`，未触发 GitHub Actions（无远端 CI 运行链接证据）。
+**CI**：`.github/workflows/ci.yml` 已在 `fb8ac08`（本发布提交的父提交）通过（run `50647321936`）；INT-405 发布提交的远端 CI 结果记录在任务执行报告中。
 
-**真实 DSH 宿主**：本轮未重跑真实宿主集成闭环（既有 M2 验证记录见 `docs/design/m2-host-validation.md`，不覆盖 M3 新命令/UI）。**因此不能勾“全量测试与 CI 通过，无未解释 P0/P1”。**
+**真实 DSH 宿主**：INT-316 在隔离 DSH 0.3.0-rc.4 上验证了插件加载、`execution.start` 排队、真实 `ctx.agents.create` 与 `turn/end` 失败读取；但隔离 home 无可用 provider adapter/凭据，多次尝试均 failed + waitingForHuman，未获得成功模型回复，未完成 `in_review → done` 宿主闭环（见 [m3-host-validation.md](./design/m3-host-validation.md)）。**因此仍不能勾“全量测试与 CI 通过，无未解释 P0/P1”，也不能宣称生产可用。**
 
 ### 仍未解决的 P0/P1 类缺口（公布而非隐瞒）
 
-1. **真实 ExecutionBackend/DSH agent 未接 `ExecutionEngine` / `index.ts`**：run/stop/续跑、真实完整验收闭环无法在宿主成立（INT-301/308/311 遗留）。
+1. **真实 DSH Agent backend 已接入（INT-316），但真实宿主成功闭环未验证**：隔离宿主因无 provider adapter/凭据而 failed；run/stop/续跑的宿主闭环与真实完整验收仍未证明（INT-301/308/311 遗留）。
 2. **RunSupervisor lease、retry-policy、checkpoint、execution-group 都独立于 Engine 派发**：正常执行不会自动写 lease/nextRetryAt 或应用策略；INT-311~315 仅纯模块/规划层。
 3. **真实宿主中断恢复演练、真实故障注入未做**（INT-315 清单 4 未勾）；可靠性指标来自 fixture。
 4. **INT-309 审批（倒计时/hold）、灵感便签、快聊、续做草稿、悬浮看板完整形态未迁入**。
 5. **INT-310 i18n 切换/文案检查、深色 a11y 自动检查、统一设置 UI 未完成**；只有 settings 后端。
 6. **INT-314 执行组未接 UI/API/Engine，队列公平未做**。
 7. **INT-402 模板/二进制图片附件/健康诊断/设置导入导出/UI 命令未做**；CSV 仅导出。
-8. **INT-401 外部同步（Jira/禅道/TAPD）未开始**；**INT-405 发版未获用户同意未做**；**DOC-02~05 未做**。
+8. **INT-401 外部同步（Jira/禅道/TAPD）无真实 provider/适配器**；INT-405 仅按用户批准发布 GitHub tag/Release（0.1.0 技术预览），npm 未发布；DOC-02~05 仅部分完成。
 9. **INT-403 清单 2（真实旧插件卸载后新数据完整）未验证**。
 10. **INT-308 清单 4（真实宿主建卡→执行→报告→验收）未验证**。
 
@@ -51,8 +53,7 @@
 - 许可证文件：`LICENSE`(MIT)、`NOTICE`、`THIRD_PARTY_NOTICES.md`、`LICENSES/` 存在；**未做完整逐依赖许可证合规审核**（本轮 `npm audit` 不是许可证扫描）。
 - 工作树在本轮执行前为 clean；`npm test` 通过。
 
-## 4. 发布说明（草稿）
+## 4. 发布说明与范围
 
-见 [RELEASE-NOTES-0.1.0.md](./RELEASE-NOTES-0.1.0.md)。版本、tag、npm 发布、GitHub Release 均未做（需用户明确同意，INT-405）。
-版本号 package.json 为 0.1.0；CHANGELOG 已列 INT-001~315/DOC-01 等。
-**这不是可发布的正式说明：还缺少外部同步/模板附件/真实宿主验证等相关章节的完成项。**
+见 [RELEASE-NOTES-0.1.0.md](./RELEASE-NOTES-0.1.0.md)。2026-12-20 用户明确批准仅创建 GitHub tag `v0.1.0` 与 GitHub Release（技术预览），**不发布 npm**；`package.json` / `package-lock.json` 版本为 0.1.0，CHANGELOG 已归档 0.1.0 条目。
+发布说明包含迁移指南链接与已知限制；本次发布不等于生产就绪，外部同步、模板/附件、真实宿主成功闭环等缺口仍然开放。

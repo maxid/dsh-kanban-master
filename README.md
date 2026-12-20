@@ -2,7 +2,7 @@
 
 DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、agent 执行与人工验收放进同一块看板。
 
-> **当前状态：M3 执行内核与统一界面开发中（0.1.0）**。已实现：Task v3 账本/API/工具/观察引擎/迁移、Execution Engine、调度器、依赖门、Git 隔离与多仓镜像、统一看板 UI 初版（client.js）。执行器接入/可靠性/文档站仍在后续里程碑；请勿用于生产。
+> **当前状态：0.1.0 技术预览（GitHub Release，npm 未发布）**。已实现：Task v3 账本/API/工具/观察引擎/迁移、Execution Engine（含真实 DSH Agent backend 装配）、调度器、依赖门、Git 隔离与多仓镜像、统一看板 UI 初版（client.js）。真实宿主模型闭环、可靠性接线与部分迁移能力仍在后续里程碑；请勿用于生产。
 
 ## 目标
 
@@ -43,7 +43,7 @@ DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、agent 
 - [DOC-03 站点视觉资产（部分）](./docs/DOC-03-ASSETS.md)
 - [DOC-05 站点验收记录（部分）](./docs/DOC-05-SITE-AUDIT.md)
 - [M4 发布就绪报告（INT-404，部分）](./docs/M4-RELEASE-READINESS.md)
-- [0.1.0 发布说明草稿](./docs/RELEASE-NOTES-0.1.0.md)
+- [0.1.0 发布说明（GitHub 技术预览）](./docs/RELEASE-NOTES-0.1.0.md)
 - [M2 迁移演练报告](./docs/design/m2-migration-rehearsal.md) · [隔离宿主验证](./docs/design/m2-host-validation.md) · [回归差异](./docs/design/m2-regression-report.md)
 
 ## 环境要求
