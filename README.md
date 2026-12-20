@@ -32,6 +32,7 @@ DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、agent 
 npm install
 npm run build
 npm test
+npm run bench:ledger   # 1,000 任务账本基准
 ```
 
 - `src/index.ts`：host 入口（M0 仅导出 `name` 与 `apply`，加载时写一条日志）。
@@ -42,7 +43,7 @@ npm test
 
 | 路径 | 说明 |
 | --- | --- |
-| `src/` | TypeScript 源码（`index.ts` host 骨架；`shared/task-v3.ts` 统一任务类型与纯函数） |
+| `src/` | TypeScript 源码（`index.ts` host 骨架；`shared/task-v3.ts` Task v3；`shared/ledger-v3.ts` 账本校验；`host/ledger-store.ts` 单写入账本存储） |
 | `schema/task-v3.schema.json` | Task v3 的 JSON Schema（机器可读规范） |
 | `examples/` | 两来源的 Task v3 校验样例 |
 | `docs/adr/` | 架构决策记录（ADR-0001 统一任务模型） |

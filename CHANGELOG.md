@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- INT-201：新增统一 v3 账本存储（ledger-v3 校验 + LedgerStore 单写入串行队列、原子写、备份/恢复、`ifVersion` 冲突、损坏/未知 schema 拒写）与 1,000 任务基准记录。
+
 - INT-002：统一 Task v3 schema / TS 类型 / 字段映射表与 ADR-0001；增加状态机、`done` 仅人、优先级与 `ifVersion` 语义测试。
 - INT-003：合成旧账本夹具（6 张 Super Kanban 任务 + 8 张 dsh-taskboard 任务）、golden v3 输出、dry-run 脚本骨架与旧项目回归基线记录。
 
