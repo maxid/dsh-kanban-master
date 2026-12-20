@@ -95,6 +95,9 @@ window.__ModuleLoader__.load({
     .km-drawer h3 { font-size:13.5px; border-bottom:1px solid var(--km-rule); padding-bottom:4px; margin:20px 0 8px; }
     .km-drawer p { white-space:pre-wrap; line-height:1.55; }
     .km-drawer-top { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
+    .km-drawer-top > div:first-child { min-width:0; flex:1 1 auto; }
+    .km-drawer-top > .km-btn { flex:0 0 auto; white-space:nowrap; }
+    .km-drawer h2 { overflow-wrap:anywhere; }
     .km-actions { display:flex; flex-wrap:wrap; gap:6px; }
     .km-detail-meta { display:flex; flex-wrap:wrap; gap:6px 12px; font-size:12px; color:var(--km-muted); }
     .km-toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:var(--dsw-alias-bg-overlay,var(--km-ink)); color:var(--dsw-alias-label-primary,var(--km-paper)); border:1px solid var(--km-border); border-radius:8px; padding:8px 14px; z-index:1200; max-width:min(620px,90vw); font-size:12.5px; }
