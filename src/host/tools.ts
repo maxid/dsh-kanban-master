@@ -535,6 +535,7 @@ export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps): Ar
     name: "taskboard_execution_report",
     description: "Submit the structured execution report for the task you are executing (summary / changed files / checks / artifacts / risk). Submit BEFORE moving the task to in_review; a later submission overwrites the previous report. If no execution record exists yet, the report is attached to a synthesized succeeded execution while this session holds the task.",
     parameters: {
+      taskId: { type: "string", description: "Optional task id when this session holds more than one task." },
       summary: { type: "string", required: true, description: "What was done (1..2000 chars)." },
       changedFiles: { type: "array", items: { type: "string" }, description: "Files you changed (paths, <=50 x 300 chars)." },
       checks: { type: "array", items: { type: "string" }, description: "How the work was verified (<=50 entries)." },
@@ -553,11 +554,13 @@ export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps): Ar
       try {
         const { sessionId } = caller(exec);
         const report = normalizeReport(args);
+        const targetTaskId = typeof args.taskId === "string" && args.taskId.length > 0 ? args.taskId : undefined;
         let taskId: string | undefined;
         let executionId: string | undefined;
         const outcome = await service.store.mutate("task.execution_report", (draft) => {
           // Prefer a running execution owned by this session.
           for (const task of draft.tasks) {
+            if (targetTaskId !== undefined && task.id !== targetTaskId) continue;
             const execution = task.executions.find((candidate: any) => candidate?.sessionId === sessionId && candidate?.outcome === "running");
             if (execution !== undefined) {
               (execution as Record<string, unknown>).report = report;
@@ -568,6 +571,7 @@ export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps): Ar
           }
           // A review follow-up can back-submit to this session's latest succeeded execution.
           for (const task of draft.tasks) {
+            if (targetTaskId !== undefined && task.id !== targetTaskId) continue;
             if (task.trashedAt !== undefined || task.status === "archived") continue;
             const list = task.executions as Array<Record<string, any>>;
             const last = list[list.length - 1];
@@ -580,6 +584,7 @@ export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps): Ar
           }
           // M2 has no execution engine yet: while the caller holds the task, attach the report to a synthesized succeeded run.
           for (const task of draft.tasks) {
+            if (targetTaskId !== undefined && task.id !== targetTaskId) continue;
             if (task.trashedAt !== undefined || task.status === "archived" || task.claimedBy !== sessionId) continue;
             const execution = {
               id: `e_report_${randomUUID().replaceAll("-", "").slice(0, 10)}`,

@@ -76,3 +76,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - INT-321 第二轮（本地反馈）：新增 `NewTaskDialog`（＋新建任务/列头＋，可建待规划 backlog 任务）；详情改居中独立双栏-modal + 内部可见滚动条；新增 `TransferPanel` + `/export` `/import/preview` `/import/apply`（含旧 dsh-taskboard schema v1 转换导入）；本机将旧 dsh-taskboard 90 任务合并进新 ledger（现 92 任务）；npm test 149 tests/148 pass/1 skip。
 - INT-321 详情长标题修复：`.km-drawer-top` 左侧 min-width:0/flex:1，关闭按钮 flex:0 0 auto/nowrap；h2 overflow-wrap:anywhere（避免长任务标题挤压关闭按钮）。
+- INT-321 报告目标修正：`taskboard_execution_report` 增加可选 `taskId`，避免同 session 持有多个任务时写到旧的 succeeded execution（本机曾误写到旧 smoke 任务）；本地任务 t_fbb79... 报告已写入 e_report_a31efc2dd7。
