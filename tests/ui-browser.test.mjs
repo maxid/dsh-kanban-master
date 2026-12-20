@@ -582,3 +582,74 @@ test("Chrome: real DSH workspace titles show in filter/cards and SSE refreshes t
   await fixture.service.dispatch("task.create", { title: "SSE live task", status: "todo", workspaceId: "ws-ui" });
   await page.locator(".km-card", { hasText: "SSE live task" }).waitFor({ timeout: 5000 });
 });
+
+test("Chrome: new-task dialog can create a planning (backlog) task with workspace, priority and checklist", async (t) => {
+  const fixture = await startFixture(t, [{ id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" }]);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-column").first().waitFor();
+  await page.getByRole("button", { name: /新建任务/ }).first().click();
+  const dialog = page.getByRole("dialog", { name: "新建任务" });
+  await dialog.waitFor();
+  assert.equal(await dialog.getByLabel("初始状态").inputValue(), "backlog");
+  await dialog.getByLabel("任务标题").fill("Plan a new task");
+  await dialog.getByLabel("任务描述").fill("Created from UI");
+  await dialog.getByLabel("任务工作区").selectOption("ws-ui");
+  await dialog.getByLabel("任务优先级").selectOption("P1");
+  await dialog.getByLabel("验收清单").fill("First criterion\nSecond criterion");
+  await dialog.getByRole("button", { name: "创建任务" }).click();
+  await page.locator(".km-card", { hasText: "Plan a new task" }).waitFor();
+  const task = fixture.service.snapshot().tasks.find((candidate) => candidate.title === "Plan a new task");
+  assert.equal(task.status, "backlog"); assert.equal(task.priority, "P1"); assert.equal(task.workspaceId, "ws-ui");
+  assert.equal(task.checklist.length, 2); assert.equal(task.description, "Created from UI");
+  // Starting from the 待规划 column plus should also default to backlog.
+  await page.locator('[data-action="new-task-column"]').first().click();
+  const columnDialog = page.getByRole("dialog", { name: "新建任务" });
+  await columnDialog.waitFor();
+  assert.equal(await columnDialog.getByLabel("初始状态").inputValue(), "backlog");
+});
+
+test("Chrome: maintenance import/export panel downloads JSON+CSV and merges a legacy taskboard ledger", async (t) => {
+  const fixture = await startFixture(t, [{ id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" }]);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 1000 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/?view=maintenance", { waitUntil: "domcontentloaded" });
+  await page.locator('[data-section="transfer"]').waitFor();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "导出 JSON" }).click()]);
+  const jsonPath = await download.path(); assert.ok(jsonPath); const envelope = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
+  assert.equal(envelope.format, "dsh-kanban-master/export@1"); assert.ok(envelope.ledger.tasks.length >= 41);
+  const [csvDownload] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "导出 CSV" }).click()]);
+  const csvPath = await csvDownload.path(); assert.ok(csvPath); assert.match(fs.readFileSync(csvPath, "utf8"), /id,title,status/);
+
+  const legacy = { schemaVersion: 1, revision: 3, tasks: [{ id: "t-ui-imported", title: "Imported via legacy UI", status: "todo", urgency: "normal", workspaceId: "ws-ui", description: "from old taskboard", priority: "P1", blocked: false, tags: [], comments: [], executions: [] }] };
+  await page.getByLabel("选择导入文件").setInputFiles({ name: "legacy-taskboard.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(legacy)) });
+  await page.getByRole("button", { name: "预览导入" }).click();
+  await page.getByText(/待导入 1 张.*新增 1/).waitFor();
+  await page.getByRole("button", { name: "确认导入" }).click();
+  await page.locator(".km-toast", { hasText: "已导入" }).waitFor();
+  for (let i = 0; i < 200 && !fixture.service.snapshot().tasks.some((task) => task.id === "t-ui-imported"); i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(fixture.service.snapshot().tasks.some((task) => task.id === "t-ui-imported"), true);
+});
+
+test("Chrome: long task detail has an internal vertical scrollbar that can scroll", async (t) => {
+  const fixture = await startFixture(t);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1000, height: 420 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/?task=t-ui-review", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-drawer").waitFor();
+  const metrics = await page.locator(".km-drawer").evaluate((el) => ({ overflowY: getComputedStyle(el).overflowY, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, scrollbarWidth: getComputedStyle(el).scrollbarWidth }));
+  assert.equal(metrics.overflowY, "auto");
+  assert.ok(metrics.scrollHeight > metrics.clientHeight, JSON.stringify(metrics));
+  await page.locator(".km-drawer").evaluate((el) => { el.scrollTop = 320; });
+  assert.ok((await page.locator(".km-drawer").evaluate((el) => el.scrollTop)) > 0);
+});

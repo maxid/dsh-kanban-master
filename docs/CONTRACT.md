@@ -58,6 +58,9 @@ Base: `http://<DSH host>/task-center/api`。响应为 JSON（除 `/events`）。
 | `task.release` | `id`, `ifVersion` | 释放 in_progress 的 claim → todo（清 claimedBy） |
 | `task.retry_continue` | `id`, `ifVersion` | 仅最近 execution failed/interrupted/canceled：重置 retry budgets、清 waitingForHuman、version+1；若 engine 已装配则 engine.retry |
 | `task.execution_report` | `id`, `ifVersion`, `summary`, optional `changedFiles[]`, `checks[]`, `artifacts[]`, `risk` | 写最新 execution.report，version+1；无 execution→409 conflict |
+| HTTP `GET /task-center/api/export?format=json|csv` | — | 下载导出（JSON 信封 / CSV） |
+| HTTP `POST /task-center/api/import/preview` | `input`（v3/旧 taskboard JSON 文本）, `mode`（merge/replace） | 不写入，返回 incoming/added/updated/unchanged/attachmentsOmitted |
+| HTTP `POST /task-center/api/import/apply` | 同上 | 应用导入（merge/replace），返回 added/updated/unchanged + backup 路径；owner-only |
 | `group.create` | `title`, `policy`, `taskIds[]`, `maxConcurrency?`, `gateOn?`, `onFailure?` | 创建 ExecutionGroup 写入 ledger.settings.executionGroups |
 | `group.update` | `id`, `patch`（title/taskIds/maxConcurrency/gateOn/onFailure/paused） | 更新持久组字段 |
 | `group.cancel` | `id` | 设置 paused + cancelledAt |

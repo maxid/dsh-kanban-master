@@ -73,3 +73,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - INT-310 i18n 部分补口：locale=en 驱动 UI 外壳标签翻译（tabs/status/headers/buttons 若干）+ Chrome 用例；仅部分，未完成全量文案/硬编码检查。
 
 - INT-321（本地反馈）：DSH 主题 token 重构看板 CSS（去羊皮纸/衬线/印章）；/state 接真实 workspaceRegistry 的 id/title/path；workspace filter/项目视图/卡片 chip；BoardPage 加 EventSource SSE 实时刷新；新增 API/Chrome 测试，npm test 145 tests/144 pass/1 skip；新截图。
+
+- INT-321 第二轮（本地反馈）：新增 `NewTaskDialog`（＋新建任务/列头＋，可建待规划 backlog 任务）；详情改居中独立双栏-modal + 内部可见滚动条；新增 `TransferPanel` + `/export` `/import/preview` `/import/apply`（含旧 dsh-taskboard schema v1 转换导入）；本机将旧 dsh-taskboard 90 任务合并进新 ledger（现 92 任务）；npm test 149 tests/148 pass/1 skip。

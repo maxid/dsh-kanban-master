@@ -72,3 +72,12 @@
 - 测试：`tests/task-center-api.test.mjs` 新增 state 暴露 workspace；`tests/ui-browser.test.mjs` 新 Chrome 用例「real DSH workspace titles...SSE refreshes」；暗色测试 fallback 色改为新 palette（rgb(23,24,27)/rgb(230,232,235)）。`npm test` 145 tests / 144 pass / 1 skip。
 - 截图已重生成（site/public/screenshots）——仍是合成 fixture；DEVELOPMENT：`KM_CAPTURE_UI_SCREENSHOTS=1 node --test --test-name-pattern="unified UI screenshot capture" tests/ui-browser.test.mjs`。
 - 仍未验证：真实 DSH 页面 reload 后的视觉截图（本机 CUA 报 sessionLocked）；旧数据迁移仍未做。
+
+## 本地反馈第二轮（INT-321）：新建规划任务、详情布局/滚动、导入导出
+
+- **新建任务**：header「＋ 新建任务」按钮 + 待规划/待办列头 ＋ 按钮 → 模态 `NewTaskDialog`；字段标题/描述/工作区（真实 DSH workspaces）/初始状态（默认待规划 backlog，可选待办）/优先级/验收标准/验收清单（每行一项）。创建走 `task.create`，成功后 reload，SSE 亦可更新。
+- **详情布局**：不再右侧长抽屉；改为居中的 1100px 圆角模态。独立两栏：主栏 目标/验收/评论与历史/添加评论；右侧摘要 执行配置/执行记录/分支worktree/产出/子任务/关系（背景 inset）。长内容 `.km-drawer { max-height:calc(100vh - 40px); overflow-y:auto; scrollbar-width:thin; }` + `::-webkit-scrollbar` 10px 可见滚动条；长详情测试验证 `scrollHeight > clientHeight` 且可滚动。
+- **导入导出**：维护 tab 新 `TransferPanel`：导出 JSON/CSV 链接（/task-center/api/export）、文件选择或粘贴 JSON、导入模式 merge/replace、预览计数、确认导入。新增 HTTP：`GET /task-center/api/export?format=json|csv`；`POST /task-center/api/import/preview`、`/import/apply`，body `{input, mode}`。支持本插件 export 信封、v3 ledger、**旧 dsh-taskboard schemaVersion=1 原始账本**（服务端用 planMigration 转换后经 parseImport 预览）。
+- **旧 dsh-taskboard 导入（本机实际执行）**：plugin_manager 暂禁 dsh-kanban-master → 离线用 `planMigration({version:2,tasks:[]}, ~/.dsh/dsh-taskboard.json)` 得 90 个 task → `previewImport` merge 全 added → `applyImport`（备份 0000000015）→ rev16 共 92 任务（旧90+新2）；重新启用插件。未导入超级看板 10 任务。旧 `dsh-taskboard.json` 未改。
+- 测试：`tests/ui-browser.test.mjs` 新增 新建规划任务(dialog) / 导入导出(下载JSON+CSV、legacy file、预览→确认) / detail内滚动；`tests/task-center-api.test.mjs` 新增 export+import；`npm test` 149 tests / 148 pass / 1 skip。
+- 限制：CUA 最后检查 sessionLocked=true，无法在本机 DSH 窗口实点新按钮（已用独立 Chrome+同一个 client.js fixture 验证、保存新截图 site/public/screenshots）。旧 taskboard 的 workspaceId 是否全部是当前 DSH 已有 workspace 未逐条确认；导入只从 taskboard 文件，未导 super-kanban。

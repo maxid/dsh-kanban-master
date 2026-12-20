@@ -11,6 +11,8 @@ import type { TaskLedgerV3 } from "../shared/ledger-v3.js";
 import type { TaskV3 } from "../shared/task-v3.js";
 import { ownerAdmission, unauthorizedMessage, type OwnerAdmissionConnection } from "./owner-auth.js";
 import { TaskCenterService, taskCenterErrorStatus } from "./task-center.js";
+import { applyImport, exportCsv, exportLedger, previewImport } from "./transfer.js";
+import { planMigration } from "./ledger-migration.js";
 
 export const TASK_CENTER_API_PREFIX = "/task-center/api";
 export const SUPER_KANBAN_COMPAT_PREFIX = "/super-kanban/api";
@@ -161,6 +163,29 @@ function legacyState(ledger: TaskLedgerV3, prefix: string): Record<string, unkno
   };
 }
 
+function parseJsonOrRaw(input: unknown): unknown {
+  if (typeof input !== "string") return input;
+  try { return JSON.parse(input); } catch { return input; }
+}
+
+/** Accept our v3 export/envelope or a raw legacy dsh-taskboard schemaVersion=1 ledger. */
+function normalizeImportInput(input: unknown): unknown {
+  const value = parseJsonOrRaw(input);
+  if (value !== null && typeof value === "object" && !Array.isArray(value) && (value as any).schemaVersion === 1 && Array.isArray((value as any).tasks)) {
+    const plan = planMigration({ version: 2, tasks: [] }, value);
+    if (!plan.ok || plan.ledger === undefined) {
+      const message = plan.report.issues.map((issue) => issue.message).join("; ") || "legacy taskboard import failed";
+      throw Object.assign(new Error(message), { code: "invalid-input" });
+    }
+    return plan.ledger;
+  }
+  return input;
+}
+
+function importMode(value: unknown): "merge" | "replace" {
+  return value === "replace" ? "replace" : "merge";
+}
+
 export interface TaskCenterWorkspaceRow { id: string; path?: string; title?: string }
 export type TaskCenterWorkspaceSource = () => readonly TaskCenterWorkspaceRow[];
 
@@ -188,6 +213,33 @@ function createMainHandler(service: TaskCenterService, workspaces?: TaskCenterWo
       }
       if (method === "GET" && route === "/workspaces") {
         sendJson(res, 200, { ok: true, workspaces: workspaceRows(workspaces) });
+        return;
+      }
+      if (method === "GET" && route === "/export") {
+        const ledger = await service.ready();
+        const format = url.searchParams.get("format") === "csv" ? "csv" : "json";
+        const body = format === "csv" ? exportCsv(ledger) : exportLedger(ledger);
+        res.writeHead(200, {
+          "content-type": format === "csv" ? "text/csv; charset=utf-8" : "application/json; charset=utf-8",
+          "content-disposition": `attachment; filename="dsh-kanban-master-export.${format}"`,
+          "cache-control": "no-store",
+        });
+        res.end(body);
+        return;
+      }
+      if (method === "POST" && (route === "/import/preview" || route === "/import/apply")) {
+        const body = await readJson(req) as { input?: unknown; mode?: unknown };
+        const input = normalizeImportInput(body.input);
+        const mode = importMode(body.mode);
+        const ledger = await service.ready();
+        if (route === "/import/preview") {
+          sendJson(res, 200, { ok: true, preview: previewImport(ledger, input, mode) });
+          return;
+        }
+        const preview = previewImport(ledger, input, mode);
+        if (!preview.ok) { sendJson(res, 400, { ok: false, error: "invalid-input", message: preview.error ?? "invalid import" }); return; }
+        const result = await applyImport(service.store, input, mode);
+        sendJson(res, 200, { ok: true, result });
         return;
       }
       if (method === "GET" && route === "/tasks") {
@@ -232,7 +284,7 @@ function createMainHandler(service: TaskCenterService, workspaces?: TaskCenterWo
         sendJson(res, 200, { ok: true, data: result.data, revision: result.revision });
         return;
       }
-      if (route === "/health" || route === "/state" || route === "/workspaces" || route === "/tasks" || route === "/events" || route === "/command" || route.startsWith("/tasks/")) {
+      if (route === "/health" || route === "/state" || route === "/workspaces" || route === "/export" || route === "/import/preview" || route === "/import/apply" || route === "/tasks" || route === "/events" || route === "/command" || route.startsWith("/tasks/")) {
         sendJson(res, 405, { ok: false, error: "method-not-allowed", message: "method not allowed" });
         return;
       }

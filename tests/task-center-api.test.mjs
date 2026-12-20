@@ -343,3 +343,25 @@ test("GET state exposes the live DSH workspace list supplied by the plugin wirin
   const list = await (await fetch(base + "/task-center/api/workspaces", { headers: owner })).json();
   assert.equal(list.workspaces.length, 2);
 });
+
+test("export provides JSON+CSV and import preview/apply accepts both v3 export and raw legacy taskboard ledger", async (t) => {
+  const { service } = await makeService(t);
+  const base = await startServer(t, service);
+  const created = await (await command(base, "task.create", { title: "Export me", status: "backlog" })).json();
+  const jsonExport = await fetch(base + "/task-center/api/export?format=json", { headers: owner });
+  assert.equal(jsonExport.status, 200);
+  assert.match(jsonExport.headers.get("content-disposition") ?? "", /attachment.*\.json/);
+  const envelope = await jsonExport.json();
+  assert.equal(envelope.format, "dsh-kanban-master/export@1"); assert.equal(envelope.ledger.tasks.length, 1);
+  const csv = await (await fetch(base + "/task-center/api/export?format=csv", { headers: owner })).text();
+  assert.match(csv, /id,title,status/); assert.match(csv, /Export me/);
+
+  const legacy = { schemaVersion: 1, revision: 3, tasks: [{ id: "t-legacy", title: "Legacy from taskboard", status: "todo", urgency: "normal", workspaceId: "ws-1", description: "old", priority: "P1", blocked: false, tags: [], comments: [], executions: [] }] };
+  const previewResp = await fetch(base + "/task-center/api/import/preview", { method: "POST", headers: owner, body: JSON.stringify({ input: JSON.stringify(legacy), mode: "merge" }) });
+  const preview = await previewResp.json(); assert.equal(preview.preview.ok, true); assert.deepEqual(preview.preview.added, ["t-legacy"]);
+  const apply = await fetch(base + "/task-center/api/import/apply", { method: "POST", headers: owner, body: JSON.stringify({ input: JSON.stringify(legacy), mode: "merge" }) });
+  assert.equal(apply.status, 200);
+  const after = await (await fetch(base + "/task-center/api/state", { headers: owner })).json();
+  assert.equal(after.ledger.tasks.some((task) => task.id === "t-legacy"), true);
+  assert.equal(after.ledger.tasks.some((task) => task.id === created.data.id), true, "merge preserves existing task");
+});
