@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 - INT-002：统一 Task v3 schema / TS 类型 / 字段映射表与 ADR-0001；增加状态机、`done` 仅人、优先级与 `ifVersion` 语义测试。
+- INT-003：合成旧账本夹具（6 张 Super Kanban 任务 + 8 张 dsh-taskboard 任务）、golden v3 输出、dry-run 脚本骨架与旧项目回归基线记录。
 
 ## [0.1.0] - 2026-12-20
 

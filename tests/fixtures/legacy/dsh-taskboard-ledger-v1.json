@@ -1,0 +1,299 @@
+{
+  "schemaVersion": 1,
+  "revision": 42,
+  "tasks": [
+    {
+      "id": "t-fixture-01",
+      "title": "合成 TB 任务 1",
+      "description": "合成描述 1",
+      "prompt": "合成执行 Prompt 1",
+      "workspaceId": "ws-tb-fixture",
+      "urgency": "normal",
+      "status": "backlog",
+      "blocked": false,
+      "execution": {
+        "mode": "claim"
+      },
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136,
+      "createdBy": {
+        "kind": "user"
+      },
+      "updatedBy": {
+        "kind": "user"
+      },
+      "comments": [],
+      "executions": []
+    },
+    {
+      "id": "t-fixture-02",
+      "title": "合成 TB 待办任务",
+      "description": "合成描述 2",
+      "prompt": "合成执行 Prompt 2",
+      "workspaceId": "ws-tb-fixture",
+      "urgency": "urgent",
+      "status": "todo",
+      "blocked": true,
+      "execution": {
+        "mode": "claim"
+      },
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136,
+      "createdBy": {
+        "kind": "agent",
+        "sessionId": "session-tb-02"
+      },
+      "updatedBy": {
+        "kind": "agent",
+        "sessionId": "session-tb-02"
+      },
+      "comments": [],
+      "executions": [],
+      "blockedBy": [
+        "t-fixture-01"
+      ],
+      "waitingForHuman": true,
+      "waitingReason": "请人工确认合成前提",
+      "checklist": [
+        {
+          "id": "c_1",
+          "text": "合成 DoD 项",
+          "checked": false
+        }
+      ],
+      "model": {
+        "provider": "fixture-provider",
+        "model": "fixture-model",
+        "reasoningEffort": "high"
+      },
+      "presetId": "standard",
+      "permission": "workspace-write",
+      "isolation": "worktree",
+      "branch": "task/synthetic-fixture+t-fixture-02",
+      "branches": {
+        "subrepo": "task/synthetic-sub+t-fixture-02"
+      }
+    },
+    {
+      "id": "t-fixture-03",
+      "title": "合成 TB 进行中任务",
+      "description": "合成描述 3",
+      "prompt": "合成执行 Prompt 3",
+      "workspaceId": "ws-tb-fixture",
+      "urgency": "relaxed",
+      "status": "in_progress",
+      "blocked": false,
+      "execution": {
+        "mode": "claim"
+      },
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136,
+      "createdBy": {
+        "kind": "user"
+      },
+      "updatedBy": {
+        "kind": "user"
+      },
+      "comments": [
+        {
+          "id": "c_1",
+          "body": "合成评论",
+          "version": 1,
+          "createdAt": 1793694532136,
+          "threadId": "session-tb-03"
+        }
+      ],
+      "executions": [
+        {
+          "id": "e_1",
+          "trigger": "manual",
+          "startedAt": 1793694532136,
+          "lastActivityAt": 1793694532200,
+          "outcome": "running",
+          "sessionId": "session-tb-03",
+          "isolation": "worktree"
+        }
+      ],
+      "claimedBy": "session-tb-03",
+      "claimedAt": 1793694532200,
+      "executionsPruned": 2
+    },
+    {
+      "id": "t-fixture-04",
+      "title": "合成 TB 待验收任务",
+      "description": "合成描述 4",
+      "prompt": "合成执行 Prompt 4",
+      "workspaceId": "ws-tb-fixture",
+      "urgency": "normal",
+      "status": "in_review",
+      "blocked": false,
+      "execution": {
+        "mode": "claim"
+      },
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136,
+      "createdBy": {
+        "kind": "user"
+      },
+      "updatedBy": {
+        "kind": "user"
+      },
+      "comments": [],
+      "executions": [
+        {
+          "id": "e_2",
+          "trigger": "manual",
+          "startedAt": 1793694532136,
+          "endedAt": 1793694532300,
+          "outcome": "succeeded",
+          "sessionId": "session-tb-04",
+          "report": {
+            "summary": "合成报告"
+          }
+        }
+      ],
+      "external": {
+        "provider": "jira",
+        "issueKey": "EXAMPLE-1",
+        "syncedAt": 1793694532136
+      },
+      "jira": {
+        "issueKey": "EXAMPLE-1"
+      },
+      "jiraAcceptance": {
+        "state": "pending",
+        "reason": "synthetic"
+      },
+      "checklist": [
+        {
+          "id": "c_2",
+          "text": "合成已勾 DoD",
+          "checked": true,
+          "note": "合成证据"
+        }
+      ]
+    },
+    {
+      "id": "t-fixture-05",
+      "title": "合成 TB 已完成任务",
+      "description": "合成描述 5",
+      "prompt": "合成执行 Prompt 5",
+      "workspaceId": "ws-tb-fixture",
+      "urgency": "normal",
+      "status": "done",
+      "blocked": false,
+      "execution": {
+        "mode": "claim"
+      },
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136,
+      "createdBy": {
+        "kind": "user"
+      },
+      "updatedBy": {
+        "kind": "user"
+      },
+      "comments": [],
+      "executions": []
+    },
+    {
+      "id": "t-fixture-06",
+      "title": "合成 TB 已取消任务",
+      "description": "合成描述 6",
+      "prompt": "合成执行 Prompt 6",
+      "workspaceId": "ws-tb-fixture",
+      "urgency": "normal",
+      "status": "canceled",
+      "blocked": false,
+      "execution": {
+        "mode": "claim"
+      },
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136,
+      "createdBy": {
+        "kind": "user"
+      },
+      "updatedBy": {
+        "kind": "user"
+      },
+      "comments": [],
+      "executions": []
+    },
+    {
+      "id": "t-fixture-07",
+      "title": "合成 TB 已归档任务",
+      "description": "合成描述 7",
+      "prompt": "合成执行 Prompt 7",
+      "workspaceId": "ws-tb-fixture",
+      "urgency": "normal",
+      "status": "archived",
+      "blocked": false,
+      "execution": {
+        "mode": "claim"
+      },
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136,
+      "createdBy": {
+        "kind": "user"
+      },
+      "updatedBy": {
+        "kind": "user"
+      },
+      "comments": [],
+      "executions": []
+    },
+    {
+      "id": "t-fixture-08",
+      "title": "合成 TB 周期任务",
+      "description": "合成描述 8",
+      "prompt": "合成执行 Prompt 8",
+      "workspaceId": "ws-tb-fixture",
+      "urgency": "relaxed",
+      "status": "todo",
+      "blocked": false,
+      "execution": {
+        "mode": "scheduled",
+        "cron": "0 9 * * 1",
+        "runAt": 1793694532136,
+        "nextRunAt": 1793695000000,
+        "queuedRunAt": 1793694532140,
+        "queuedAt": 1793694532145,
+        "dispatchingRunAt": 1793694532150,
+        "lastTriggeredAt": 1793694532120,
+        "reuseSessionId": "session-tb-08",
+        "sessionReuseMode": "reuse",
+        "autoReuseSessionId": "session-tb-08",
+        "autoReuseSessionKey": "fixture-key",
+        "periodicCompletion": "spawn"
+      },
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136,
+      "createdBy": {
+        "kind": "user"
+      },
+      "updatedBy": {
+        "kind": "user"
+      },
+      "comments": [],
+      "executions": [],
+      "spawnedFrom": "t-fixture-05",
+      "trashedAt": 1793694532400,
+      "isolation": "none",
+      "waitingForHuman": false
+    }
+  ],
+  "settings": {
+    "defaultIsolation": "worktree",
+    "maxConcurrent": 2,
+    "dependenciesEnabled": true
+  },
+  "externalSync": {}
+}

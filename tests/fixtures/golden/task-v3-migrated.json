@@ -1,0 +1,1082 @@
+{
+  "fromSuperKanban": [
+    {
+      "schemaVersion": 3,
+      "id": "t_0000000000000001",
+      "title": "合成：待规划的任务",
+      "description": "",
+      "prompt": "",
+      "workspaceId": "ws-sk-fixture",
+      "status": "backlog",
+      "blocked": false,
+      "priority": "P2",
+      "tags": [
+        "合成",
+        "规划"
+      ],
+      "origin": "manual",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1796860800000,
+      "updatedAt": 1796860800000,
+      "createdBy": {
+        "kind": "system"
+      },
+      "updatedBy": {
+        "kind": "system"
+      },
+      "legacyRefs": [
+        {
+          "system": "super-kanban",
+          "id": "t_0000000000000001",
+          "kind": "task",
+          "status": "backlog",
+          "priority": "P2"
+        }
+      ],
+      "legacy": {
+        "superKanbanOrigin": "manual",
+        "superKanbanStatus": "backlog"
+      },
+      "workspaceTitle": "合成工作区 SK",
+      "workspacePath": "/demo/sk-workspace",
+      "projectId": null,
+      "goal": {
+        "text": "合成目标 1",
+        "status": "active",
+        "source": "task"
+      },
+      "progress": null,
+      "acceptanceCriteria": "",
+      "subtasks": [],
+      "evidence": [],
+      "keyFacts": [],
+      "issues": [],
+      "nextSteps": [],
+      "artifacts": [],
+      "milestones": [],
+      "sessions": [],
+      "primarySessionId": "session-sk-01",
+      "sessionContext": {
+        "sessionId": "session-sk-01",
+        "title": "合成 SK 会话 1",
+        "isLive": false,
+        "turnCount": 1,
+        "lastTurnEnd": "completed",
+        "lastActivityAt": 1793694532136,
+        "pendingUserSeq": 0,
+        "todoTotal": 0,
+        "todoDone": 0
+      },
+      "ai": {
+        "analyzedAt": "2026-12-10T00:00:00.000Z",
+        "model": "",
+        "provider": null,
+        "confidence": 0.5,
+        "reason": "规则结论",
+        "engine": "rules"
+      },
+      "attention": null,
+      "review": null,
+      "completionBasis": null,
+      "history": [],
+      "notes": "合成备注 1",
+      "dueDate": "2026-12-31",
+      "relations": [],
+      "resolvedIssues": [],
+      "lastActivityAt": 1793694532136,
+      "creationSource": "manual"
+    },
+    {
+      "schemaVersion": 3,
+      "id": "t_0000000000000002",
+      "title": "合成：正在推进的任务",
+      "description": "",
+      "prompt": "",
+      "workspaceId": "ws-sk-fixture",
+      "status": "in_progress",
+      "blocked": false,
+      "priority": "P1",
+      "tags": [
+        "合成"
+      ],
+      "origin": "session",
+      "lockedFields": [
+        "status"
+      ],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1796860800000,
+      "updatedAt": 1796860800000,
+      "createdBy": {
+        "kind": "system"
+      },
+      "updatedBy": {
+        "kind": "system"
+      },
+      "legacyRefs": [
+        {
+          "system": "super-kanban",
+          "id": "t_0000000000000002",
+          "kind": "task",
+          "status": "in_progress",
+          "priority": "P1"
+        }
+      ],
+      "legacy": {
+        "superKanbanOrigin": "auto+edited",
+        "superKanbanStatus": "in_progress"
+      },
+      "originEdited": true,
+      "workspaceTitle": "合成工作区 SK",
+      "workspacePath": "/demo/sk-workspace",
+      "projectId": "project-fixture-01",
+      "goal": {
+        "text": "合成目标 2",
+        "status": "active",
+        "source": "task"
+      },
+      "progress": 50,
+      "acceptanceCriteria": "合成验收条件",
+      "subtasks": [
+        {
+          "id": "s_1",
+          "text": "合成子任务 A",
+          "done": true,
+          "source": "ai",
+          "sessionId": "session-sk-02",
+          "seq": 10
+        },
+        {
+          "id": "s_2",
+          "text": "合成子任务 B",
+          "done": false,
+          "source": "todo",
+          "sessionId": "session-sk-02",
+          "seq": 12
+        }
+      ],
+      "evidence": [
+        {
+          "id": "e_1",
+          "kind": "user",
+          "text": "合成证据",
+          "quote": "合成引文",
+          "seq": 8,
+          "time": 1793694532136,
+          "sessionId": "session-sk-02"
+        }
+      ],
+      "keyFacts": [
+        {
+          "id": "k_1",
+          "text": "合成关键事实",
+          "kind": "progress",
+          "sessionId": "session-sk-02",
+          "seq": 9
+        }
+      ],
+      "issues": [
+        {
+          "id": "i_1",
+          "text": "合成问题",
+          "severity": "medium",
+          "sessionId": "session-sk-02",
+          "seq": 11
+        }
+      ],
+      "nextSteps": [
+        "合成下一步"
+      ],
+      "artifacts": [
+        {
+          "id": "a_1",
+          "name": "DEMO.md",
+          "path": "docs/DEMO.md",
+          "absPath": "/demo/sk-workspace/DOCS.md",
+          "sessionId": "session-sk-02",
+          "seq": 14,
+          "time": 1793694532136,
+          "description": "合成交付物"
+        }
+      ],
+      "milestones": [
+        {
+          "id": "m_1",
+          "text": "合成里程碑",
+          "done": true,
+          "sessionId": "session-sk-02",
+          "seq": 6
+        }
+      ],
+      "sessions": [
+        {
+          "id": "session-sk-02",
+          "title": "合成 SK 会话 2",
+          "seqEnd": 20,
+          "evidenceCount": 1
+        }
+      ],
+      "primarySessionId": "session-sk-02",
+      "sessionContext": {
+        "sessionId": "session-sk-02",
+        "title": "合成 SK 会话 2",
+        "isLive": false,
+        "turnCount": 1,
+        "lastTurnEnd": "completed",
+        "lastActivityAt": 1793694532136,
+        "pendingUserSeq": 0,
+        "todoTotal": 0,
+        "todoDone": 0
+      },
+      "ai": {
+        "analyzedAt": "2026-12-10T01:00:00.000Z",
+        "model": "fixture-model",
+        "provider": "fixture-provider",
+        "confidence": 0.82,
+        "reason": "合成研判",
+        "engine": "llm"
+      },
+      "attention": "review",
+      "review": {
+        "at": 1793694532200,
+        "sessionId": "session-sk-02",
+        "seq": 20,
+        "kind": "completed"
+      },
+      "completionBasis": null,
+      "history": [
+        {
+          "at": "2026-12-10T00:30:00.000Z",
+          "kind": "create",
+          "by": "ai",
+          "engine": "rules",
+          "note": "合成创建"
+        }
+      ],
+      "notes": "",
+      "dueDate": null,
+      "relations": [
+        {
+          "id": "r_1",
+          "type": "depends_on",
+          "targetId": "t_0000000000000003"
+        }
+      ],
+      "resolvedIssues": [
+        {
+          "id": "i_0",
+          "text": "合成已解决问题",
+          "severity": "low"
+        }
+      ],
+      "lastActivityAt": 1793694532136,
+      "creationSource": "rules"
+    },
+    {
+      "schemaVersion": 3,
+      "id": "t_0000000000000003",
+      "title": "合成：受阻的任务",
+      "description": "",
+      "prompt": "",
+      "workspaceId": "ws-sk-fixture",
+      "status": "in_progress",
+      "blocked": true,
+      "priority": "P0",
+      "tags": [
+        "合成"
+      ],
+      "origin": "session",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1796860800000,
+      "updatedAt": 1796860800000,
+      "createdBy": {
+        "kind": "system"
+      },
+      "updatedBy": {
+        "kind": "system"
+      },
+      "legacyRefs": [
+        {
+          "system": "super-kanban",
+          "id": "t_0000000000000003",
+          "kind": "task",
+          "status": "blocked",
+          "priority": "P0"
+        }
+      ],
+      "legacy": {
+        "superKanbanOrigin": "auto",
+        "superKanbanStatus": "blocked"
+      },
+      "workspaceTitle": "合成工作区 SK",
+      "workspacePath": "/demo/sk-workspace",
+      "projectId": null,
+      "goal": {
+        "text": "合成目标 3",
+        "status": "active",
+        "source": "task"
+      },
+      "progress": 30,
+      "acceptanceCriteria": "",
+      "subtasks": [],
+      "evidence": [],
+      "keyFacts": [],
+      "issues": [
+        {
+          "id": "i_2",
+          "text": "等待合成依赖",
+          "severity": "high",
+          "sessionId": "session-sk-03",
+          "seq": 5
+        }
+      ],
+      "nextSteps": [
+        "解除合成阻塞"
+      ],
+      "artifacts": [],
+      "milestones": [],
+      "sessions": [],
+      "primarySessionId": "session-sk-03",
+      "sessionContext": {
+        "sessionId": "session-sk-03",
+        "title": "合成 SK 会话 3",
+        "isLive": false,
+        "turnCount": 1,
+        "lastTurnEnd": "completed",
+        "lastActivityAt": 1793694532136,
+        "pendingUserSeq": 0,
+        "todoTotal": 0,
+        "todoDone": 0
+      },
+      "ai": {
+        "analyzedAt": "2026-12-10T00:00:00.000Z",
+        "model": "",
+        "provider": null,
+        "confidence": 0.5,
+        "reason": "规则结论",
+        "engine": "rules"
+      },
+      "attention": null,
+      "review": null,
+      "completionBasis": null,
+      "history": [],
+      "notes": "",
+      "dueDate": null,
+      "relations": [],
+      "resolvedIssues": [],
+      "lastActivityAt": 1793694532136,
+      "creationSource": "manual"
+    },
+    {
+      "schemaVersion": 3,
+      "id": "t_0000000000000004",
+      "title": "合成：研判完成待确认",
+      "description": "",
+      "prompt": "",
+      "workspaceId": "ws-sk-fixture",
+      "status": "in_review",
+      "blocked": false,
+      "priority": "P1",
+      "tags": [
+        "合成"
+      ],
+      "origin": "session",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1796860800000,
+      "updatedAt": 1796860800000,
+      "createdBy": {
+        "kind": "system"
+      },
+      "updatedBy": {
+        "kind": "system"
+      },
+      "legacyRefs": [
+        {
+          "system": "super-kanban",
+          "id": "t_0000000000000004",
+          "kind": "task",
+          "status": "done",
+          "priority": "P1"
+        }
+      ],
+      "legacy": {
+        "superKanbanOrigin": "auto",
+        "superKanbanStatus": "done"
+      },
+      "workspaceTitle": "合成工作区 SK",
+      "workspacePath": "/demo/sk-workspace",
+      "projectId": null,
+      "goal": {
+        "text": "合成目标 4",
+        "status": "active",
+        "source": "task"
+      },
+      "progress": 100,
+      "acceptanceCriteria": "",
+      "subtasks": [],
+      "evidence": [],
+      "keyFacts": [],
+      "issues": [],
+      "nextSteps": [],
+      "artifacts": [],
+      "milestones": [],
+      "sessions": [],
+      "primarySessionId": "session-sk-04",
+      "sessionContext": {
+        "sessionId": "session-sk-04",
+        "title": "合成 SK 会话 4",
+        "isLive": false,
+        "turnCount": 1,
+        "lastTurnEnd": "completed",
+        "lastActivityAt": 1793694532136,
+        "pendingUserSeq": 0,
+        "todoTotal": 0,
+        "todoDone": 0
+      },
+      "ai": {
+        "analyzedAt": "2026-12-10T00:00:00.000Z",
+        "model": "",
+        "provider": null,
+        "confidence": 0.5,
+        "reason": "规则结论",
+        "engine": "rules"
+      },
+      "attention": "acceptance",
+      "review": null,
+      "completionBasis": null,
+      "history": [],
+      "notes": "",
+      "dueDate": null,
+      "relations": [],
+      "resolvedIssues": [],
+      "lastActivityAt": 1793694532136,
+      "creationSource": "manual"
+    },
+    {
+      "schemaVersion": 3,
+      "id": "t_0000000000000005",
+      "title": "合成：已人工验收",
+      "description": "",
+      "prompt": "",
+      "workspaceId": "ws-sk-fixture",
+      "status": "done",
+      "blocked": false,
+      "priority": "P2",
+      "tags": [
+        "合成"
+      ],
+      "origin": "session",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1796860800000,
+      "updatedAt": 1796860800000,
+      "createdBy": {
+        "kind": "system"
+      },
+      "updatedBy": {
+        "kind": "system"
+      },
+      "legacyRefs": [
+        {
+          "system": "super-kanban",
+          "id": "t_0000000000000005",
+          "kind": "task",
+          "status": "done",
+          "priority": "P2"
+        }
+      ],
+      "legacy": {
+        "superKanbanOrigin": "auto",
+        "superKanbanStatus": "done"
+      },
+      "workspaceTitle": "合成工作区 SK",
+      "workspacePath": "/demo/sk-workspace",
+      "projectId": null,
+      "goal": {
+        "text": "合成目标 5",
+        "status": "active",
+        "source": "task"
+      },
+      "progress": 100,
+      "acceptanceCriteria": "",
+      "subtasks": [],
+      "evidence": [],
+      "keyFacts": [],
+      "issues": [],
+      "nextSteps": [],
+      "artifacts": [],
+      "milestones": [],
+      "sessions": [],
+      "primarySessionId": "session-sk-05",
+      "sessionContext": {
+        "sessionId": "session-sk-05",
+        "title": "合成 SK 会话 5",
+        "isLive": false,
+        "turnCount": 1,
+        "lastTurnEnd": "completed",
+        "lastActivityAt": 1793694532136,
+        "pendingUserSeq": 0,
+        "todoTotal": 0,
+        "todoDone": 0
+      },
+      "ai": {
+        "analyzedAt": "2026-12-10T00:00:00.000Z",
+        "model": "",
+        "provider": null,
+        "confidence": 0.5,
+        "reason": "规则结论",
+        "engine": "rules"
+      },
+      "attention": null,
+      "review": null,
+      "completionBasis": "user",
+      "history": [],
+      "notes": "",
+      "dueDate": null,
+      "relations": [],
+      "resolvedIssues": [],
+      "lastActivityAt": 1793694532136,
+      "creationSource": "manual"
+    },
+    {
+      "schemaVersion": 3,
+      "id": "t_0000000000000006",
+      "title": "合成：已归档任务",
+      "description": "",
+      "prompt": "",
+      "workspaceId": "ws-sk-fixture",
+      "status": "archived",
+      "blocked": false,
+      "priority": "P3",
+      "tags": [],
+      "origin": "manual",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1796860800000,
+      "updatedAt": 1796860800000,
+      "createdBy": {
+        "kind": "system"
+      },
+      "updatedBy": {
+        "kind": "system"
+      },
+      "legacyRefs": [
+        {
+          "system": "super-kanban",
+          "id": "t_0000000000000006",
+          "kind": "task",
+          "status": "done",
+          "priority": "P3"
+        }
+      ],
+      "legacy": {
+        "superKanbanOrigin": "manual",
+        "superKanbanStatus": "done"
+      },
+      "archivedFromStatus": "done",
+      "workspaceTitle": "合成工作区 SK",
+      "workspacePath": "/demo/sk-workspace",
+      "projectId": null,
+      "goal": {
+        "text": "合成目标 6",
+        "status": "active",
+        "source": "task"
+      },
+      "progress": 100,
+      "acceptanceCriteria": "",
+      "subtasks": [],
+      "evidence": [],
+      "keyFacts": [],
+      "issues": [],
+      "nextSteps": [],
+      "artifacts": [],
+      "milestones": [],
+      "sessions": [],
+      "primarySessionId": "session-sk-06",
+      "sessionContext": {
+        "sessionId": "session-sk-06",
+        "title": "合成 SK 会话 6",
+        "isLive": false,
+        "turnCount": 1,
+        "lastTurnEnd": "completed",
+        "lastActivityAt": 1793694532136,
+        "pendingUserSeq": 0,
+        "todoTotal": 0,
+        "todoDone": 0
+      },
+      "ai": {
+        "analyzedAt": "2026-12-10T00:00:00.000Z",
+        "model": "",
+        "provider": null,
+        "confidence": 0.5,
+        "reason": "规则结论",
+        "engine": "rules"
+      },
+      "attention": null,
+      "review": null,
+      "completionBasis": "user",
+      "history": [],
+      "notes": "",
+      "dueDate": null,
+      "relations": [],
+      "resolvedIssues": [],
+      "lastActivityAt": 1793694532136,
+      "creationSource": "manual"
+    }
+  ],
+  "fromDshTaskboard": [
+    {
+      "schemaVersion": 3,
+      "id": "t-fixture-01",
+      "title": "合成 TB 任务 1",
+      "description": "合成描述 1",
+      "prompt": "合成执行 Prompt 1",
+      "workspaceId": "ws-tb-fixture",
+      "status": "backlog",
+      "blocked": false,
+      "priority": "P1",
+      "tags": [],
+      "origin": "manual",
+      "progress": null,
+      "creationSource": "taskboard",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136,
+      "createdBy": {
+        "kind": "user"
+      },
+      "updatedBy": {
+        "kind": "user"
+      },
+      "legacyRefs": [
+        {
+          "system": "dsh-taskboard",
+          "id": "t-fixture-01",
+          "kind": "task",
+          "status": "backlog",
+          "urgency": "normal",
+          "version": 1
+        }
+      ],
+      "legacy": {
+        "urgency": "normal"
+      },
+      "execution": {
+        "mode": "claim"
+      }
+    },
+    {
+      "schemaVersion": 3,
+      "id": "t-fixture-02",
+      "title": "合成 TB 待办任务",
+      "description": "合成描述 2",
+      "prompt": "合成执行 Prompt 2",
+      "workspaceId": "ws-tb-fixture",
+      "status": "todo",
+      "blocked": true,
+      "priority": "P0",
+      "tags": [],
+      "origin": "agent",
+      "progress": null,
+      "creationSource": "taskboard",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136,
+      "createdBy": {
+        "kind": "agent",
+        "sessionId": "session-tb-02"
+      },
+      "updatedBy": {
+        "kind": "agent",
+        "sessionId": "session-tb-02"
+      },
+      "legacyRefs": [
+        {
+          "system": "dsh-taskboard",
+          "id": "t-fixture-02",
+          "kind": "task",
+          "status": "todo",
+          "urgency": "urgent",
+          "version": 1
+        }
+      ],
+      "legacy": {
+        "urgency": "urgent"
+      },
+      "blockedBy": [
+        "t-fixture-01"
+      ],
+      "waitingForHuman": true,
+      "waitingReason": "请人工确认合成前提",
+      "execution": {
+        "mode": "claim"
+      },
+      "model": {
+        "provider": "fixture-provider",
+        "model": "fixture-model",
+        "reasoningEffort": "high"
+      },
+      "isolation": "worktree",
+      "presetId": "standard",
+      "permission": "workspace-write",
+      "checklist": [
+        {
+          "id": "c_1",
+          "text": "合成 DoD 项",
+          "checked": false
+        }
+      ],
+      "branch": "task/synthetic-fixture+t-fixture-02",
+      "branches": {
+        "subrepo": "task/synthetic-sub+t-fixture-02"
+      }
+    },
+    {
+      "schemaVersion": 3,
+      "id": "t-fixture-03",
+      "title": "合成 TB 进行中任务",
+      "description": "合成描述 3",
+      "prompt": "合成执行 Prompt 3",
+      "workspaceId": "ws-tb-fixture",
+      "status": "in_progress",
+      "blocked": false,
+      "priority": "P3",
+      "tags": [],
+      "origin": "manual",
+      "progress": null,
+      "creationSource": "taskboard",
+      "lockedFields": [],
+      "comments": [
+        {
+          "id": "c_1",
+          "body": "合成评论",
+          "version": 1,
+          "createdAt": 1793694532136,
+          "threadId": "session-tb-03"
+        }
+      ],
+      "executions": [
+        {
+          "id": "e_1",
+          "trigger": "manual",
+          "startedAt": 1793694532136,
+          "lastActivityAt": 1793694532200,
+          "outcome": "running",
+          "sessionId": "session-tb-03",
+          "isolation": "worktree"
+        }
+      ],
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136,
+      "createdBy": {
+        "kind": "user"
+      },
+      "updatedBy": {
+        "kind": "user"
+      },
+      "legacyRefs": [
+        {
+          "system": "dsh-taskboard",
+          "id": "t-fixture-03",
+          "kind": "task",
+          "status": "in_progress",
+          "urgency": "relaxed",
+          "version": 1
+        }
+      ],
+      "legacy": {
+        "urgency": "relaxed"
+      },
+      "execution": {
+        "mode": "claim"
+      },
+      "claimedBy": "session-tb-03",
+      "claimedAt": 1793694532200,
+      "executionsPruned": 2
+    },
+    {
+      "schemaVersion": 3,
+      "id": "t-fixture-04",
+      "title": "合成 TB 待验收任务",
+      "description": "合成描述 4",
+      "prompt": "合成执行 Prompt 4",
+      "workspaceId": "ws-tb-fixture",
+      "status": "in_review",
+      "blocked": false,
+      "priority": "P1",
+      "tags": [],
+      "origin": "external",
+      "progress": null,
+      "creationSource": "taskboard",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [
+        {
+          "id": "e_2",
+          "trigger": "manual",
+          "startedAt": 1793694532136,
+          "endedAt": 1793694532300,
+          "outcome": "succeeded",
+          "sessionId": "session-tb-04",
+          "report": {
+            "summary": "合成报告"
+          }
+        }
+      ],
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136,
+      "createdBy": {
+        "kind": "user"
+      },
+      "updatedBy": {
+        "kind": "user"
+      },
+      "legacyRefs": [
+        {
+          "system": "dsh-taskboard",
+          "id": "t-fixture-04",
+          "kind": "task",
+          "status": "in_review",
+          "urgency": "normal",
+          "version": 1
+        }
+      ],
+      "legacy": {
+        "urgency": "normal"
+      },
+      "execution": {
+        "mode": "claim"
+      },
+      "checklist": [
+        {
+          "id": "c_2",
+          "text": "合成已勾 DoD",
+          "checked": true,
+          "note": "合成证据"
+        }
+      ],
+      "external": {
+        "provider": "jira",
+        "issueKey": "EXAMPLE-1",
+        "syncedAt": 1793694532136
+      },
+      "jira": {
+        "issueKey": "EXAMPLE-1"
+      },
+      "jiraAcceptance": {
+        "state": "pending",
+        "reason": "synthetic"
+      }
+    },
+    {
+      "schemaVersion": 3,
+      "id": "t-fixture-05",
+      "title": "合成 TB 已完成任务",
+      "description": "合成描述 5",
+      "prompt": "合成执行 Prompt 5",
+      "workspaceId": "ws-tb-fixture",
+      "status": "done",
+      "blocked": false,
+      "priority": "P1",
+      "tags": [],
+      "origin": "manual",
+      "progress": null,
+      "creationSource": "taskboard",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136,
+      "createdBy": {
+        "kind": "user"
+      },
+      "updatedBy": {
+        "kind": "user"
+      },
+      "legacyRefs": [
+        {
+          "system": "dsh-taskboard",
+          "id": "t-fixture-05",
+          "kind": "task",
+          "status": "done",
+          "urgency": "normal",
+          "version": 1
+        }
+      ],
+      "legacy": {
+        "urgency": "normal"
+      },
+      "execution": {
+        "mode": "claim"
+      }
+    },
+    {
+      "schemaVersion": 3,
+      "id": "t-fixture-06",
+      "title": "合成 TB 已取消任务",
+      "description": "合成描述 6",
+      "prompt": "合成执行 Prompt 6",
+      "workspaceId": "ws-tb-fixture",
+      "status": "canceled",
+      "blocked": false,
+      "priority": "P1",
+      "tags": [],
+      "origin": "manual",
+      "progress": null,
+      "creationSource": "taskboard",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136,
+      "createdBy": {
+        "kind": "user"
+      },
+      "updatedBy": {
+        "kind": "user"
+      },
+      "legacyRefs": [
+        {
+          "system": "dsh-taskboard",
+          "id": "t-fixture-06",
+          "kind": "task",
+          "status": "canceled",
+          "urgency": "normal",
+          "version": 1
+        }
+      ],
+      "legacy": {
+        "urgency": "normal"
+      },
+      "execution": {
+        "mode": "claim"
+      }
+    },
+    {
+      "schemaVersion": 3,
+      "id": "t-fixture-07",
+      "title": "合成 TB 已归档任务",
+      "description": "合成描述 7",
+      "prompt": "合成执行 Prompt 7",
+      "workspaceId": "ws-tb-fixture",
+      "status": "archived",
+      "blocked": false,
+      "priority": "P1",
+      "tags": [],
+      "origin": "manual",
+      "progress": null,
+      "creationSource": "taskboard",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136,
+      "createdBy": {
+        "kind": "user"
+      },
+      "updatedBy": {
+        "kind": "user"
+      },
+      "legacyRefs": [
+        {
+          "system": "dsh-taskboard",
+          "id": "t-fixture-07",
+          "kind": "task",
+          "status": "archived",
+          "urgency": "normal",
+          "version": 1
+        }
+      ],
+      "legacy": {
+        "urgency": "normal"
+      },
+      "execution": {
+        "mode": "claim"
+      }
+    },
+    {
+      "schemaVersion": 3,
+      "id": "t-fixture-08",
+      "title": "合成 TB 周期任务",
+      "description": "合成描述 8",
+      "prompt": "合成执行 Prompt 8",
+      "workspaceId": "ws-tb-fixture",
+      "status": "todo",
+      "blocked": false,
+      "priority": "P3",
+      "tags": [],
+      "origin": "periodic",
+      "progress": null,
+      "creationSource": "taskboard",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1793694532136,
+      "updatedAt": 1793694532136,
+      "createdBy": {
+        "kind": "user"
+      },
+      "updatedBy": {
+        "kind": "user"
+      },
+      "legacyRefs": [
+        {
+          "system": "dsh-taskboard",
+          "id": "t-fixture-08",
+          "kind": "task",
+          "status": "todo",
+          "urgency": "relaxed",
+          "version": 1
+        }
+      ],
+      "legacy": {
+        "urgency": "relaxed"
+      },
+      "waitingForHuman": false,
+      "execution": {
+        "mode": "scheduled",
+        "cron": "0 9 * * 1",
+        "runAt": 1793694532136,
+        "nextRunAt": 1793695000000,
+        "queuedRunAt": 1793694532140,
+        "queuedAt": 1793694532145,
+        "dispatchingRunAt": 1793694532150,
+        "lastTriggeredAt": 1793694532120,
+        "reuseSessionId": "session-tb-08",
+        "sessionReuseMode": "reuse",
+        "autoReuseSessionId": "session-tb-08",
+        "autoReuseSessionKey": "fixture-key",
+        "periodicCompletion": "spawn"
+      },
+      "isolation": "none",
+      "spawnedFrom": "t-fixture-05",
+      "trashedAt": 1793694532400
+    }
+  ]
+}

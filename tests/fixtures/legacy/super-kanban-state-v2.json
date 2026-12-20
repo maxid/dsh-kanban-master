@@ -1,0 +1,537 @@
+{
+  "version": 2,
+  "savedAt": 1793694532136,
+  "tasks": [
+    {
+      "id": "t_0000000000000001",
+      "title": "合成：待规划的任务",
+      "goal": {
+        "text": "合成目标 1",
+        "status": "active",
+        "source": "task"
+      },
+      "status": "backlog",
+      "progress": null,
+      "priority": "P2",
+      "tags": [
+        "合成",
+        "规划"
+      ],
+      "origin": "manual",
+      "creationSource": "manual",
+      "workspaceId": "ws-sk-fixture",
+      "workspaceTitle": "合成工作区 SK",
+      "workspacePath": "/demo/sk-workspace",
+      "projectId": null,
+      "sessions": [],
+      "primarySessionId": "session-sk-01",
+      "issues": [],
+      "nextSteps": [],
+      "milestones": [],
+      "evidence": [],
+      "ai": {
+        "analyzedAt": "2026-12-10T00:00:00.000Z",
+        "model": "",
+        "provider": null,
+        "confidence": 0.5,
+        "reason": "规则结论",
+        "engine": "rules"
+      },
+      "lockedFields": [],
+      "createdAt": "2026-12-10T00:00:00.000Z",
+      "updatedAt": "2026-12-10T00:00:00.000Z",
+      "lastActivityAt": 1793694532136,
+      "archived": false,
+      "history": [],
+      "keyFacts": [],
+      "subtasks": [],
+      "artifacts": [],
+      "sessionContext": {
+        "sessionId": "session-sk-01",
+        "title": "合成 SK 会话 1",
+        "isLive": false,
+        "turnCount": 1,
+        "lastTurnEnd": "completed",
+        "lastActivityAt": 1793694532136,
+        "pendingUserSeq": 0,
+        "todoTotal": 0,
+        "todoDone": 0
+      },
+      "review": null,
+      "acceptanceCriteria": "",
+      "notes": "合成备注 1",
+      "dueDate": "2026-12-31",
+      "relations": [],
+      "resolvedIssues": [],
+      "attention": null,
+      "completionBasis": null
+    },
+    {
+      "id": "t_0000000000000002",
+      "title": "合成：正在推进的任务",
+      "goal": {
+        "text": "合成目标 2",
+        "status": "active",
+        "source": "task"
+      },
+      "status": "in_progress",
+      "progress": 50,
+      "priority": "P1",
+      "tags": [
+        "合成"
+      ],
+      "origin": "auto+edited",
+      "creationSource": "rules",
+      "workspaceId": "ws-sk-fixture",
+      "workspaceTitle": "合成工作区 SK",
+      "workspacePath": "/demo/sk-workspace",
+      "projectId": "project-fixture-01",
+      "sessions": [
+        {
+          "id": "session-sk-02",
+          "title": "合成 SK 会话 2",
+          "seqEnd": 20,
+          "evidenceCount": 1
+        }
+      ],
+      "primarySessionId": "session-sk-02",
+      "issues": [
+        {
+          "id": "i_1",
+          "text": "合成问题",
+          "severity": "medium",
+          "sessionId": "session-sk-02",
+          "seq": 11
+        }
+      ],
+      "nextSteps": [
+        "合成下一步"
+      ],
+      "milestones": [
+        {
+          "id": "m_1",
+          "text": "合成里程碑",
+          "done": true,
+          "sessionId": "session-sk-02",
+          "seq": 6
+        }
+      ],
+      "evidence": [
+        {
+          "id": "e_1",
+          "kind": "user",
+          "text": "合成证据",
+          "quote": "合成引文",
+          "seq": 8,
+          "time": 1793694532136,
+          "sessionId": "session-sk-02"
+        }
+      ],
+      "ai": {
+        "analyzedAt": "2026-12-10T01:00:00.000Z",
+        "model": "fixture-model",
+        "provider": "fixture-provider",
+        "confidence": 0.82,
+        "reason": "合成研判",
+        "engine": "llm"
+      },
+      "lockedFields": [
+        "status"
+      ],
+      "createdAt": "2026-12-10T00:00:00.000Z",
+      "updatedAt": "2026-12-10T00:00:00.000Z",
+      "lastActivityAt": 1793694532136,
+      "archived": false,
+      "history": [
+        {
+          "at": "2026-12-10T00:30:00.000Z",
+          "kind": "create",
+          "by": "ai",
+          "engine": "rules",
+          "note": "合成创建"
+        }
+      ],
+      "keyFacts": [
+        {
+          "id": "k_1",
+          "text": "合成关键事实",
+          "kind": "progress",
+          "sessionId": "session-sk-02",
+          "seq": 9
+        }
+      ],
+      "subtasks": [
+        {
+          "id": "s_1",
+          "text": "合成子任务 A",
+          "done": true,
+          "source": "ai",
+          "sessionId": "session-sk-02",
+          "seq": 10
+        },
+        {
+          "id": "s_2",
+          "text": "合成子任务 B",
+          "done": false,
+          "source": "todo",
+          "sessionId": "session-sk-02",
+          "seq": 12
+        }
+      ],
+      "artifacts": [
+        {
+          "id": "a_1",
+          "name": "DEMO.md",
+          "path": "docs/DEMO.md",
+          "absPath": "/demo/sk-workspace/DOCS.md",
+          "sessionId": "session-sk-02",
+          "seq": 14,
+          "time": 1793694532136,
+          "description": "合成交付物"
+        }
+      ],
+      "sessionContext": {
+        "sessionId": "session-sk-02",
+        "title": "合成 SK 会话 2",
+        "isLive": false,
+        "turnCount": 1,
+        "lastTurnEnd": "completed",
+        "lastActivityAt": 1793694532136,
+        "pendingUserSeq": 0,
+        "todoTotal": 0,
+        "todoDone": 0
+      },
+      "review": {
+        "at": 1793694532200,
+        "sessionId": "session-sk-02",
+        "seq": 20,
+        "kind": "completed"
+      },
+      "acceptanceCriteria": "合成验收条件",
+      "notes": "",
+      "dueDate": null,
+      "relations": [
+        {
+          "id": "r_1",
+          "type": "depends_on",
+          "targetId": "t_0000000000000003"
+        }
+      ],
+      "resolvedIssues": [
+        {
+          "id": "i_0",
+          "text": "合成已解决问题",
+          "severity": "low"
+        }
+      ],
+      "attention": "review",
+      "completionBasis": null
+    },
+    {
+      "id": "t_0000000000000003",
+      "title": "合成：受阻的任务",
+      "goal": {
+        "text": "合成目标 3",
+        "status": "active",
+        "source": "task"
+      },
+      "status": "blocked",
+      "progress": 30,
+      "priority": "P0",
+      "tags": [
+        "合成"
+      ],
+      "origin": "auto",
+      "creationSource": "manual",
+      "workspaceId": "ws-sk-fixture",
+      "workspaceTitle": "合成工作区 SK",
+      "workspacePath": "/demo/sk-workspace",
+      "projectId": null,
+      "sessions": [],
+      "primarySessionId": "session-sk-03",
+      "issues": [
+        {
+          "id": "i_2",
+          "text": "等待合成依赖",
+          "severity": "high",
+          "sessionId": "session-sk-03",
+          "seq": 5
+        }
+      ],
+      "nextSteps": [
+        "解除合成阻塞"
+      ],
+      "milestones": [],
+      "evidence": [],
+      "ai": {
+        "analyzedAt": "2026-12-10T00:00:00.000Z",
+        "model": "",
+        "provider": null,
+        "confidence": 0.5,
+        "reason": "规则结论",
+        "engine": "rules"
+      },
+      "lockedFields": [],
+      "createdAt": "2026-12-10T00:00:00.000Z",
+      "updatedAt": "2026-12-10T00:00:00.000Z",
+      "lastActivityAt": 1793694532136,
+      "archived": false,
+      "history": [],
+      "keyFacts": [],
+      "subtasks": [],
+      "artifacts": [],
+      "sessionContext": {
+        "sessionId": "session-sk-03",
+        "title": "合成 SK 会话 3",
+        "isLive": false,
+        "turnCount": 1,
+        "lastTurnEnd": "completed",
+        "lastActivityAt": 1793694532136,
+        "pendingUserSeq": 0,
+        "todoTotal": 0,
+        "todoDone": 0
+      },
+      "review": null,
+      "acceptanceCriteria": "",
+      "notes": "",
+      "dueDate": null,
+      "relations": [],
+      "resolvedIssues": [],
+      "attention": null,
+      "completionBasis": null
+    },
+    {
+      "id": "t_0000000000000004",
+      "title": "合成：研判完成待确认",
+      "goal": {
+        "text": "合成目标 4",
+        "status": "active",
+        "source": "task"
+      },
+      "status": "done",
+      "progress": 100,
+      "priority": "P1",
+      "tags": [
+        "合成"
+      ],
+      "origin": "auto",
+      "creationSource": "manual",
+      "workspaceId": "ws-sk-fixture",
+      "workspaceTitle": "合成工作区 SK",
+      "workspacePath": "/demo/sk-workspace",
+      "projectId": null,
+      "sessions": [],
+      "primarySessionId": "session-sk-04",
+      "issues": [],
+      "nextSteps": [],
+      "milestones": [],
+      "evidence": [],
+      "ai": {
+        "analyzedAt": "2026-12-10T00:00:00.000Z",
+        "model": "",
+        "provider": null,
+        "confidence": 0.5,
+        "reason": "规则结论",
+        "engine": "rules"
+      },
+      "lockedFields": [],
+      "createdAt": "2026-12-10T00:00:00.000Z",
+      "updatedAt": "2026-12-10T00:00:00.000Z",
+      "lastActivityAt": 1793694532136,
+      "archived": false,
+      "history": [],
+      "keyFacts": [],
+      "subtasks": [],
+      "artifacts": [],
+      "sessionContext": {
+        "sessionId": "session-sk-04",
+        "title": "合成 SK 会话 4",
+        "isLive": false,
+        "turnCount": 1,
+        "lastTurnEnd": "completed",
+        "lastActivityAt": 1793694532136,
+        "pendingUserSeq": 0,
+        "todoTotal": 0,
+        "todoDone": 0
+      },
+      "review": null,
+      "acceptanceCriteria": "",
+      "notes": "",
+      "dueDate": null,
+      "relations": [],
+      "resolvedIssues": [],
+      "attention": "acceptance",
+      "completionBasis": null
+    },
+    {
+      "id": "t_0000000000000005",
+      "title": "合成：已人工验收",
+      "goal": {
+        "text": "合成目标 5",
+        "status": "active",
+        "source": "task"
+      },
+      "status": "done",
+      "progress": 100,
+      "priority": "P2",
+      "tags": [
+        "合成"
+      ],
+      "origin": "auto",
+      "creationSource": "manual",
+      "workspaceId": "ws-sk-fixture",
+      "workspaceTitle": "合成工作区 SK",
+      "workspacePath": "/demo/sk-workspace",
+      "projectId": null,
+      "sessions": [],
+      "primarySessionId": "session-sk-05",
+      "issues": [],
+      "nextSteps": [],
+      "milestones": [],
+      "evidence": [],
+      "ai": {
+        "analyzedAt": "2026-12-10T00:00:00.000Z",
+        "model": "",
+        "provider": null,
+        "confidence": 0.5,
+        "reason": "规则结论",
+        "engine": "rules"
+      },
+      "lockedFields": [],
+      "createdAt": "2026-12-10T00:00:00.000Z",
+      "updatedAt": "2026-12-10T00:00:00.000Z",
+      "lastActivityAt": 1793694532136,
+      "archived": false,
+      "history": [],
+      "keyFacts": [],
+      "subtasks": [],
+      "artifacts": [],
+      "sessionContext": {
+        "sessionId": "session-sk-05",
+        "title": "合成 SK 会话 5",
+        "isLive": false,
+        "turnCount": 1,
+        "lastTurnEnd": "completed",
+        "lastActivityAt": 1793694532136,
+        "pendingUserSeq": 0,
+        "todoTotal": 0,
+        "todoDone": 0
+      },
+      "review": null,
+      "acceptanceCriteria": "",
+      "notes": "",
+      "dueDate": null,
+      "relations": [],
+      "resolvedIssues": [],
+      "attention": null,
+      "completionBasis": "user"
+    },
+    {
+      "id": "t_0000000000000006",
+      "title": "合成：已归档任务",
+      "goal": {
+        "text": "合成目标 6",
+        "status": "active",
+        "source": "task"
+      },
+      "status": "done",
+      "progress": 100,
+      "priority": "P3",
+      "tags": [],
+      "origin": "manual",
+      "creationSource": "manual",
+      "workspaceId": "ws-sk-fixture",
+      "workspaceTitle": "合成工作区 SK",
+      "workspacePath": "/demo/sk-workspace",
+      "projectId": null,
+      "sessions": [],
+      "primarySessionId": "session-sk-06",
+      "issues": [],
+      "nextSteps": [],
+      "milestones": [],
+      "evidence": [],
+      "ai": {
+        "analyzedAt": "2026-12-10T00:00:00.000Z",
+        "model": "",
+        "provider": null,
+        "confidence": 0.5,
+        "reason": "规则结论",
+        "engine": "rules"
+      },
+      "lockedFields": [],
+      "createdAt": "2026-12-10T00:00:00.000Z",
+      "updatedAt": "2026-12-10T00:00:00.000Z",
+      "lastActivityAt": 1793694532136,
+      "archived": true,
+      "history": [],
+      "keyFacts": [],
+      "subtasks": [],
+      "artifacts": [],
+      "sessionContext": {
+        "sessionId": "session-sk-06",
+        "title": "合成 SK 会话 6",
+        "isLive": false,
+        "turnCount": 1,
+        "lastTurnEnd": "completed",
+        "lastActivityAt": 1793694532136,
+        "pendingUserSeq": 0,
+        "todoTotal": 0,
+        "todoDone": 0
+      },
+      "review": null,
+      "acceptanceCriteria": "",
+      "notes": "",
+      "dueDate": null,
+      "relations": [],
+      "resolvedIssues": [],
+      "attention": null,
+      "completionBasis": "user"
+    }
+  ],
+  "projects": [
+    {
+      "id": "project-fixture-01",
+      "name": "合成项目",
+      "note": "合成项目备注"
+    }
+  ],
+  "ideas": [
+    {
+      "id": "idea-fixture-01",
+      "text": "合成灵感",
+      "done": false
+    }
+  ],
+  "usage": {
+    "date": "2026-12-10",
+    "count": 1
+  },
+  "settings": {
+    "autoScan": true,
+    "initialDays": 7,
+    "aiEnabled": false
+  },
+  "scan": {
+    "message": "合成扫描完成",
+    "at": 1793694532136
+  },
+  "scanHistory": [],
+  "workspaces": [
+    {
+      "id": "ws-sk-fixture",
+      "title": "合成工作区 SK",
+      "path": "/demo/sk-workspace"
+    }
+  ],
+  "activity": [],
+  "ignoredSessions": [],
+  "suppressedSessions": [],
+  "reviewSeen": {
+    "session-sk-02": 18
+  },
+  "reviewDeferred": {},
+  "deletedLog": [],
+  "recovery": [],
+  "localSources": [],
+  "externalImportExclusions": []
+}
