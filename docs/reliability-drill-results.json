@@ -1,0 +1,237 @@
+{
+  "generatedAt": "2026-12-20T15:01:58.617Z",
+  "environment": "deterministic fixture; NOT real DSH host",
+  "defaults": {
+    "maxTransientRetries": 3,
+    "backoffMs": [
+      30000,
+      120000,
+      600000
+    ],
+    "jitterRatio": 0.2,
+    "maxAutoContinuations": 5,
+    "noProgressLimit": 3
+  },
+  "retryCases": [
+    {
+      "name": "429",
+      "category": "transient",
+      "terminal": "wait_human",
+      "actions": [
+        "retry_transient",
+        "retry_transient",
+        "retry_transient",
+        "wait_human"
+      ],
+      "retryCount": 3,
+      "continuationCount": 0,
+      "waitingForHuman": true,
+      "budgets": {
+        "transientRetries": 3,
+        "continuationRound": 0,
+        "noProgressStreak": 0
+      }
+    },
+    {
+      "name": "timeout",
+      "category": "transient",
+      "terminal": "wait_human",
+      "actions": [
+        "retry_transient",
+        "retry_transient",
+        "retry_transient",
+        "wait_human"
+      ],
+      "retryCount": 3,
+      "continuationCount": 0,
+      "waitingForHuman": true,
+      "budgets": {
+        "transientRetries": 3,
+        "continuationRound": 0,
+        "noProgressStreak": 0
+      }
+    },
+    {
+      "name": "stream",
+      "category": "transient",
+      "terminal": "wait_human",
+      "actions": [
+        "retry_transient",
+        "retry_transient",
+        "retry_transient",
+        "wait_human"
+      ],
+      "retryCount": 3,
+      "continuationCount": 0,
+      "waitingForHuman": true,
+      "budgets": {
+        "transientRetries": 3,
+        "continuationRound": 0,
+        "noProgressStreak": 0
+      }
+    },
+    {
+      "name": "empty-response",
+      "category": "transient",
+      "terminal": "wait_human",
+      "actions": [
+        "retry_transient",
+        "retry_transient",
+        "retry_transient",
+        "wait_human"
+      ],
+      "retryCount": 3,
+      "continuationCount": 0,
+      "waitingForHuman": true,
+      "budgets": {
+        "transientRetries": 3,
+        "continuationRound": 0,
+        "noProgressStreak": 0
+      }
+    },
+    {
+      "name": "5xx",
+      "category": "transient",
+      "terminal": "wait_human",
+      "actions": [
+        "retry_transient",
+        "retry_transient",
+        "retry_transient",
+        "wait_human"
+      ],
+      "retryCount": 3,
+      "continuationCount": 0,
+      "waitingForHuman": true,
+      "budgets": {
+        "transientRetries": 3,
+        "continuationRound": 0,
+        "noProgressStreak": 0
+      }
+    },
+    {
+      "name": "context-overflow",
+      "category": "context",
+      "terminal": "wait_human",
+      "actions": [
+        "continue",
+        "continue",
+        "continue",
+        "continue",
+        "continue",
+        "wait_human"
+      ],
+      "retryCount": 0,
+      "continuationCount": 5,
+      "waitingForHuman": true,
+      "budgets": {
+        "transientRetries": 0,
+        "continuationRound": 5,
+        "noProgressStreak": 0
+      }
+    },
+    {
+      "name": "max-tokens",
+      "category": "context",
+      "terminal": "wait_human",
+      "actions": [
+        "continue",
+        "continue",
+        "continue",
+        "continue",
+        "continue",
+        "wait_human"
+      ],
+      "retryCount": 0,
+      "continuationCount": 5,
+      "waitingForHuman": true,
+      "budgets": {
+        "transientRetries": 0,
+        "continuationRound": 5,
+        "noProgressStreak": 0
+      }
+    },
+    {
+      "name": "goal-rounds",
+      "category": "context",
+      "terminal": "wait_human",
+      "actions": [
+        "continue",
+        "continue",
+        "continue",
+        "continue",
+        "continue",
+        "wait_human"
+      ],
+      "retryCount": 0,
+      "continuationCount": 5,
+      "waitingForHuman": true,
+      "budgets": {
+        "transientRetries": 0,
+        "continuationRound": 5,
+        "noProgressStreak": 0
+      }
+    },
+    {
+      "name": "no-progress",
+      "category": "no_progress",
+      "terminal": "wait_human",
+      "actions": [
+        "continue",
+        "continue",
+        "continue",
+        "wait_human"
+      ],
+      "retryCount": 0,
+      "continuationCount": 3,
+      "waitingForHuman": true,
+      "budgets": {
+        "transientRetries": 0,
+        "continuationRound": 3,
+        "noProgressStreak": 3
+      }
+    },
+    {
+      "name": "config",
+      "category": "config_permission",
+      "terminal": "wait_human",
+      "actions": [
+        "wait_human"
+      ],
+      "retryCount": 0,
+      "continuationCount": 0,
+      "waitingForHuman": true,
+      "budgets": {
+        "transientRetries": 0,
+        "continuationRound": 0,
+        "noProgressStreak": 0
+      }
+    },
+    {
+      "name": "user-cancel",
+      "category": "user_cancel",
+      "terminal": "stop",
+      "actions": [
+        "stop"
+      ],
+      "retryCount": 0,
+      "continuationCount": 0,
+      "waitingForHuman": false,
+      "budgets": {
+        "transientRetries": 0,
+        "continuationRound": 0,
+        "noProgressStreak": 0
+      }
+    }
+  ],
+  "leaseRecovery": {
+    "interrupted": 1,
+    "outcome": "interrupted",
+    "tasksBefore": 1,
+    "tasksAfter": 1,
+    "taskLost": false,
+    "waitingForHuman": true,
+    "audit": true,
+    "recoveryMs": 18.8,
+    "humanInterventions": 1
+  }
+}

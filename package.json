@@ -55,7 +55,8 @@
     "migrate:dry-run": "node scripts/migrate-dry-run.mjs",
     "bench:ledger": "node scripts/bench-ledger.mjs",
     "migrate:v3": "node scripts/migrate-v3.mjs",
-    "rehearsal": "node scripts/migration-rehearsal.mjs"
+    "rehearsal": "node scripts/migration-rehearsal.mjs",
+    "drill:reliability": "npm run build && node scripts/reliability-drill.mjs"
   },
   "dsh": {
     "bundle": {
