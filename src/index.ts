@@ -119,7 +119,7 @@ export function apply(ctx: HostContext): void {
       if (typeof agentCtx.effect === "function") {
         agentCtx.effect(() => () => { if (service.executionEngine === engine) delete service.executionEngine; }, "dsh-kanban-master: execution engine");
       }
-      void engine.reconcile().then(async () => { try { await supervisor.reconcile(); } catch { /* lease adoption is best effort */ } try { engine.schedulePendingRetries(); } catch { /* best effort */ } }).catch(() => { /* queued runs can be retried after host restart */ });
+      void supervisor.reconcile().then(async () => { try { await engine.reconcile(); } catch { /* queued runs can be retried after host restart */ } try { engine.schedulePendingRetries(); } catch { /* best effort */ } }).catch(() => { /* host recovery is best effort */ });
     } catch { ctx.logger?.warn?.("[dsh-kanban-master] execution engine wiring failed"); }
   });
 

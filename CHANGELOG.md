@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - INT-314 清单2补口：planGroups 全局轮转公平分配+跨组 workspace/model 上限；tests 新 1 项、npm test 133/133。
 - INT-314 补口：TaskCenterService group.create/update/cancel/plan；看板多选 checkbox + 串行/并行执行 buttons；维护执行组进度展示；tests/group-commands + Chrome 第8例；npm test 132/132。仍无 UI pause/cancel 与 plan blocked 详情。
 - INT-319：Engine continuation 使用 planResume prompt + execution.checkpoint 持久；no-work 不调 backend 直接 succeeded+in_review；tests/engine-handoff.test.mjs 2 项、npm test 129/129。
+- INT-318 补口：index 先 supervisor.reconcile 后 engine.reconcile；engine.reconcile 跳过 foreign live lease 的 running；新测试、npm test 137（136 pass,1 skip）。
 - INT-318：RunSupervisor lease 接入 ExecutionEngine（dispatch acquire、定时 heartbeat、settle/stop release；index 装配 supervisor + reconcile 后 adopt；foreign lease 阻止 dispatch）；tests/engine-lease-integration.test.mjs 5 项、npm test 127/127。
 - INT-317：ExecutionEngine retryPolicy 自动接线（#settle planRetry/applyRetryDecision；retry_transient 到期自动 retry、context 到期自动 resume；schedulePendingRetries 重启重挂 timer）；index 传 DEFAULT_RETRY_POLICY；tests/engine-retry.test.mjs 3 项、npm test 122/122。
 - INT-313 补口：`task.retry_continue` 重置预算/清 waitingForHuman（version+1）+ 可选 engine.retry；详情抽屉「继续并重置预算」按钮；tests/retry-continue.test.mjs 3 项 + Chrome 第5用例；npm test 119/119。

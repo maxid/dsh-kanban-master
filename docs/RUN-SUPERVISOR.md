@@ -28,3 +28,9 @@
 - `index.ts`：创建 `RunSupervisor({service, engine, backend})` 并赋给 `engine.supervisor`；`engine.reconcile()` 后再 `await supervisor.reconcile()`，然后 `schedulePendingRetries`。
 - 测试：`tests/engine-lease-integration.test.mjs` 5 项：dispatch lease owner/expires、运行中 heartbeat 续期（clock 从 1000→5000，expiresAt 5300）、settle 后 lease 清、stop 清 lease、foreign live lease 阻止 dispatch（backend 0 request、failed/lease error）、host entry wiring 挂 supervisor。`npm test` 127/127。
 - 仍缺：真实多实例/跨进程租约竞争未演练；lease 冲突被记为 failed+waitingForHuman（未自动重排重试）；RunSupervisor 的 reconcile 之后只 adopt 现有 running/isAlive，不会把 expired 后需 resume 的队列自动排队（沿用 engine reconcile）。
+
+## reconcile 顺序与 foreign lease 保护（补口）
+
+- index.ts 改为 `supervisor.reconcile()` 先于 `engine.reconcile()`，避免引擎旧 reconcile 绕过 lease 先中断别的主机仍有效的运行。
+- `ExecutionEngine.reconcile` 现在：若 running execution 有 foreign lease 且 `expiresAt > now`，直接跳过（不调用 isAlive、不改 outcome）。
+- 测试新增：running execution + foreign live lease → `engine.reconcile()` 后仍 running、lease owner 不变。`tests/engine-lease-integration.test.mjs` 6 项；npm test 137 tests / 136 pass / 1 skip（截图用例）。

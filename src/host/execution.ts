@@ -389,6 +389,8 @@ export class ExecutionEngine {
     for (const task of snapshot.tasks as TaskV3[]) {
       for (const execution of task.executions as any[]) {
         if (execution.outcome === "running") {
+          const lease = (execution as any).lease;
+          if (lease !== undefined && this.supervisor !== undefined && lease.ownerInstance !== this.supervisor.ownerInstance && Number(lease.expiresAt) > this.#now()) continue;
           let alive = false;
           try { alive = typeof this.backend.isAlive === "function" ? await this.backend.isAlive(String(execution.sessionId)) : false; } catch { alive = false; }
           if (alive) { adopted += 1; continue; }

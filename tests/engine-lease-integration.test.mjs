@@ -99,3 +99,17 @@ test("a live foreign lease prevents this engine from dispatching the queued reco
   assert.equal(bk.requests.length, 0, "no backend start while another host owns a live lease");
   assert.match(ex.errorMessage, /lease is held by another instance/);
 });
+
+test("engine.reconcile does not interrupt a running execution whose foreign lease is still live", async (t) => {
+  const { service, engine, task } = await setup(t);
+  await service.store.mutate("seed foreign running", (draft) => {
+    const row = draft.tasks.find((candidate) => candidate.id === task.id);
+    row.status = "in_progress";
+    row.executions.push({ id: "e-foreign", outcome: "running", attempt: 1, continuationRound: 0, sessionId: "sess-foreign", startedAt: 999,
+      lease: { id: "lease-foreign", ownerInstance: "other-host", acquiredAt: 900, heartbeatAt: 900, expiresAt: 99999, generation: 1 } });
+  });
+  await engine.reconcile();
+  const ex = (await service.getTask(task.id)).data.executions.find((e) => e.id === "e-foreign");
+  assert.equal(ex.outcome, "running");
+  assert.equal(ex.lease.ownerInstance, "other-host");
+});
