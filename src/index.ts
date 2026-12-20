@@ -128,7 +128,7 @@ export function apply(ctx: HostContext): void {
   ctx.inject?.(["connection", "webServer"], (webCtx) => {
     const webServer = webCtx.webServer;
     if (webServer === undefined || typeof webServer.register !== "function") return;
-    for (const route of createTaskCenterRoutes({ service, connection: webCtx.connection })) {
+    for (const route of createTaskCenterRoutes({ service, connection: webCtx.connection, workspaces: () => activeWorkspaces?.list() ?? [] })) {
       const register = (): (() => void) | void => webServer.register({
         kind: "prefix",
         path: route.prefix,

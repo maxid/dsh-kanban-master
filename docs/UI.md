@@ -60,3 +60,15 @@
 - 已翻译外壳：header title/kicker/subtitle、9 个 tab 名称、状态标签（Backlog/Todo/In progress/In review/Done/Canceled/Archived）、P0 紧急 label、搜索 placeholder、全部工作区、blocked 复选框、若干按钮。
 - Chrome 新用例：`settings.update {locale:"en"}` 后刷新 → `.km-title` 为 Task board、`.km-tab` 首项 Board、todo/in_review 列头 Todo/In review；切回 zh 刷新恢复「任务看板」。
 - 仍未做：detail/字段标签/多数按钮/错误/长文案仍中文硬编码；无逐条硬编码漏检脚本。因此 INT-310 清单1仍未勾。
+
+## 本地验收修复（INT-321）：DSH 原生视觉 + 工作区数据 + SSE
+
+- 用户反馈：旧版“报纸/衬线/印章”风格与 DeepSeek Harness 不匹配，且工作区筛选只显示任务里出现的 ID。
+- CSS 重做：删掉羊皮纸背景、羊皮纸渐变、衬线字体、双线印章；改用 `--dsw-alias-bg-base / bg-layer-1 / label-primary / label-secondary / border-l1 / border-l2 / brand-primary / state-*` 与 `--dsw-bg-inset / bg-hover`（全部带浅/深 fallback）。圆角卡片+10px 圆角列+状态色点、胶囊 chip、浅色边框，与参考插件/DSH 壳同一套 token。
+- 工作区：`createTaskCenterRoutes` 新增 `workspaces` provider，`GET /task-center/api/state` 返回 `state.workspaces`（DSH `workspaceRegistry.list()` 的 `{id,title,path}`）；新增 `/task-center/api/workspaces`。index 传 `workspaces: () => activeWorkspaces?.list() ?? []`。
+  - client 的 workspace 列表 = 真实 registry ∪ 任务里出现的 workspaceId；筛选 option 显示 `title || path || id`；项目视图显示 title/path；卡片新增 workspace chip。
+  - 修复前：只从 tasks 的 workspaceId 构造；没有 title/path。
+- 实时：BoardPage 增加 `EventSource('/task-center/api/events')`，监听 snapshot/change → 60ms 去重后 `load(true)`；页面无需刷新即可看到 tool/其他客户端的改动。
+- 测试：`tests/task-center-api.test.mjs` 新增 state 暴露 workspace；`tests/ui-browser.test.mjs` 新 Chrome 用例「real DSH workspace titles...SSE refreshes」；暗色测试 fallback 色改为新 palette（rgb(23,24,27)/rgb(230,232,235)）。`npm test` 145 tests / 144 pass / 1 skip。
+- 截图已重生成（site/public/screenshots）——仍是合成 fixture；DEVELOPMENT：`KM_CAPTURE_UI_SCREENSHOTS=1 node --test --test-name-pattern="unified UI screenshot capture" tests/ui-browser.test.mjs`。
+- 仍未验证：真实 DSH 页面 reload 后的视觉截图（本机 CUA 报 sessionLocked）；旧数据迁移仍未做。

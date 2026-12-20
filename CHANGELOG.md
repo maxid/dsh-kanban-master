@@ -71,3 +71,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-21 第50轮：更新 CONTRACT task.execution_report 行、M4 就绪报告最新测试数（142/141/1 skip）、0.1.0 发布说明后注（main 领先 tag，后续补口不在 0.1.0）。
 
 - INT-310 i18n 部分补口：locale=en 驱动 UI 外壳标签翻译（tabs/status/headers/buttons 若干）+ Chrome 用例；仅部分，未完成全量文案/硬编码检查。
+
+- INT-321（本地反馈）：DSH 主题 token 重构看板 CSS（去羊皮纸/衬线/印章）；/state 接真实 workspaceRegistry 的 id/title/path；workspace filter/项目视图/卡片 chip；BoardPage 加 EventSource SSE 实时刷新；新增 API/Chrome 测试，npm test 145 tests/144 pass/1 skip；新截图。

@@ -111,14 +111,14 @@ function seedTasks() {
   return tasks;
 }
 
-async function startFixture(t) {
+async function startFixture(t, workspaceList = null) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "kanban-ui-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const store = new LedgerStore({ filePath: path.join(home, "ledger.json") });
   const service = new TaskCenterService({ store });
   await service.init();
   await service.store.mutate("ui-seed", (draft) => { draft.tasks = seedTasks(); });
-  const routes = createTaskCenterRoutes({ service });
+  const routes = createTaskCenterRoutes({ service, ...(workspaceList ? { workspaces: () => workspaceList } : {}) });
   const server = http.createServer((req, res) => {
     const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
     if (pathname.startsWith("/task-center/api/")) {
@@ -496,7 +496,7 @@ test("Chrome: board multi-select creates a serial execution group and maintenanc
 
 test("Chrome: unified UI screenshot capture (set KM_CAPTURE_UI_SCREENSHOTS=1)", async (t) => {
   if (process.env.KM_CAPTURE_UI_SCREENSHOTS !== "1") { t.skip("set KM_CAPTURE_UI_SCREENSHOTS=1 to regenerate site screenshots"); return; }
-  const fixture = await startFixture(t);
+  const fixture = await startFixture(t, [{ id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" }]);
   const browser = await launch(t);
   if (browser === null) return;
   t.after(() => browser.close());
@@ -534,8 +534,8 @@ test("Chrome: dark color-scheme flips the board palette and reduced-motion prefe
     const style = getComputedStyle(document.querySelector(".km-root"));
     return { bg: style.backgroundColor, color: style.color, reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches, overflow: document.documentElement.scrollWidth > window.innerWidth + 1 };
   });
-  assert.equal(palette.bg, "rgb(29, 26, 22)");
-  assert.equal(palette.color, "rgb(237, 228, 210)");
+  assert.equal(palette.bg, "rgb(23, 24, 27)");
+  assert.equal(palette.color, "rgb(230, 232, 235)");
   assert.equal(palette.reducedMotion, true);
   assert.equal(palette.overflow, false);
 });
@@ -559,4 +559,26 @@ test("Chrome: locale=en from unified settings switches the UI shell labels to En
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.locator(".km-column").first().waitFor();
   assert.equal(await page.locator(".km-title").innerText(), "任务看板");
+});
+
+
+test("Chrome: real DSH workspace titles show in filter/cards and SSE refreshes the live board", async (t) => {
+  const workspaceList = [{ id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" }];
+  const fixture = await startFixture(t, workspaceList);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-column").first().waitFor();
+  const options = await page.getByLabel("按工作区筛选").locator("option").allTextContents();
+  assert.ok(options.includes("DeepSeek Workspace"), JSON.stringify(options));
+  assert.equal(options.includes("ws-ui"), false, "raw id should not be the visible label");
+  assert.match(await page.locator(".km-card").first().innerText(), /DeepSeek Workspace/);
+  await page.getByLabel("按工作区筛选").selectOption("ws-ui");
+  assert.ok(await page.locator(".km-card").count() > 0);
+  // A store change must arrive over SSE without reloading the page.
+  await fixture.service.dispatch("task.create", { title: "SSE live task", status: "todo", workspaceId: "ws-ui" });
+  await page.locator(".km-card", { hasText: "SSE live task" }).waitFor({ timeout: 5000 });
 });

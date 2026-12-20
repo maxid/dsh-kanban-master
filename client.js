@@ -35,86 +35,86 @@ window.__ModuleLoader__.load({
     };
     const tr = (text) => uiLocale === "en" ? (I18N_EN[text] || text) : text;
     const CSS = `
-    .km-root { --km-ink:#211d16; --km-paper:#f5eedc; --km-panel:#fffaf0; --km-rule:#cdbf9f; --km-red:#b93d26; --km-teal:#236b62; --km-gold:#a57928;
-      color:var(--km-ink); background:var(--km-paper);
-      background-image: repeating-linear-gradient(0deg, rgba(70,50,20,.035) 0 1px, transparent 1px 29px);
-      min-height:100%; box-sizing:border-box; padding:26px 30px 60px;
-      font-family: "Iowan Old Style", "Songti SC", "Noto Serif CJK SC", Georgia, serif; }
-    @media (prefers-color-scheme: dark) { .km-root { --km-ink:#ede4d2; --km-paper:#1d1a16; --km-panel:#29251f; --km-rule:#5d5240; --km-red:#ff8a6e; --km-teal:#75c4b7; --km-gold:#d7aa58; background-image: repeating-linear-gradient(0deg, rgba(255,240,200,.035) 0 1px, transparent 1px 29px); } }
+    .km-root { --km-ink:var(--dsw-alias-label-primary,#1f2328); --km-paper:var(--dsw-alias-bg-base,#ffffff); --km-panel:var(--dsw-alias-bg-layer-1,#ffffff); --km-rule:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-red:var(--dsw-alias-state-error-primary,#e5484d); --km-teal:var(--dsw-alias-brand-primary,#4d6bfe); --km-gold:var(--dsw-alias-state-warn-primary,#d9822b); --km-muted:var(--dsw-alias-label-secondary,#6b7280); --km-border:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-border-strong:var(--dsw-alias-border-l2,rgba(128,128,128,.4)); --km-inset:var(--dsw-bg-inset,rgba(128,128,128,.07)); --km-hover:var(--dsw-bg-hover,rgba(128,128,128,.12));
+      min-height:100%; box-sizing:border-box; padding:20px 24px 58px; color:var(--km-ink); background:var(--km-paper); font-family:inherit; font-size:13px; line-height:1.45; }
     .km-root * { box-sizing:border-box; }
-    .km-head { border-bottom:3px double var(--km-ink); padding-bottom:14px; margin-bottom:16px; display:flex; flex-wrap:wrap; align-items:flex-end; gap:18px; justify-content:space-between; }
-    .km-kicker { font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing:.15em; text-transform:uppercase; color:var(--km-teal); }
-    .km-title { margin:2px 0 0; font-size: clamp(30px, 4.6vw, 58px); line-height:.95; letter-spacing:-.02em; font-weight:650; }
-    .km-sub { margin:7px 0 0; max-width:62ch; color:color-mix(in srgb,var(--km-ink) 70%, transparent); font-size:14px; }
-    .km-stamp { border:1.5px solid var(--km-red); color:var(--km-red); padding:7px 12px; transform:rotate(-1.4deg); font: 12px/1.2 ui-monospace,monospace; white-space:nowrap; }
-    .km-tabs { display:flex; flex-wrap:wrap; gap:3px 16px; border-bottom:1px solid var(--km-rule); margin-bottom:14px; }
-    .km-tab { border:0; background:transparent; color:inherit; font:inherit; font-size:15px; padding:8px 2px 9px; border-bottom:3px solid transparent; cursor:pointer; }
-    .km-tab[aria-selected="true"] { border-color:var(--km-red); font-weight:700; }
-    .km-tab:hover { color:var(--km-red); }
-    .km-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin:0 0 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; }
-    .km-search { flex:1 1 240px; min-width:170px; max-width:480px; padding:8px 10px; border:1px solid var(--km-rule); background:var(--km-panel); color:inherit; font:inherit; }
-    .km-select { padding:7px 8px; border:1px solid var(--km-rule); background:var(--km-panel); color:inherit; font:inherit; }
+    .km-head { border-bottom:1px solid var(--km-rule); padding-bottom:12px; margin-bottom:12px; display:flex; flex-wrap:wrap; align-items:flex-end; gap:14px; justify-content:space-between; }
+    .km-kicker { font-size:11px; line-height:1.4; letter-spacing:.08em; text-transform:uppercase; color:var(--km-muted); }
+    .km-title { margin:4px 0 0; font-size:24px; line-height:1.25; letter-spacing:-.01em; font-weight:650; }
+    .km-sub { margin:4px 0 0; max-width:72ch; color:var(--km-muted); font-size:12px; }
+    .km-stamp { border:1px solid var(--km-rule); color:var(--km-muted); padding:3px 9px; border-radius:999px; background:var(--km-inset); font-size:11px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+    .km-tabs { display:flex; flex-wrap:wrap; gap:2px 14px; border-bottom:1px solid var(--km-rule); margin-bottom:12px; }
+    .km-tab { border:0; background:transparent; color:var(--km-muted); font:inherit; font-size:12.5px; padding:7px 2px 8px; border-bottom:2px solid transparent; cursor:pointer; }
+    .km-tab[aria-selected="true"] { border-color:var(--km-teal); color:var(--km-ink); font-weight:600; }
+    .km-tab:hover { color:var(--km-ink); }
+    .km-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; margin:0 0 12px; font-size:12px; }
+    .km-search { flex:1 1 240px; min-width:170px; max-width:480px; padding:6px 10px; border:1px solid var(--km-border); border-radius:7px; background:var(--km-panel); color:inherit; font:inherit; }
+    .km-search::placeholder { color:var(--km-muted); }
+    .km-select { padding:5px 8px; border:1px solid var(--km-border); border-radius:7px; background:var(--km-panel); color:inherit; font:inherit; font-size:12.5px; color-scheme:light dark; }
     .km-toggle { display:flex; align-items:center; gap:5px; white-space:nowrap; }
-    .km-board { display:grid; grid-template-columns:repeat(5,minmax(190px,1fr)); gap:13px; align-items:start; overflow-x:auto; padding-bottom:8px; }
-    .km-column { background:color-mix(in srgb,var(--km-panel) 72%, transparent); border-top:3px solid var(--km-rule); padding:8px 8px 14px; min-height:170px; }
-    .km-column[data-status="in_review"] { border-top-color:var(--km-gold); }
-    .km-column[data-status="in_progress"] { border-top-color:var(--km-teal); }
-    .km-column[data-status="done"] { border-top-color:#577343; }
-    .km-column.km-drop { outline:2px dashed var(--km-red); outline-offset:-5px; }
-    .km-colhead { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin:0 0 8px; padding:0 2px; }
-    .km-colhead h2 { margin:0; font-size:16px; letter-spacing:.04em; }
-    .km-count { font: 11px ui-monospace,monospace; color:var(--km-teal); }
-    .km-card { background:var(--km-panel); border:1px solid var(--km-rule); border-left:3px solid var(--km-rule); padding:10px 11px 9px; margin:0 0 9px; box-shadow:1px 2px 0 color-mix(in srgb,var(--km-rule) 55%, transparent); cursor:pointer; }
-    .km-card:hover { transform:translateY(-1px); box-shadow:2px 4px 0 color-mix(in srgb,var(--km-rule) 75%, transparent); }
-    .km-card[data-priority="P0"] { border-left-color:var(--km-red); }
-    .km-card[data-priority="P1"] { border-left-color:var(--km-gold); }
+    .km-board { display:grid; grid-template-columns:repeat(5,minmax(190px,1fr)); gap:10px; align-items:start; overflow-x:auto; padding-bottom:8px; }
+    .km-column { background:var(--km-inset); border:1px solid var(--km-border); border-radius:10px; padding:8px; min-height:170px; }
+    .km-column.km-drop { outline:2px dashed var(--km-teal); outline-offset:-3px; }
+    .km-colhead { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 8px; padding:0 3px; }
+    .km-colhead h2 { margin:0; font-size:12.5px; font-weight:600; display:flex; align-items:center; gap:6px; letter-spacing:0; }
+    .km-colhead h2::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:#8a8f98; }
+    .km-column[data-status="todo"] h2::before { background:#3e63dd; }
+    .km-column[data-status="in_progress"] h2::before { background:#d9822b; }
+    .km-column[data-status="in_review"] h2::before { background:#8e4ec6; }
+    .km-column[data-status="done"] h2::before { background:#2ea043; }
+    .km-count { font-size:11px; color:var(--km-muted); font-variant-numeric:tabular-nums; }
+    .km-card { background:var(--km-panel); border:1px solid var(--km-border); border-radius:9px; padding:9px 10px 8px 12px; margin:0 0 8px; cursor:pointer; }
+    .km-card:hover { border-color:var(--km-border-strong); background:var(--km-hover); }
+    .km-card[data-priority="P0"] { border-left:3px solid var(--km-red); }
+    .km-card[data-priority="P1"] { border-left:3px solid var(--km-gold); }
     .km-card[data-blocked="true"] { background:color-mix(in srgb,var(--km-red) 7%, var(--km-panel)); }
-    .km-card h3 { margin:0 0 7px; font-size:15px; line-height:1.35; font-weight:650; }
-    .km-card-meta { display:flex; flex-wrap:wrap; gap:5px 9px; align-items:center; font: 10.5px/1.35 ui-monospace,monospace; color:color-mix(in srgb,var(--km-ink) 68%, transparent); }
-    .km-chip { display:inline-block; border:1px solid var(--km-rule); padding:1px 5px; border-radius:2px; white-space:nowrap; }
-    .km-chip.km-red { color:var(--km-red); border-color:var(--km-red); }
-    .km-chip.km-teal { color:var(--km-teal); border-color:var(--km-teal); }
-    .km-chip.km-gold { color:var(--km-gold); border-color:var(--km-gold); }
-    .km-empty { border:1px dashed var(--km-rule); padding:16px; color:color-mix(in srgb,var(--km-ink) 65%, transparent); font-size:14px; }
-    .km-shelf { margin-top:16px; border-top:1px solid var(--km-rule); padding-top:8px; display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; font: 11px ui-monospace,monospace; }
+    .km-card h3 { margin:0 0 6px; font-size:13.5px; line-height:1.35; font-weight:500; }
+    .km-card-meta { display:flex; flex-wrap:wrap; gap:4px 6px; align-items:center; font-size:11px; line-height:1.35; color:var(--km-muted); }
+    .km-chip { display:inline-flex; align-items:center; border:1px solid transparent; padding:1px 7px; border-radius:999px; white-space:nowrap; background:var(--km-inset); color:var(--km-muted); }
+    .km-chip.km-red { color:var(--km-red); background:color-mix(in srgb,var(--km-red) 12%,transparent); }
+    .km-chip.km-teal { color:var(--km-teal); background:color-mix(in srgb,var(--km-teal) 12%,transparent); }
+    .km-chip.km-gold { color:var(--km-gold); background:color-mix(in srgb,var(--km-gold) 13%,transparent); }
+    .km-empty { border:1px dashed var(--km-border); border-radius:8px; padding:14px; color:var(--km-muted); font-size:12px; }
+    .km-shelf { margin-top:14px; border-top:1px solid var(--km-rule); padding-top:8px; display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; font-size:11px; color:var(--km-muted); }
     .km-other { margin-top:14px; }
-    .km-other h2, .km-pane-title { font-size:21px; margin:0 0 10px; }
-    .km-pane { max-width:1050px; }
+    .km-other h2, .km-pane-title { font-size:16px; margin:0 0 8px; font-weight:600; }
+    .km-pane { max-width:1120px; }
     .km-list { list-style:none; margin:0; padding:0; }
-    .km-row { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:baseline; padding:10px 4px; border-bottom:1px solid var(--km-rule); cursor:pointer; }
-    .km-row:hover { background:color-mix(in srgb,var(--km-gold) 11%, transparent); }
-    .km-row-title { font-weight:650; flex:1 1 240px; }
-    .km-row small { font-family:ui-monospace,monospace; color:var(--km-teal); }
-    .km-pager { display:flex; gap:10px; align-items:center; margin-top:12px; font:12px ui-monospace,monospace; }
-    .km-btn { border:1px solid var(--km-ink); background:var(--km-panel); color:inherit; padding:6px 10px; font:12px ui-monospace,monospace; cursor:pointer; }
-    .km-btn:hover { background:var(--km-ink); color:var(--km-paper); }
+    .km-row { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:baseline; padding:9px 5px; border-bottom:1px solid var(--km-rule); border-radius:6px; cursor:pointer; }
+    .km-row:hover { background:var(--km-hover); }
+    .km-row-title { font-weight:500; flex:1 1 240px; }
+    .km-row small { font-size:11px; color:var(--km-muted); }
+    .km-pager { display:flex; gap:10px; align-items:center; margin-top:12px; font-size:12px; }
+    .km-btn { border:1px solid var(--km-border); background:var(--km-panel); color:inherit; padding:5px 10px; border-radius:7px; font:inherit; font-size:12px; cursor:pointer; }
+    .km-btn:hover:not(:disabled) { background:var(--km-hover); }
     .km-btn:disabled { opacity:.45; cursor:not-allowed; }
-    .km-error { border:2px solid var(--km-red); padding:16px; margin:16px 0; color:var(--km-red); }
-    .km-scrim { position:fixed; inset:0; background:rgba(10,8,5,.45); z-index:1000; display:flex; justify-content:flex-end; }
-    .km-drawer { width:min(720px,94vw); height:100%; overflow:auto; background:var(--km-panel); color:var(--km-ink); padding:25px 29px 50px; border-left:3px double var(--km-ink); }
-    .km-drawer h2 { margin:4px 0 8px; font-size:29px; line-height:1.15; }
-    .km-drawer h3 { font-size:15px; border-bottom:1px solid var(--km-rule); padding-bottom:4px; margin:22px 0 8px; }
+    .km-error { border:1px solid var(--km-red); border-radius:8px; padding:12px; margin:16px 0; color:var(--km-red); }
+    .km-scrim { position:fixed; inset:0; background:rgba(0,0,0,.35); z-index:1000; display:flex; justify-content:flex-end; }
+    .km-drawer { width:min(720px,94vw); height:100%; overflow:auto; background:var(--km-paper); color:var(--km-ink); padding:20px 24px 50px; border-left:1px solid var(--km-rule); }
+    .km-drawer h2 { margin:4px 0 8px; font-size:22px; line-height:1.25; }
+    .km-drawer h3 { font-size:13.5px; border-bottom:1px solid var(--km-rule); padding-bottom:4px; margin:20px 0 8px; }
     .km-drawer p { white-space:pre-wrap; line-height:1.55; }
     .km-drawer-top { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
-    .km-actions { display:flex; flex-wrap:wrap; gap:7px; }
-    .km-detail-meta { display:flex; flex-wrap:wrap; gap:7px 12px; font:12px ui-monospace,monospace; color:var(--km-teal); }
-    .km-toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:var(--km-ink); color:var(--km-paper); padding:9px 15px; z-index:1200; max-width:min(620px,90vw); font-size:13px; }
-    .km-loading { padding:50px 8px; font:14px ui-monospace,monospace; }
-    .km-inline { display:inline-block; margin-left:4px; font:12px ui-monospace,monospace; }
-    @media (max-width: 760px) { .km-root { padding:17px 14px 45px; } .km-board { grid-template-columns:repeat(5, minmax(82vw, 1fr)); scroll-snap-type:x mandatory; } .km-column { scroll-snap-align:start; } .km-tabs { gap:0 12px; } .km-tabs .km-tab { font-size:13px; } .km-drawer { width:100%; padding:18px; } }
-    @media (prefers-reduced-motion: reduce) { .km-card, .km-card:hover { transition:none; transform:none; } }
-    :focus-visible { outline:2px solid var(--km-red); outline-offset:2px; }
+    .km-actions { display:flex; flex-wrap:wrap; gap:6px; }
+    .km-detail-meta { display:flex; flex-wrap:wrap; gap:6px 12px; font-size:12px; color:var(--km-muted); }
+    .km-toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:var(--dsw-alias-bg-overlay,var(--km-ink)); color:var(--dsw-alias-label-primary,var(--km-paper)); border:1px solid var(--km-border); border-radius:8px; padding:8px 14px; z-index:1200; max-width:min(620px,90vw); font-size:12.5px; }
+    .km-loading { padding:42px 8px; font-size:13px; color:var(--km-muted); }
+    .km-inline { display:inline-block; margin-left:4px; font-size:12px; }
+    :focus-visible { outline:2px solid var(--km-teal); outline-offset:2px; }
     .km-root.km-embedded { padding:12px 14px 30px; min-height:0; }
-    .km-root.km-embedded .km-title { font-size:26px; }
+    .km-root.km-embedded .km-title { font-size:20px; }
     .km-root.km-embedded .km-head { margin-bottom:8px; padding-bottom:8px; }
     .km-root.km-embedded .km-sub { display:none; }
     .km-root.km-embedded .km-board { grid-template-columns:repeat(2,minmax(170px,1fr)); }
-    .km-header-entry { border:1px solid var(--km-rule); background:var(--km-panel); color:inherit; font:inherit; padding:3px 8px; cursor:pointer; border-radius:3px; }
-    .km-float { position:fixed; right:18px; bottom:18px; z-index:900; font-family:"Iowan Old Style","Songti SC",serif; color:var(--km-ink); }
-    .km-float-btn { width:44px; height:44px; border-radius:50%; border:2px solid var(--km-ink); background:var(--km-paper); color:var(--km-ink); font-size:22px; cursor:pointer; box-shadow:2px 3px 0 var(--km-rule); }
-    .km-float-card { position:absolute; right:0; bottom:54px; width:240px; background:var(--km-panel); border:1px solid var(--km-ink); padding:12px; box-shadow:3px 4px 0 var(--km-rule); }
-    .km-float-card h3 { margin:0 0 6px; font-size:17px; }
-    .km-float-card p { margin:3px 0; font:12px ui-monospace,monospace; }
+    .km-header-entry { border:1px solid var(--km-border); background:var(--km-panel); color:inherit; font:inherit; padding:4px 8px; cursor:pointer; border-radius:6px; }
+    .km-float { position:fixed; right:18px; bottom:18px; z-index:900; color:var(--km-ink); font-family:inherit; }
+    .km-float-btn { width:40px; height:40px; border-radius:50%; border:1px solid var(--km-border); background:var(--km-panel); color:var(--km-ink); cursor:pointer; box-shadow:0 2px 10px rgba(0,0,0,.15); font-size:18px; }
+    .km-float-card { position:absolute; right:0; bottom:50px; width:240px; background:var(--dsw-alias-bg-overlay,var(--km-panel)); border:1px solid var(--km-border); border-radius:10px; padding:10px 12px; box-shadow:0 8px 24px rgba(0,0,0,.18); }
+    .km-float-card h3 { margin:0 0 6px; font-size:14px; font-weight:600; }
+    .km-float-card p { margin:3px 0; font-size:11px; color:var(--km-muted); }
+    @media (max-width: 760px) { .km-root { padding:16px 12px 45px; } .km-board { grid-template-columns:repeat(5, minmax(82vw, 1fr)); scroll-snap-type:x mandatory; } .km-column { scroll-snap-align:start; } .km-tabs { gap:0 12px; } .km-tabs .km-tab { font-size:12px; } .km-drawer { width:100%; padding:16px; } }
+    @media (prefers-reduced-motion: reduce) { .km-card, .km-card:hover { transition:none; transform:none; } }
+    @media (prefers-color-scheme: dark) { .km-root { --km-ink:var(--dsw-alias-label-primary,#e6e8eb); --km-paper:var(--dsw-alias-bg-base,#17181b); --km-panel:var(--dsw-alias-bg-layer-1,#23252b); --km-rule:var(--dsw-alias-border-l1,#3b3d45); --km-muted:var(--dsw-alias-label-secondary,#9aa0a6); --km-border:var(--dsw-alias-border-l1,#3b3d45); --km-border-strong:var(--dsw-alias-border-l2,#50535d); --km-inset:var(--dsw-bg-inset,rgba(128,128,128,.12)); --km-hover:var(--dsw-bg-hover,rgba(128,128,128,.18)); color-scheme:dark; } }
     `;
 
     function priorityLabel(value) { return tr(PRIORITY_LABEL[value] || value || ""); }
@@ -132,7 +132,7 @@ window.__ModuleLoader__.load({
       return body;
     }
 
-    function TaskCard({ task, onOpen, onDragStart, selected, onSelect }) {
+    function TaskCard({ task, onOpen, onDragStart, selected, onSelect, workspaceLabel }) {
       const checklist = task.checklist || [];
       const checked = checklist.filter((item) => item.checked).length;
       const chips = [
@@ -140,6 +140,7 @@ window.__ModuleLoader__.load({
         task.blocked ? h("span", { className: "km-chip km-red", key: "blocked" }, "blocked") : null,
         task.waitingForHuman ? h("span", { className: "km-chip km-gold", key: "wait" }, "待人工") : null,
         checklist.length ? h("span", { className: "km-chip km-teal", key: "check" }, `☑ ${checked}/${checklist.length}`) : null,
+        workspaceLabel ? h("span", { className: "km-chip", key: "workspace" }, workspaceLabel) : null,
         task.claimedBy ? h("span", { className: "km-chip", key: "claim" }, `认领 ${displayId(task.claimedBy)}`) : null,
       ].filter(Boolean);
       return h("article", {
@@ -360,7 +361,7 @@ window.__ModuleLoader__.load({
       return h("div", { className: "km-toolbar", role: "search" },
         h("input", { className: "km-search", type: "search", value: query, onChange: (event) => setQuery(event.target.value), placeholder: tr("搜索标题、ID 或描述"), "aria-label": "搜索任务" }),
         h("select", { className: "km-select", value: workspaceFilter, onChange: (event) => setWorkspaceFilter(event.target.value), "aria-label": "按工作区筛选" },
-          h("option", { value: "" }, tr("全部工作区")), workspaces.map((id) => h("option", { key: id, value: id }, id))),
+          h("option", { value: "" }, tr("全部工作区")), workspaces.map((ws) => h("option", { key: ws.id, value: ws.id, title: ws.path || undefined }, ws.title || ws.path || displayId(ws.id)))),
         h("label", { className: "km-toggle" }, h("input", { type: "checkbox", checked: blockedOnly, onChange: (event) => setBlockedOnly(event.target.checked) }), tr("只看 blocked")),
         h("select", { className: "km-select", value: sortBy, onChange: (event) => setSortBy(event.target.value), "aria-label": "排序" },
           h("option", { value: "updated" }, "最近更新"), h("option", { value: "priority" }, "优先级"), h("option", { value: "title" }, "标题")));
@@ -375,7 +376,7 @@ window.__ModuleLoader__.load({
     }
 
     function BoardPage({ embedded = false } = {}) {
-      const [state, setState] = useState({ loading: true, error: null, ledger: null, revision: 0 });
+      const [state, setState] = useState({ loading: true, error: null, ledger: null, revision: 0, workspaces: [] });
       const [view, setView] = useState(() => (VIEWS.some(([id]) => id === new URLSearchParams(window.location.search).get("view")) ? new URLSearchParams(window.location.search).get("view") : "board"));
       const [query, setQuery] = useState("");
       const [blockedOnly, setBlockedOnly] = useState(false);
@@ -394,13 +395,22 @@ window.__ModuleLoader__.load({
         if (!quiet) setState((previous) => ({ ...previous, loading: true, error: null }));
         try {
           const payload = await requestJson("/task-center/api/state");
-          setState({ loading: false, error: null, ledger: payload.ledger, revision: payload.revision });
+          setState({ loading: false, error: null, ledger: payload.ledger, revision: payload.revision, workspaces: Array.isArray(payload.workspaces) ? payload.workspaces : [] });
         } catch (error) {
           setState((previous) => ({ ...previous, loading: false, error: error instanceof Error ? error.message : String(error) }));
         }
       }, []);
 
       useEffect(() => { void load(); }, [load]);
+      useEffect(() => {
+        if (typeof EventSource === "undefined") return undefined;
+        const source = new EventSource("/task-center/api/events");
+        let timer;
+        const refresh = () => { if (timer) return; timer = setTimeout(() => { timer = undefined; void load(true); }, 60); };
+        source.addEventListener("snapshot", refresh);
+        source.addEventListener("change", refresh);
+        return () => { if (timer) clearTimeout(timer); source.close(); };
+      }, [load]);
       useEffect(() => {
         if (!toast) return undefined;
         const timer = setTimeout(() => setToast(""), 6000);
@@ -415,7 +425,13 @@ window.__ModuleLoader__.load({
 
       uiLocale = state.ledger && state.ledger.settings && state.ledger.settings.unified && state.ledger.settings.unified.locale === "en" ? "en" : "zh";
       const tasks = useMemo(() => (state.ledger && Array.isArray(state.ledger.tasks) ? state.ledger.tasks : []), [state.ledger]);
-      const workspaces = useMemo(() => [...new Set(tasks.map((task) => task.workspaceId).filter(Boolean))].sort(), [tasks]);
+      const workspaces = useMemo(() => {
+        const rows = Array.isArray(state.workspaces) ? state.workspaces : [];
+        const byId = new Map(rows.map((row) => [String(row.id), row]));
+        const ids = new Set([...rows.map((row) => String(row.id)), ...tasks.map((task) => task.workspaceId).filter(Boolean)]);
+        return [...ids].map((id) => { const row = byId.get(String(id)); return { id: String(id), title: row && row.title ? row.title : "", path: row && row.path ? row.path : "" }; });
+      }, [state.workspaces, tasks]);
+      const workspaceName = useCallback((id) => { const row = workspaces.find((item) => item.id === id); return row ? (row.title || row.path || displayId(id)) : (id ? displayId(id) : ""); }, [workspaces]);
       const filtered = useMemo(() => {
         const needle = query.trim().toLowerCase();
         let list = tasks.filter((task) => !task.trashedAt);
@@ -564,7 +580,7 @@ window.__ModuleLoader__.load({
               onDragOver: (event) => { event.preventDefault(); if (dropTarget !== status) setDropTarget(status); }, onDragLeave: () => { if (dropTarget === status) setDropTarget(null); },
               onDrop: (event) => void onDrop(event, status) },
               h("div", { className: "km-colhead" }, h("h2", null, statusLabel(status)), h("span", { className: "km-count" }, String(rows.length))),
-              rows.length === 0 ? h("div", { className: "km-empty" }, "这一列没有任务。") : rows.map((task) => h(TaskCard, { key: task.id, task, onOpen: openTask, onDragStart, selected: selectedIds.includes(task.id), onSelect: toggleSelect })));
+              rows.length === 0 ? h("div", { className: "km-empty" }, "这一列没有任务。") : rows.map((task) => h(TaskCard, { key: task.id, task, onOpen: openTask, onDragStart, selected: selectedIds.includes(task.id), onSelect: toggleSelect, workspaceLabel: workspaceName(task.workspaceId) })));
           })),
           (() => {
             const others = filtered.filter((task) => task.status === "canceled" || task.status === "archived");
@@ -585,7 +601,7 @@ window.__ModuleLoader__.load({
           waiting.length === 0 ? h("div", { className: "km-empty" }, "目前没有待处理事项。") : h("ul", { className: "km-list" }, waiting.map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask, extra: h("small", null, task.waitingForHuman ? `等待：${task.waitingReason || ""}` : task.attention || "blocked") }))));
       } else if (view === "projects") {
         body = h("div", { className: "km-pane" }, h("h2", { className: "km-pane-title" }, "项目"),
-          workspaces.length === 0 ? h("div", { className: "km-empty" }, "暂无工作区。") : h("ul", { className: "km-list" }, workspaces.map((id) => { const rows = filtered.filter((task) => task.workspaceId === id); return h("li", { key: id, className: "km-row" }, h("button", { type: "button", className: "km-btn", onClick: () => { setWorkspaceFilter(id); setView("list"); } }, id), h("span", null, `${rows.length} 个任务`), h("small", null, `${rows.filter((t) => t.status === "in_progress").length} 进行中`)); })));
+          workspaces.length === 0 ? h("div", { className: "km-empty" }, "暂无工作区。") : h("ul", { className: "km-list" }, workspaces.map((ws) => { const rows = filtered.filter((task) => task.workspaceId === ws.id); return h("li", { key: ws.id, className: "km-row" }, h("button", { type: "button", className: "km-btn", onClick: () => { setWorkspaceFilter(ws.id); setView("list"); } }, ws.title || ws.path || displayId(ws.id)), ws.path ? h("small", null, ws.path) : null, h("span", null, `${rows.length} 个任务`), h("small", null, `${rows.filter((t) => t.status === "in_progress").length} 进行中`)); })));
       } else if (view === "hierarchy") {
         body = h("div", { className: "km-pane" }, h("h2", { className: "km-pane-title" }, "层级"), h("p", null, "按前置依赖展示的简单层级（子任务先于前驱缩进）。"),
           filtered.length === 0 ? h("div", { className: "km-empty" }, "暂无可显示任务。") : h("ul", { className: "km-list" }, filtered.slice((page - 1) * pageSize, page * pageSize).map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask, extra: h("small", null, (task.blockedBy || []).length ? `前置 ${task.blockedBy.length}` : "根任务") }))),

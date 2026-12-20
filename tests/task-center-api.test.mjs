@@ -37,8 +37,8 @@ async function makeService(t) {
   return { home, store, service };
 }
 
-async function startServer(t, service) {
-  const routes = createTaskCenterRoutes({ service, connection: testConnection() });
+async function startServer(t, service, options = {}) {
+  const routes = createTaskCenterRoutes({ service, connection: testConnection(), ...options });
   const server = http.createServer((req, res) => {
     const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
     const route = routes.find((candidate) => pathname === candidate.prefix || pathname.startsWith(candidate.prefix + "/"));
@@ -331,4 +331,15 @@ test("the host entry registers auth:required prefixes, taskCenter service, ten t
   assert.match(sections[0].text, /先读后动/);
   assert.match(sections[0].text, /done/);
   assert.doesNotThrow(() => mod.apply({}));
+});
+
+test("GET state exposes the live DSH workspace list supplied by the plugin wiring", async (t) => {
+  const { service } = await makeService(t);
+  const base = await startServer(t, service, { workspaces: () => [{ id: "ws-1", title: "DeepSeek Project", path: "/Users/demo/project" }, { id: "ws-2", path: "/tmp/other" }] });
+  const response = await fetch(base + "/task-center/api/state", { headers: owner });
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.deepEqual(payload.workspaces, [{ id: "ws-1", title: "DeepSeek Project", path: "/Users/demo/project" }, { id: "ws-2", path: "/tmp/other" }]);
+  const list = await (await fetch(base + "/task-center/api/workspaces", { headers: owner })).json();
+  assert.equal(list.workspaces.length, 2);
 });

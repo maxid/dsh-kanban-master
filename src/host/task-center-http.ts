@@ -161,7 +161,16 @@ function legacyState(ledger: TaskLedgerV3, prefix: string): Record<string, unkno
   };
 }
 
-function createMainHandler(service: TaskCenterService): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
+export interface TaskCenterWorkspaceRow { id: string; path?: string; title?: string }
+export type TaskCenterWorkspaceSource = () => readonly TaskCenterWorkspaceRow[];
+
+function workspaceRows(workspaces?: TaskCenterWorkspaceSource): TaskCenterWorkspaceRow[] {
+  if (workspaces === undefined) return [];
+  try { return workspaces().map((row) => ({ id: String(row.id), ...(typeof row.title === "string" ? { title: row.title } : {}), ...(typeof row.path === "string" ? { path: row.path } : {}) })); }
+  catch { return []; }
+}
+
+function createMainHandler(service: TaskCenterService, workspaces?: TaskCenterWorkspaceSource): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
   return async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const route = url.pathname === TASK_CENTER_API_PREFIX ? "/" : url.pathname.slice(TASK_CENTER_API_PREFIX.length);
@@ -174,7 +183,11 @@ function createMainHandler(service: TaskCenterService): (req: IncomingMessage, r
       }
       if (method === "GET" && route === "/state") {
         const ledger = await service.ready();
-        sendJson(res, 200, { ok: true, revision: ledger.revision, ledger });
+        sendJson(res, 200, { ok: true, revision: ledger.revision, ledger, workspaces: workspaceRows(workspaces) });
+        return;
+      }
+      if (method === "GET" && route === "/workspaces") {
+        sendJson(res, 200, { ok: true, workspaces: workspaceRows(workspaces) });
         return;
       }
       if (method === "GET" && route === "/tasks") {
@@ -219,7 +232,7 @@ function createMainHandler(service: TaskCenterService): (req: IncomingMessage, r
         sendJson(res, 200, { ok: true, data: result.data, revision: result.revision });
         return;
       }
-      if (route === "/health" || route === "/state" || route === "/tasks" || route === "/events" || route === "/command" || route.startsWith("/tasks/")) {
+      if (route === "/health" || route === "/state" || route === "/workspaces" || route === "/tasks" || route === "/events" || route === "/command" || route.startsWith("/tasks/")) {
         sendJson(res, 405, { ok: false, error: "method-not-allowed", message: "method not allowed" });
         return;
       }
@@ -252,9 +265,10 @@ function createCompatHandler(service: TaskCenterService, prefix: string): (req: 
 export function createTaskCenterRoutes(options: {
   service: TaskCenterService;
   connection?: OwnerAdmissionConnection | null;
+  workspaces?: TaskCenterWorkspaceSource;
 }): TaskCenterRoute[] {
-  const { service, connection } = options;
-  const main = createMainHandler(service);
+  const { service, connection, workspaces } = options;
+  const main = createMainHandler(service, workspaces);
   const routes: TaskCenterRoute[] = [
     { prefix: TASK_CENTER_API_PREFIX, handler: async (req, res, peer) => {
       if (!admissionGate(connection, req, res, peer)) return;

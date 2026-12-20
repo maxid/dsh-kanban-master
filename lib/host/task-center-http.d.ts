@@ -17,7 +17,14 @@ export interface TaskCenterRoute {
     handler: (req: IncomingMessage, res: ServerResponse, peer?: unknown) => Promise<void>;
 }
 export declare function sendJson(res: ServerResponse, status: number, body: unknown): void;
+export interface TaskCenterWorkspaceRow {
+    id: string;
+    path?: string;
+    title?: string;
+}
+export type TaskCenterWorkspaceSource = () => readonly TaskCenterWorkspaceRow[];
 export declare function createTaskCenterRoutes(options: {
     service: TaskCenterService;
     connection?: OwnerAdmissionConnection | null;
+    workspaces?: TaskCenterWorkspaceSource;
 }): TaskCenterRoute[];
