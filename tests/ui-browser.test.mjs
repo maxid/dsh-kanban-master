@@ -467,3 +467,29 @@ test("Chrome: maintenance view exposes a strict settings panel that persists via
   await page.waitForFunction(() => /设置未保存/.test(document.querySelector(".km-toast")?.textContent || ""));
   assert.equal(fixture.service.snapshot().settings.unified.maxConcurrent, 5);
 });
+
+test("Chrome: board multi-select creates a serial execution group and maintenance shows its status", async (t) => {
+  const fixture = await startFixture(t);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-column").first().waitFor();
+  await page.getByLabel("选择任务 Beta todo task").check();
+  await page.getByLabel("选择任务 Gamma in progress").check();
+  await page.locator('[data-action="group-serial"]').click();
+  for (let i = 0; i < 200; i += 1) {
+    const groups = fixture.service.snapshot().settings?.executionGroups ?? [];
+    if (groups.length === 1) break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  const groups = fixture.service.snapshot().settings.executionGroups;
+  assert.equal(groups.length, 1); assert.equal(groups[0].policy, "serial");
+  assert.equal(groups[0].taskIds.length, 2);
+  await page.getByRole("tab", { name: "维护" }).click();
+  await page.locator('[data-section="groups"]').waitFor();
+  assert.match(await page.locator('[data-section="groups"]').innerText(), /串行/);
+  assert.match(await page.locator('[data-section="groups"]').innerText(), /0\/2 已达门/);
+});

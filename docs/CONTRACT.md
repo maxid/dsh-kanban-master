@@ -57,6 +57,10 @@ Base: `http://<DSH host>/task-center/api`。响应为 JSON（除 `/events`）。
 | `task.reject` | `id`, `ifVersion`, `reason` | 人退回：in_review→in_progress；写 review.lastRejectionReason 与 history；下一次执行 prompt 带上它 |
 | `task.release` | `id`, `ifVersion` | 释放 in_progress 的 claim → todo（清 claimedBy） |
 | `task.retry_continue` | `id`, `ifVersion` | 仅最近 execution failed/interrupted/canceled：重置 retry budgets、清 waitingForHuman、version+1；若 engine 已装配则 engine.retry |
+| `group.create` | `title`, `policy`, `taskIds[]`, `maxConcurrency?`, `gateOn?`, `onFailure?` | 创建 ExecutionGroup 写入 ledger.settings.executionGroups |
+| `group.update` | `id`, `patch`（title/taskIds/maxConcurrency/gateOn/onFailure/paused） | 更新持久组字段 |
+| `group.cancel` | `id` | 设置 paused + cancelledAt |
+| `group.plan` | — | 返回 planGroups 当前规划（state/progress/dispatch/running/blocked） |
 | `execution.start` | `id`, `ifVersion?` | 需要 service.executionEngine；启动 ExecutionEngine 队列（未装配→501 not-configured） |
 | `execution.stop` / `execution.retry` / `execution.resume` | `executionId` | 停止 / 重试 failed|interrupted|canceled / 续跑前一 session |
 

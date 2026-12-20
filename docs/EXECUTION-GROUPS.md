@@ -22,3 +22,10 @@
 - 队列公平（优先级+FIFO+轮转）未实现，只是顺序遍历 group/taskIds。
 - `onFailure:"continue"` 的计数/状态未持久化；暂停时是否停止已跑 run 无操作。
 - 与 INT-313 重试没有联动。
+
+## API + 多选 UI（补口）
+
+- TaskCenterService 命令：`group.create {title,policy,taskIds,maxConcurrency?,gateOn?,onFailure?}`（validation task exists, creates, stores in ledger.settings.executionGroups）；`group.update {id,patch}`（允许 title/taskIds/maxConcurrency/gateOn/onFailure/paused，未知字段 400）；`group.cancel {id}`；`group.plan` 返回 `planGroups(...)` 的完整计划（含 state/blocked/dispatch/running）。
+- UI：看板卡片新增 checkbox（aria-label `选择任务 <title>`）；看板顶部 `[data-section="group-actions"]` 显示已选 N 项、`串行执行`/`并行执行`/`清除选择`；创建走 `group.create`，成功后清选择并 toast（提示尚未自动调度）。维护视图 `[data-section="groups"]` 列出标题、policy、暂停/取消/进行中、gateOn、已达门数量。
+- tests：`tests/group-commands.test.mjs`（create→persist→update paused→cancel→group.plan canceled state→invalid input），Chrome 第 8 例（多选 Beta/Gamma→串行执行→settings group serial 2 taskIds→维护显示 串行/0/2 已达门）。`npm test` 132/132。
+- 仍缺：UI 只显示已保存 group 字段+gate 进度，不显示 group.plan 的 blocked 原因/具体 state（halted/completed）也不显示 dispatch；无 UI pause/cancel 按钮；无多选 shift 批量等。

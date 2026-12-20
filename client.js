@@ -119,7 +119,7 @@ window.__ModuleLoader__.load({
       return body;
     }
 
-    function TaskCard({ task, onOpen, onDragStart }) {
+    function TaskCard({ task, onOpen, onDragStart, selected, onSelect }) {
       const checklist = task.checklist || [];
       const checked = checklist.filter((item) => item.checked).length;
       const chips = [
@@ -135,7 +135,9 @@ window.__ModuleLoader__.load({
         onClick: (event) => { if (event.target.closest("button,a,input")) return; onOpen(task.id); },
       },
         h("h3", null, h("button", { type: "button", className: "km-card-open", onClick: () => onOpen(task.id), style: { all: "unset", cursor: "pointer" } }, task.title || "未命名任务")),
-        h("div", { className: "km-card-meta" }, h("span", null, displayId(task.id)), chips));
+        h("div", { className: "km-card-meta" },
+          h("input", { type: "checkbox", className: "km-card-select", "aria-label": `选择任务 ${task.title || task.id}`, checked: selected === true, onChange: () => onSelect && onSelect(task.id) }),
+          h("span", null, displayId(task.id)), chips));
     }
 
     function TaskRow({ task, onOpen, extra }) {
@@ -372,6 +374,7 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState(false);
       const [dragging, setDragging] = useState(null);
       const [dropTarget, setDropTarget] = useState(null);
+      const [selectedIds, setSelectedIds] = useState([]);
       const pageSize = 24;
 
       const load = useCallback(async (quiet = false) => {
@@ -415,6 +418,19 @@ window.__ModuleLoader__.load({
       useEffect(() => { if (page > pageCount) setPage(pageCount); }, [page, pageCount]);
       useEffect(() => { setPage(1); }, [query, blockedOnly, sortBy, workspaceFilter, view]);
 
+      const toggleSelect = (id) => setSelectedIds((ids) => ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id]);
+      const createGroup = async (policy) => {
+        if (busy || selectedIds.length === 0) return;
+        setBusy(true);
+        try {
+          const title = `${policy === "serial" ? "串行" : "并行"}执行组 ${new Date().toLocaleString()}`;
+          await requestJson("/task-center/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "group.create", payload: { title, policy, taskIds: selectedIds } }) });
+          setToast(`已创建${policy === "serial" ? "串行" : "并行"}执行组（${selectedIds.length} 项）。组规划尚未自动调度。`);
+          setSelectedIds([]);
+          await load(true);
+        } catch (error) { setToast(`执行组创建失败：${error instanceof Error ? error.message : String(error)}`); }
+        finally { setBusy(false); }
+      };
       const openTask = (id) => setFocusId(id);
       const moveTask = async (task, to) => {
         if (busy) return;
@@ -523,13 +539,18 @@ window.__ModuleLoader__.load({
       else if (tasks.length === 0 && view === "board") body = h("div", { className: "km-empty" }, "还没有任务。可以扫描会话，或在旧看板创建任务。");
       else if (view === "board") {
         body = h(React.Fragment, null,
+          h("div", { className: "km-groupbar", "data-section": "group-actions", style: { display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center", marginBottom: "10px", fontFamily: "ui-monospace,monospace", fontSize: "12px" } },
+            h("span", null, `已选 ${selectedIds.length} 项（勾选卡片可建组）`),
+            h("button", { type: "button", className: "km-btn", disabled: busy || selectedIds.length === 0, "data-action": "group-serial", onClick: () => void createGroup("serial") }, "串行执行"),
+            h("button", { type: "button", className: "km-btn", disabled: busy || selectedIds.length === 0, "data-action": "group-parallel", onClick: () => void createGroup("parallel") }, "并行执行"),
+            h("button", { type: "button", className: "km-btn", disabled: busy || selectedIds.length === 0, onClick: () => setSelectedIds([]) }, "清除选择")),
           h("div", { className: "km-board", "aria-label": "任务看板" }, STATUSES.map((status) => {
             const rows = filtered.filter((task) => task.status === status);
             return h("section", { key: status, className: `km-column${dropTarget === status ? " km-drop" : ""}`, "data-status": status,
               onDragOver: (event) => { event.preventDefault(); if (dropTarget !== status) setDropTarget(status); }, onDragLeave: () => { if (dropTarget === status) setDropTarget(null); },
               onDrop: (event) => void onDrop(event, status) },
               h("div", { className: "km-colhead" }, h("h2", null, statusLabel(status)), h("span", { className: "km-count" }, String(rows.length))),
-              rows.length === 0 ? h("div", { className: "km-empty" }, "这一列没有任务。") : rows.map((task) => h(TaskCard, { key: task.id, task, onOpen: openTask, onDragStart })));
+              rows.length === 0 ? h("div", { className: "km-empty" }, "这一列没有任务。") : rows.map((task) => h(TaskCard, { key: task.id, task, onOpen: openTask, onDragStart, selected: selectedIds.includes(task.id), onSelect: toggleSelect })));
           })),
           (() => {
             const others = filtered.filter((task) => task.status === "canceled" || task.status === "archived");
@@ -572,7 +593,18 @@ window.__ModuleLoader__.load({
           h("p", null, `台账 revision ${state.revision} · ${tasks.length} 张任务`),
           h("p", null, scan ? `最近观察扫描：${scan.state || "unknown"} · processed ${scan.processed || 0}/${scan.total || 0} · created ${scan.created || 0} · updated ${scan.updated || 0}` : "尚无观察扫描记录。"),
           h("button", { type: "button", className: "km-btn", onClick: () => void load() }, "刷新台账"),
-          h(SettingsPanel, { ledger: state.ledger, busy, onSave: saveSettings }));
+          h(SettingsPanel, { ledger: state.ledger, busy, onSave: saveSettings }),
+          (() => {
+            const groups = (state.ledger && state.ledger.settings && state.ledger.settings.executionGroups) || [];
+            return h("section", { "data-section": "groups", "aria-label": "执行组", style: { marginTop: "20px", borderTop: "1px solid var(--km-rule)", paddingTop: "12px" } },
+              h("h3", null, `执行组（${groups.length}）`),
+              groups.length === 0 ? h("p", null, "还没有执行组。回到看板勾选多张卡片可创建串行/并行执行组。") : h("ul", null, groups.map((group) => {
+                const rows = (group.taskIds || []).map((id) => tasks.find((task) => task.id === id)).filter(Boolean);
+                const gate = group.gateOn || "in_review";
+                const reached = rows.filter((task) => task.status === gate || task.status === "done" || (task.status === "archived" && task.completionBasis === "user")).length;
+                return h("li", { key: group.id, "data-group-id": group.id }, `${group.title} · ${group.policy === "serial" ? "串行" : "并行"} · ${group.paused ? "已暂停" : group.cancelledAt ? "已取消" : "进行中"} · gateOn=${gate} · ${reached}/${group.taskIds.length} 已达门`);
+              })));
+          })());
       }
 
       return h("div", { className: `km-root${embedded ? " km-embedded" : ""}`, "data-super-kanban": "page", "data-view": view },

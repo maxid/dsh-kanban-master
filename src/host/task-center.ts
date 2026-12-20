@@ -9,6 +9,7 @@ import type { ObservationRunner } from "./observation.js";
 import type { ExecutionEngine } from "./execution.js";
 import { applySettingsPatch, readUnifiedSettings, DEFAULT_UNIFIED_SETTINGS } from "../shared/settings.js";
 import { resetRetryBudget } from "./retry-policy.js";
+import { cancelGroup, createGroup, planGroups, readExecutionGroups, removeTaskFromGroups, updateGroup, type ExecutionGroup } from "./execution-group.js";
 import { TASK_ORIGINS, TASK_PRIORITIES, TASK_STATUSES } from "../shared/task-v3.js";
 import {
   TaskDomainError,
@@ -123,6 +124,10 @@ export class TaskCenterService {
         case "execution.resume": return await this.#executionResume(payload);
         case "settings.get": return { data: { settings: readUnifiedSettings(this.store.snapshot), defaults: DEFAULT_UNIFIED_SETTINGS }, revision: this.store.snapshot.revision };
         case "settings.update": return await this.#settingsUpdate(payload);
+        case "group.create": return await this.#groupCreate(payload);
+        case "group.update": return await this.#groupUpdate(payload);
+        case "group.cancel": return await this.#groupCancel(payload);
+        case "group.plan": return { data: planGroups({ groups: readExecutionGroups(this.store.snapshot), tasks: this.store.snapshot.tasks, globalMaxConcurrency: 3 }), revision: this.store.snapshot.revision };
         case "task.delete": return await this.#delete(payload);
         case "observation.scan.start": {
           if (this.observationRunner === undefined) {
@@ -471,6 +476,61 @@ export class TaskCenterService {
       catch (error) { throw new TaskCenterError("invalid-input", error instanceof Error ? error.message : String(error), 400); }
       draft.settings = { ...(draft.settings ?? {}), unified: next };
       return next;
+    });
+    return { data: out.result, revision: out.revision };
+  }
+
+  async #groupCreate(payload: Record<string, unknown>): Promise<DispatchResult<ExecutionGroup>> {
+    const title = requireString(payload.title, "title");
+    const policy = payload.policy === "parallel" ? "parallel" : payload.policy === "serial" ? "serial" : undefined;
+    if (policy === undefined) invalid("group policy must be serial | parallel");
+    const taskIds = payload.taskIds;
+    if (!Array.isArray(taskIds) || taskIds.some((id) => typeof id !== "string")) invalid("taskIds must be an array of strings");
+    if (taskIds.length === 0) invalid("group requires at least one task");
+    for (const id of taskIds as string[]) if (!this.store.snapshot.tasks.some((task) => task.id === id)) invalid(`task not found: ${id}`);
+    let group: ExecutionGroup;
+    try {
+      group = createGroup({
+        title, policy: policy as "serial" | "parallel", taskIds: taskIds as string[],
+        ...(payload.maxConcurrency !== undefined ? { maxConcurrency: Number(payload.maxConcurrency) } : {}),
+        ...(payload.gateOn === "in_review" || payload.gateOn === "done" ? { gateOn: payload.gateOn } : {}),
+        onFailure: payload.onFailure === "continue" ? "continue" : "halt",
+      }, this.#now());
+    } catch (error) { invalid(error instanceof Error ? error.message : String(error)); }
+    const out = await this.store.mutate("group.create", (draft: any) => {
+      const groups = readExecutionGroups(draft);
+      groups.push(group);
+      draft.settings = { ...(draft.settings ?? {}), executionGroups: groups };
+      return structuredClone(group);
+    });
+    return { data: out.result, revision: out.revision };
+  }
+
+  async #groupUpdate(payload: Record<string, unknown>): Promise<DispatchResult<ExecutionGroup>> {
+    const id = requireString(payload.id, "id");
+    const patch = payload.patch;
+    if (typeof patch !== "object" || patch === null || Array.isArray(patch)) invalid("patch must be an object");
+    const allowed = ["title", "taskIds", "maxConcurrency", "gateOn", "onFailure", "paused"];
+    for (const key of Object.keys(patch as Record<string, unknown>)) if (!allowed.includes(key)) invalid(`unknown group patch field: ${key}`);
+    const out = await this.store.mutate("group.update", (draft: any) => {
+      const groups = readExecutionGroups(draft);
+      const existing = groups.find((group) => group.id === id);
+      if (existing === undefined) throw new TaskCenterError("not-found", `group ${id} not found`, 404);
+      const next = updateGroup(groups, id, patch as any, this.#now());
+      draft.settings = { ...(draft.settings ?? {}), executionGroups: next };
+      return structuredClone(next.find((group) => group.id === id)!);
+    });
+    return { data: out.result, revision: out.revision };
+  }
+
+  async #groupCancel(payload: Record<string, unknown>): Promise<DispatchResult<ExecutionGroup>> {
+    const id = requireString(payload.id, "id");
+    const out = await this.store.mutate("group.cancel", (draft: any) => {
+      const groups = readExecutionGroups(draft);
+      if (!groups.some((group) => group.id === id)) throw new TaskCenterError("not-found", `group ${id} not found`, 404);
+      const next = cancelGroup(groups, id, this.#now());
+      draft.settings = { ...(draft.settings ?? {}), executionGroups: next };
+      return structuredClone(next.find((group) => group.id === id)!);
     });
     return { data: out.result, revision: out.revision };
   }
