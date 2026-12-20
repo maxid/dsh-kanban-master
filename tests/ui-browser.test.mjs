@@ -118,6 +118,13 @@ test("Chrome: unified task board shell, five columns, filters, paging, drag tran
   assert.equal(shell.find((entry) => entry.name === "main").key, shell.find((entry) => entry.name === "sidebar.panellist").id);
   assert.equal(await page.locator(".km-tab").count(), 9);
 
+  for (const [tabName, title] of [["待处理", "待处理"], ["项目", "项目"], ["列表", "任务列表"], ["层级", "层级"], ["时间线", "时间线"], ["日程", "日程"], ["产出", "产出"], ["维护", "维护"]]) {
+    await page.getByRole("tab", { name: tabName }).click();
+    await page.getByRole("heading", { name: title, level: 2 }).waitFor();
+  }
+  await page.getByRole("tab", { name: "看板" }).click();
+  await page.locator(".km-column").first().waitFor();
+
   assert.equal(await page.locator(".km-column").count(), 5);
   for (const status of ["backlog", "todo", "in_progress", "in_review", "done"]) {
     assert.equal(await page.locator(`.km-column[data-status="${status}"]`).count(), 1, status);
