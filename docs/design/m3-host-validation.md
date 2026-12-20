@@ -30,3 +30,4 @@
 ## 后续 provider 尝试（仍失败）
 
 - 为隔离 web profile 手工加入 `dsh-opencode-go`（`package.json` dependencies link + `dsh.profile.bundles` + `node_modules` symlink 到 desktop 已安装包）后重启（日志仍 `[dsh-kanban-master] loaded`）。新建任务 `t_705a03dc0b44416f`（model `dsh-opencode-go/deepseek-v4.1-flash` high），`execution.start` → queued → 仍 `outcome failed`，`errorMessage: NO_ADAPTER: no adapter registered for provider "dsh-opencode-go"`。说明手工 bundle link 未让 provider adapter 注册（或该 provider 还需配置/依赖）；未继续修改用户真实 profile。没有成功的模型回复、in_review、done 宿主闭环。
+- 随后在隔离 web profile 执行 `pnpm install --offline`（成功，already up to date）并重启宿主，再建任务 `t_0f062f161b6d4daa`（同 model）；仍 `NO_ADAPTER`。未继续更改真实 profile；宿主已停止。
