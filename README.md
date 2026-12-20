@@ -34,6 +34,7 @@ DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、agent 
 - [Run lease / 启动对账（INT-311，部分）](./docs/RUN-SUPERVISOR.md)
 - [断点续跑与上下文交接（INT-312，部分）](./docs/CHECKPOINT.md)
 - [错误分类、重试退避、轮次上限（INT-313，部分）](./docs/RETRY-POLICY.md)
+- [执行组：串行 / 并行编排（INT-314，部分）](./docs/EXECUTION-GROUPS.md)
 - [M2 迁移演练报告](./docs/design/m2-migration-rehearsal.md) · [隔离宿主验证](./docs/design/m2-host-validation.md) · [回归差异](./docs/design/m2-regression-report.md)
 
 ## 环境要求
