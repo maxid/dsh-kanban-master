@@ -27,3 +27,8 @@
 - 取消后 completion 会以 `{ok:false,error:"user cancelled"}` resolve；ExecutionEngine 的 stop 已先把 outcome 置 canceled，settle 会忽略，但真实宿主仍应确认。
 - RunSupervisor lease/heartbeat、retry policy、checkpoint 还没有接入这条新路径。
 - `agents.resume` 失败一律回退新会话；没有区分上下文满/会话不可用，也没有验证新会话是否收到 INT-312 handoff prompt。
+
+
+## 隔离真实宿主尝试（2026-12-20）
+
+见 [m3-host-validation.md](./design/m3-host-validation.md)：DSH 0.3.0-rc.4 / 端口 56793 加载插件并 `execution.start` 成功 queued，真实 `ctx.agents.create` 生成 session、真实 turn/end 失败映射；三个合成任务都因 isolate home 无 provider adapter/凭据而 failed（`UNKNOWN: ... no provider/model`、`NO_ADAPTER`）。未得到成功模型回复，未完成 real host in_review→done 闭环。
