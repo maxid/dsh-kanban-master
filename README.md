@@ -43,7 +43,7 @@ npm run bench:ledger   # 1,000 任务账本基准
 
 | 路径 | 说明 |
 | --- | --- |
-| `src/` | TypeScript 源码（`index.ts` host 骨架；`shared/task-v3.ts` Task v3；`shared/ledger-v3.ts` 账本校验；`host/ledger-store.ts` 单写入账本存储） |
+| `src/` | TypeScript 源码（`index.ts` host 骨架；`shared/task-v3.ts` Task v3；`shared/task-domain.ts` 统一任务域规则；`shared/ledger-v3.ts` 账本校验；`host/ledger-store.ts` 单写入账本存储） |
 | `schema/task-v3.schema.json` | Task v3 的 JSON Schema（机器可读规范） |
 | `examples/` | 两来源的 Task v3 校验样例 |
 | `docs/adr/` | 架构决策记录（ADR-0001 统一任务模型） |

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- INT-203：新增统一任务域规则 `src/shared/task-domain.ts`（状态机/agent 不得 done/同 workspace 认领/blockedBy 校验/等待与 blocked 独立/锁定字段保护/AI 完成建议落 in_review）。
 - INT-201：新增统一 v3 账本存储（ledger-v3 校验 + LedgerStore 单写入串行队列、原子写、备份/恢复、`ifVersion` 冲突、损坏/未知 schema 拒写）与 1,000 任务基准记录。
 
 - INT-002：统一 Task v3 schema / TS 类型 / 字段映射表与 ADR-0001；增加状态机、`done` 仅人、优先级与 `ifVersion` 语义测试。
