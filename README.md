@@ -38,6 +38,7 @@ DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、agent 
 - [M3 可靠性故障注入与恢复演练（INT-315，部分）](./docs/M3-RELIABILITY-DRILL.md)
 - [模板、附件、导入导出（INT-402，部分）](./docs/TRANSFER.md)
 - [VitePress 文档站与部署说明（DOC-01/02/04）](./site/README.md)
+- [真实 DSH Agent ExecutionBackend（INT-316）](./docs/DSH-EXECUTION-BACKEND.md)
 - [外部同步兼容（INT-401，部分）](./docs/EXTERNAL-SYNC.md)
 - [DOC-03 站点视觉资产（部分）](./docs/DOC-03-ASSETS.md)
 - [DOC-05 站点验收记录（部分）](./docs/DOC-05-SITE-AUDIT.md)

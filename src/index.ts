@@ -12,6 +12,8 @@ import { TaskCenterService } from "./host/task-center.js";
 import { createTaskCenterRoutes } from "./host/task-center-http.js";
 import type { OwnerAdmissionConnection } from "./host/owner-auth.js";
 import { createObservationRunner } from "./host/observation.js";
+import { ExecutionEngine } from "./host/execution.js";
+import { createDshExecutionBackend, type DshAgentsLike } from "./host/dsh-execution-backend.js";
 import { resolveDshHome } from "./host/dsh-home.js";
 import { registerTaskboardTools, workspaceFace, type WorkspaceFace } from "./host/tools.js";
 import {
@@ -52,6 +54,7 @@ interface InjectContext {
   workspaceRegistry?: unknown;
   tools?: ToolRegistryFace;
   systemPrompt?: SystemPromptFace;
+  agents?: DshAgentsLike;
   effect?: (callback: () => (() => void) | void, label?: string) => unknown;
 }
 
@@ -100,6 +103,20 @@ export function apply(ctx: HostContext): void {
         if (typeof toolCtx.effect === "function") toolCtx.effect(() => dispose, "dsh-kanban-master: protocol section");
       }
     } catch { ctx.logger?.warn?.("[dsh-kanban-master] protocol section failed to register"); }
+  });
+
+  ctx.inject?.(["agents"], (agentCtx) => {
+    const agents = agentCtx.agents;
+    if (agents === undefined || typeof agents.create !== "function" || typeof agents.resume !== "function") return;
+    try {
+      const backend = createDshExecutionBackend({ agents });
+      const engine = new ExecutionEngine({ service, backend, maxConcurrent: 3 });
+      service.executionEngine = engine;
+      if (typeof agentCtx.effect === "function") {
+        agentCtx.effect(() => () => { if (service.executionEngine === engine) delete service.executionEngine; }, "dsh-kanban-master: execution engine");
+      }
+      void engine.reconcile().catch(() => { /* queued runs can be retried after host restart */ });
+    } catch { ctx.logger?.warn?.("[dsh-kanban-master] execution engine wiring failed"); }
   });
 
   ctx.inject?.(["connection", "webServer"], (webCtx) => {

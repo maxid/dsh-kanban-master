@@ -301,6 +301,8 @@ test("the host entry registers auth:required prefixes, taskCenter service, ten t
         });
       } else if (deps[0] === "workspaceRegistry") {
         callback({ workspaceRegistry: undefined });
+      } else if (deps[0] === "agents") {
+        callback({ effect: (inner) => { inner(); } }); // no agents: engine stays unwired (graceful)
       } else {
         assert.deepEqual(deps, ["tools", "systemPrompt"]);
         callback({

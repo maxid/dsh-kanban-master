@@ -6,6 +6,7 @@
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { OwnerAdmissionConnection } from "./host/owner-auth.js";
+import { type DshAgentsLike } from "./host/dsh-execution-backend.js";
 export declare const name = "dsh-kanban-master";
 interface HostLogger {
     info?: (message: string) => void;
@@ -38,6 +39,7 @@ interface InjectContext {
     workspaceRegistry?: unknown;
     tools?: ToolRegistryFace;
     systemPrompt?: SystemPromptFace;
+    agents?: DshAgentsLike;
     effect?: (callback: () => (() => void) | void, label?: string) => unknown;
 }
 /** Minimal structural host-context face used by the entry. */
