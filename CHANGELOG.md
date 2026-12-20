@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- INT-202：新增双账本迁移器 `src/host/ledger-migration.ts` + `scripts/migrate-v3.mjs`（dry-run/apply/rollback、manifest、逐字节备份、幂等续跑、未知字段/枚举/孤儿依赖报告）与 `docs/MIGRATION.md`。
 - INT-203：新增统一任务域规则 `src/shared/task-domain.ts`（状态机/agent 不得 done/同 workspace 认领/blockedBy 校验/等待与 blocked 独立/锁定字段保护/AI 完成建议落 in_review）。
 - INT-201：新增统一 v3 账本存储（ledger-v3 校验 + LedgerStore 单写入串行队列、原子写、备份/恢复、`ifVersion` 冲突、损坏/未知 schema 拒写）与 1,000 任务基准记录。
 

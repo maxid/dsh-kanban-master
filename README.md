@@ -18,6 +18,7 @@ DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、agent 
 - [整合设计说明书 v0.2](./docs/design/2026-12-20-super-kanban-taskboard-integration-design.md)
 - [整合任务规范清单 v0.2](./docs/design/2026-12-20-super-kanban-taskboard-task-specs.md)
 - [过渡期共存与迁移说明（M1）](./docs/COEXISTENCE.md)
+- [双账本 → 统一 v3 迁移手册（INT-202）](./docs/MIGRATION.md)
 
 ## 环境要求
 
