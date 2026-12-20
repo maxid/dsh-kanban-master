@@ -1,17 +1,36 @@
 /**
- * dsh-kanban-master — host entry (M0 scaffold).
+ * dsh-kanban-master — host entry (M2 Task Center core).
  *
- * This is the initial engineering skeleton only: it proves that the package
- * can be built, loaded by DeepSeek Harness as a bundle, and tested. The task
- * ledger / observation / execution / UI modules arrive in later milestones
- * (see docs/design and the integration task specification).
+ * Mounts the single v3 ledger store, the owner-only HTTP/SSE Task Center API,
+ * the read-only legacy state projections and the stable `taskCenter` service.
  */
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type { OwnerAdmissionConnection } from "./host/owner-auth.js";
 export declare const name = "dsh-kanban-master";
-/** Minimal host-context face used by the scaffold logger. */
+interface HostLogger {
+    info?: (message: string) => void;
+    warn?: (message: string) => void;
+}
+interface WebServerRegistration {
+    kind: "prefix";
+    path: string;
+    auth: "required";
+    handler: (req: IncomingMessage, res: ServerResponse, peer?: unknown) => Promise<void> | void;
+}
+interface WebServerFace {
+    register: (options: WebServerRegistration) => (() => void) | void;
+}
+interface InjectContext {
+    connection?: OwnerAdmissionConnection;
+    webServer?: WebServerFace;
+    effect?: (callback: () => (() => void) | void, label?: string) => unknown;
+}
+/** Minimal structural host-context face used by the entry. */
 interface HostContext {
-    logger?: {
-        info?: (message: string) => void;
-    };
+    logger?: HostLogger;
+    effect?: (callback: () => (() => void) | void, label?: string) => unknown;
+    inject?: (dependencies: string[], callback: (context: InjectContext) => void) => unknown;
+    provide?: (name: string, value: unknown) => unknown;
 }
 /**
  * Mount the host half.

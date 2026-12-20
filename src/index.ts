@@ -1,18 +1,48 @@
 /**
- * dsh-kanban-master — host entry (M0 scaffold).
+ * dsh-kanban-master — host entry (M2 Task Center core).
  *
- * This is the initial engineering skeleton only: it proves that the package
- * can be built, loaded by DeepSeek Harness as a bundle, and tested. The task
- * ledger / observation / execution / UI modules arrive in later milestones
- * (see docs/design and the integration task specification).
+ * Mounts the single v3 ledger store, the owner-only HTTP/SSE Task Center API,
+ * the read-only legacy state projections and the stable `taskCenter` service.
  */
+import type { IncomingMessage, ServerResponse } from "node:http";
+
+import { defaultLedgerPath } from "./host/ledger-store.js";
+import { LedgerStore } from "./host/ledger-store.js";
+import { TaskCenterService } from "./host/task-center.js";
+import { createTaskCenterRoutes } from "./host/task-center-http.js";
+import type { OwnerAdmissionConnection } from "./host/owner-auth.js";
+import { resolveDshHome } from "./host/dsh-home.js";
+
 export const name = "dsh-kanban-master";
 
-/** Minimal host-context face used by the scaffold logger. */
+interface HostLogger {
+  info?: (message: string) => void;
+  warn?: (message: string) => void;
+}
+
+interface WebServerRegistration {
+  kind: "prefix";
+  path: string;
+  auth: "required";
+  handler: (req: IncomingMessage, res: ServerResponse, peer?: unknown) => Promise<void> | void;
+}
+
+interface WebServerFace {
+  register: (options: WebServerRegistration) => (() => void) | void;
+}
+
+interface InjectContext {
+  connection?: OwnerAdmissionConnection;
+  webServer?: WebServerFace;
+  effect?: (callback: () => (() => void) | void, label?: string) => unknown;
+}
+
+/** Minimal structural host-context face used by the entry. */
 interface HostContext {
-  logger?: {
-    info?: (message: string) => void;
-  };
+  logger?: HostLogger;
+  effect?: (callback: () => (() => void) | void, label?: string) => unknown;
+  inject?: (dependencies: string[], callback: (context: InjectContext) => void) => unknown;
+  provide?: (name: string, value: unknown) => unknown;
 }
 
 /**
@@ -20,9 +50,35 @@ interface HostContext {
  * @param ctx - Cordis host context of the mounted bundle.
  */
 export function apply(ctx: HostContext): void {
-  const message = "[dsh-kanban-master] loaded (M0 scaffold)";
+  const dshHome = resolveDshHome();
+  const store = new LedgerStore({ filePath: defaultLedgerPath(dshHome) });
+  const service = new TaskCenterService({ store });
+
+  // Stable Cordis service for other plugins: reads/subscriptions and dispatch.
+  try { ctx.provide?.("taskCenter", service); } catch { ctx.logger?.warn?.("[dsh-kanban-master] taskCenter service unavailable"); }
+
+  ctx.effect?.(() => () => { void service.close(); }, "dsh-kanban-master: service lifetime");
+
+  ctx.inject?.(["connection", "webServer"], (webCtx) => {
+    const webServer = webCtx.webServer;
+    if (webServer === undefined || typeof webServer.register !== "function") return;
+    for (const route of createTaskCenterRoutes({ service, connection: webCtx.connection })) {
+      const register = (): (() => void) | void => webServer.register({
+        kind: "prefix",
+        path: route.prefix,
+        auth: "required",
+        handler: (req, res, peer) => route.handler(req, res, peer),
+      });
+      try {
+        if (typeof webCtx.effect === "function") webCtx.effect(register, `dsh-kanban-master: ${route.prefix}`);
+        else register();
+      } catch {
+        ctx.logger?.warn?.(`[dsh-kanban-master] failed to register ${route.prefix}`);
+      }
+    }
+  });
+
+  const message = "[dsh-kanban-master] loaded (M2 task center)";
   ctx.logger?.info?.(message);
-  // Hosts may not route logger notices to their launcher log; this one line
-  // lets the isolated-bundle smoke test (and early adopters) confirm mounting.
   console.info(message);
 }

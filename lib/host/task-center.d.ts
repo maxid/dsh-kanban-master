@@ -1,0 +1,43 @@
+import type { TaskActor, TaskV3 } from "../shared/task-v3.js";
+import type { TaskLedgerV3 } from "../shared/ledger-v3.js";
+import { LedgerStore } from "./ledger-store.js";
+export type ActorKind = TaskActor["kind"];
+export declare class TaskCenterError extends Error {
+    readonly code: string;
+    readonly status: number;
+    constructor(code: string, message: string, status?: number);
+}
+export interface DispatchResult<T = unknown> {
+    data: T;
+    revision: number;
+}
+export declare class TaskCenterService {
+    #private;
+    readonly store: LedgerStore;
+    constructor(options: {
+        store: LedgerStore;
+        now?: () => number;
+    });
+    /** Load the ledger once; concurrent callers share the same promise. */
+    init(): Promise<void>;
+    ready(): Promise<TaskLedgerV3>;
+    get revision(): number;
+    snapshot(): TaskLedgerV3;
+    subscribe(listener: (ledger: TaskLedgerV3) => void): () => void;
+    dispatch(op: string, payload?: Record<string, unknown>, options?: {
+        actorKind?: ActorKind;
+    }): Promise<DispatchResult>;
+    /** List tasks with optional exact-match filters (read-only convenience). */
+    listTasks(query?: {
+        status?: string;
+        workspaceId?: string;
+    }): Promise<DispatchResult<TaskV3[]>>;
+    getTask(id: string): Promise<DispatchResult<TaskV3>>;
+    close(): Promise<void>;
+    get closed(): boolean;
+}
+export declare function taskCenterErrorStatus(error: unknown): {
+    status: number;
+    code: string;
+    message: string;
+};

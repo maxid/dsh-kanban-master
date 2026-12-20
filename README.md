@@ -2,7 +2,7 @@
 
 DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、agent 执行与人工验收放进同一块看板。
 
-> **当前状态：M0 工程骨架（0.1.0）**。本仓库目前只有可构建、可被 DSH 加载的空壳 host 入口，**尚未实现任务账本、执行器、UI、文档站**。请勿用于生产；完整设计与分期见下方设计文档。小的骨架阶段不写入任何用户数据。
+> **当前状态：M2 统一任务核心开发中（0.1.0）**。已实现：Task v3 模型与账本存储、任务域语义、双账本迁移 CLI、owner-only Task Center HTTP/SSE API 与只读旧前缀兼容层。执行器/调度/统一 UI/文档站仍在后续里程碑；请勿用于生产。
 
 ## 目标
 
@@ -19,6 +19,7 @@ DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、agent 
 - [整合任务规范清单 v0.2](./docs/design/2026-12-20-super-kanban-taskboard-task-specs.md)
 - [过渡期共存与迁移说明（M1）](./docs/COEXISTENCE.md)
 - [双账本 → 统一 v3 迁移手册（INT-202）](./docs/MIGRATION.md)
+- [Task Center HTTP / SSE / service 契约（INT-204）](./docs/CONTRACT.md)
 
 ## 环境要求
 
@@ -36,7 +37,7 @@ npm test
 npm run bench:ledger   # 1,000 任务账本基准
 ```
 
-- `src/index.ts`：host 入口（M0 仅导出 `name` 与 `apply`，加载时写一条日志）。
+- `src/index.ts`：host 入口（挂载账本、Task Center API/SSE 路由并暴露 Cordis `taskCenter` 服务）。
 - 构建产出在 `lib/`（已被 `package.json` 的 `files` 收录）。
 - CI 在 `.github/workflows/ci.yml`：Node 24，`npm ci` → 构建 → 测试。
 
@@ -44,7 +45,7 @@ npm run bench:ledger   # 1,000 任务账本基准
 
 | 路径 | 说明 |
 | --- | --- |
-| `src/` | TypeScript 源码（`index.ts` host 骨架；`shared/task-v3.ts` Task v3；`shared/task-domain.ts` 统一任务域规则；`shared/ledger-v3.ts` 账本校验；`host/ledger-store.ts` 单写入账本存储） |
+| `src/` | TypeScript 源码（`index.ts` host 入口；`shared/task-v3.ts` / `task-domain.ts` / `ledger-v3.ts`；`host/ledger-store.ts`、`ledger-migration.ts`、`task-center.ts`、`task-center-http.ts`、`owner-auth.ts`） |
 | `schema/task-v3.schema.json` | Task v3 的 JSON Schema（机器可读规范） |
 | `examples/` | 两来源的 Task v3 校验样例 |
 | `docs/adr/` | 架构决策记录（ADR-0001 统一任务模型） |

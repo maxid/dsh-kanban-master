@@ -1,0 +1,109 @@
+# Task Center HTTP / SSE / service contract（INT-204）
+
+Base: `http://<DSH host>/task-center/api`。响应为 JSON（除 `/events`）。所有响应都带 `ok`；
+成功为 `{ "ok": true, ... }`，失败为 `{ "ok": false, "error": "<code>", "message": "..." }`。
+
+账本版本 `schemaVersion: 3`。`revision` 是整本账本的单调提交计数；每个 Task 的 `version` 是
+`ifVersion` 用的独立计数，两者不能混用。服务端所有写都在单一串行 `LedgerStore.mutate` 中执行。
+
+## 1. 鉴权与注册
+
+- 三个前缀（`/task-center/api`、`/super-kanban/api`、`/dsh-taskboard`）都以
+  `auth: "required"` 注册，并在 handler 入口调用 `ownerAdmission(connection, req, peer)`。
+- DSH WebServer 提供的 `peer` 存在时以它为准：`peer.principal.kind === "owner"` 才允许；
+  `peer.signal.aborted` 返回 401；其余（含畸形）403，**不会**回退到 `connection.admit`。
+- 旧 DSH 不传 `peer` 时，回退 `connection.admit(req)`：`{ peer: { principal: { kind: "owner" } } }`
+  才允许；`rejection` 数值会转成状态码（非法/200 → 403）；`peer.signal.aborted` → 401；
+  抛错或结构不符 → 403（fail-closed）。
+- 所有三个前缀的每一个路由（包括 404/405、兼容层、SSE、POST 命令）都先过鉴权；
+  未授权响应为 `401/403 { "ok": false, "error": "unauthorized", "message": "..." }`。
+- Cordis 服务：宿主 `apply` 通过 `ctx.provide("taskCenter", service)` 暴露 `TaskCenterService`。
+  方法：`init(): Promise<void>`、`ready(): Promise<ledger>`、`snapshot()`、`get revision`、
+  `subscribe(listener)`（返回取消函数）、`dispatch(op, payload?, { actorKind? })`、
+  `listTasks({status?, workspaceId?})`、`getTask(id)`、`close()`。
+
+## 2. 查询端点
+
+| 方法与路径 | 请求 | 成功响应字段 |
+| --- | --- | --- |
+| `GET /health` | — | `{ok, revision}` |
+| `GET /state` | 可选 `?maintenance=summary`（保留忽略） | `{ok, revision, ledger}`；`ledger` 为完整 Task Ledger v3（`schemaVersion`, `revision`, `tasks`, …） |
+| `GET /tasks` | 可选 `?status=<status>&workspaceId=<id>`，精确过滤 | `{ok, revision, tasks: TaskV3[]}` |
+| `GET /tasks/:id` | id 需 URL 编码 | `{ok, revision, task: TaskV3}` |
+| `GET /events` | 可选 `?since=<revision>` 或 `Last-Event-ID` 头 | `text/event-stream`，见 §4 |
+
+`/tasks` 的未知 `status` 返回 `400 invalid-input`；不存在的任务返回 `404 not-found`。
+
+## 3. 命令端点
+
+`POST /command`，`content-type: application/json`，body `{ "op": "<command>", "payload": { … } }`。
+成功 `200 { "ok": true, "data": <见下>, "revision": <提交后 revision> }`。
+
+所有变化的命令要求 `ifVersion`（当前 Task 的 `version` 整数）。不匹配时返回
+`409 { "ok": false, "error": "revision-conflict" }`，且不写入（错误对象另含 `message`；
+文本具体内容不在契约保证范围内）。成功时 task `version` 增加 1（`task.move` 对相同状态的
+幂等请求除外），`updatedAt` 更新。
+
+| `op` | `payload` 字段 | data |
+| --- | --- | --- |
+| `task.create` | `title`（必填，非空）；`description?`、`prompt?`（string）；`workspaceId?`（默认 `"inbox"`）；`status?` ∈ `backlog|todo`（默认 `backlog`）；`priority?` ∈ `P0..P3`（默认 P2）；`tags?: string[]`；`origin?` ∈ Task v3 origin（默认 manual） | 新 TaskV3（`schemaVersion:3`, `version:1`, `createdBy/updatedBy:{kind:"user"}`, 空 `comments`/`executions`） |
+| `task.update` | `id`, `ifVersion`, `patch`（对象）。可更新字段：`title`, `description`, `prompt`, `priority`, `tags`, `dueDate`, `notes`, `acceptanceCriteria`, `projectId`, `blocked`, `blockedBy`, `waitingForHuman`, `waitingReason`, `lockedFields`, `origin`, `attention`, `completionBasis`。`patch.status` 不允许（用 `task.move`）。`blockedBy` 会校验同 workspace、自引用、重复、缺失、环 | 更新后的 TaskV3 |
+| `task.move` | `id`, `ifVersion`, `to`（Task v3 status）；可选服务调用可传 `{actorKind:"user"|"agent"|"system"}`（HTTP 端点固定视为 `user`） | 移动后的 TaskV3。状态机见 `task-v3.ts`：`backlog→todo|canceled`、`todo→in_progress|backlog|canceled`、`in_progress→in_review|todo|canceled`、`in_review→in_progress|todo|done|canceled|archived`、`done→archived|todo`、`canceled→archived|todo`、`archived→∅`。`done` 只有 `actorKind:"user"` 可以设置 |
+| `task.claim` | `id`, `ifVersion`, `workspaceId`, `sessionId` | claim 后的 TaskV3。只有同 workspace 的 `todo` 可以 claim；已有他人 claim → 409 `claim-held` |
+| `task.comment_add` | `id`, `ifVersion`, `body`（非空）；可选 `sessionId`（agent 调用时） | 更新后的 TaskV3（`comments` 追加 `{id, body, author, createdAt}`） |
+| `task.delete` | `id`, `ifVersion` | 软删除后的 TaskV3：设置 `trashedAt`（不物理删除） |
+
+### 错误码
+
+| HTTP | `error` | 含义 |
+| --- | --- | --- |
+| 400 | `invalid-input` / `unknown-command` / `invalid-json` | 字段/命令/JSON 不合法 |
+| 400 | `blocker-self` / `blocker-duplicate` / `blocker-missing` / `blocker-cross-workspace` / `blocker-cycle` | `blockedBy` 校验失败 |
+| 401 | `unauthorized` | 登录态失效或 peer 已中止 |
+| 403 | `unauthorized` | 非 owner / 没有 admission |
+| 403 | `claim-cross-workspace` | 跨 workspace claim |
+| 404 | `not-found` | 任务不存在或路径未知 |
+| 405 | `method-not-allowed` | 已知路径的不支持方法 |
+| 409 | `revision-conflict` | `ifVersion` 已过期（无写入） |
+| 409 | `invalid-transition` / `human-only-done` / `claim-invalid-status` / `claim-held` | 状态机/人工验收/claim 规则拒绝 |
+| 413 | `payload-too-large` | POST body 超过 1 MB |
+| 500 | `internal` | 未预期错误（不泄露内部信息） |
+
+`task.update` 的 `actorKind` 仅出现在服务调用（工具）中；HTTP 端点始终按当前 DSH owner
+（`user`）处理。`applyAgentProposal` 的锁定字段跳过与 `done→in_review` 规则由后续工具层复用。
+
+## 4. SSE `/events`
+
+- `Content-Type: text/event-stream; charset=utf-8`，`Cache-Control: no-cache, no-transform`，
+  每 15 秒一条注释 `: keepalive`。
+- 每个事件带 `id: <ledger revision>`（`hello` 没有 id），`data` JSON 带 `revision`。
+- 连接事件：
+  1. `event: hello` data `{revision}`（当前 revision）；
+  2. 若 `since`/`Last-Event-ID` 缺省、或与当前 revision 不同：**一次** `event: snapshot`
+     data `{revision, resync}`，id 为当前 revision；`resync` 表示 cursor 落后或缺失。
+  3. 若 cursor 已等于当前 revision：只有 `hello`，不重复 snapshot/change（幂等重连）。
+- 之后每次账本提交：`event: change` data `{revision}`，id 为新 revision；只发送递增 revision，
+  不会重发同 revision 的事件。
+- cursor 来自 `?since=<非负整数>`，否则 `Last-Event-ID` 头。客户端收到 `snapshot` 或
+  `change` 后应 `GET /state` 取最新账本；事件本身不含全量 tasks。未知/畸形 cursor 按缺省处理。
+- 断线重连带原 cursor：同 revision 不重复事件；旧 cursor 得到一次最新 snapshot；新 cursor
+  （大于当前）按缺省得到 snapshot 并 `resync:true`。客户端可随时重新 `GET /state` 自愈。
+
+## 5. 旧前缀兼容（过渡期，只读降级）
+
+- `GET /super-kanban/api/state`：`200 {ok:true, compatibility:{mode:"read-only",via:"task-center"},
+  ...ledger sections, settings: settings.superKanban, revision, tasks: [旧 SK 形状投影]}`。
+- `GET /dsh-taskboard/state`：`200 {schemaVersion:1, revision, compatibility:{mode:"read-only"},
+  ...ledger sections, settings: settings.taskboard, tasks:[旧 TB 形状投影 + urgency]}`。
+- 响应头 `x-task-center-compat: read-only`。只投影关键读路径 `/state`；投影含 v3 字段但
+  **不是旧客户端完整 API 兼容**（旧写路径、其它旧路由未实现）。旧客户端只应作只读查看看板。
+- 旧前缀的写请求（非 GET）返回 `405 {ok:false,error:"read-only-compat"}`；其它路径 404。
+  写操作请使用 `POST /task-center/api/command`。
+- 兼容层与主路由共享同一 owner 鉴权；未授权为 401/403。
+
+## 6. 兼容与实现限制（当前）
+
+- 统一账本路径 `$DSH_HOME/dsh-kanban-master.json`；重写/迁移见 `docs/MIGRATION.md`。
+- 未提供查询分页：`/tasks` 返回全部匹配任务（1000 任务基准见 `docs/design/m2-ledger-bench.md`）。
+- `GET /state` 返回整本账本（含 settings/scans 等），可能较大；SSE 事件只通知 revision。
+- `taskCenter` 服务默认对同一进程的其他 Cordis 插件可见；跨进程/HTTP 均须走 owner 鉴权。

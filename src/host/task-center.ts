@@ -1,0 +1,304 @@
+/**
+ * INT-204 Task Center service: a stable Cordis service (`taskCenter`) and the
+ * command/query layer used by the HTTP adapter and (later) agent tools.
+ */
+import { randomUUID } from "node:crypto";
+import type { TaskActor, TaskPriority, TaskStatus, TaskV3, TaskOrigin } from "../shared/task-v3.js";
+import type { TaskLedgerV3 } from "../shared/ledger-v3.js";
+import { TASK_ORIGINS, TASK_PRIORITIES, TASK_STATUSES } from "../shared/task-v3.js";
+import {
+  TaskDomainError,
+  claimTask,
+  transitionTask,
+  validateBlockedBy,
+} from "../shared/task-domain.js";
+import {
+  LedgerStore,
+  LedgerTaskNotFoundError,
+  LedgerVersionConflictError,
+} from "./ledger-store.js";
+
+export type ActorKind = TaskActor["kind"];
+
+export class TaskCenterError extends Error {
+  readonly code: string;
+  readonly status: number;
+  constructor(code: string, message: string, status = 400) {
+    super(message);
+    this.name = "TaskCenterError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export interface DispatchResult<T = unknown> {
+  data: T;
+  revision: number;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+function invalid(message: string): never {
+  throw new TaskCenterError("invalid-input", message, 400);
+}
+
+function requireString(value: unknown, field: string): string {
+  if (typeof value !== "string" || value.trim().length === 0) invalid(`${field} must be a non-empty string`);
+  return value;
+}
+
+function requireIfVersion(payload: Record<string, unknown>): number {
+  if (!Number.isInteger(payload.ifVersion)) invalid("ifVersion must be an integer");
+  return payload.ifVersion as number;
+}
+
+function taskNotFound(id: string): never {
+  throw new TaskCenterError("not-found", `task ${id} not found`, 404);
+}
+
+export class TaskCenterService {
+  readonly store: LedgerStore;
+  readonly #now: () => number;
+  #init: Promise<void> | undefined;
+  #closed = false;
+
+  constructor(options: { store: LedgerStore; now?: () => number }) {
+    this.store = options.store;
+    this.#now = options.now ?? (() => Date.now());
+  }
+
+  /** Load the ledger once; concurrent callers share the same promise. */
+  init(): Promise<void> {
+    this.#init ??= this.store.load().then(() => undefined);
+    return this.#init;
+  }
+
+  async ready(): Promise<TaskLedgerV3> {
+    await this.init();
+    return this.store.snapshot;
+  }
+
+  get revision(): number {
+    return this.store.snapshot.revision;
+  }
+
+  snapshot(): TaskLedgerV3 {
+    return this.store.snapshot;
+  }
+
+  subscribe(listener: (ledger: TaskLedgerV3) => void): () => void {
+    return this.store.subscribe(listener);
+  }
+
+  async dispatch(
+    op: string,
+    payload: Record<string, unknown> = {},
+    options: { actorKind?: ActorKind } = {},
+  ): Promise<DispatchResult> {
+    await this.ready();
+    if (!isRecord(payload)) invalid("payload must be an object");
+    const actorKind = options.actorKind ?? "user";
+    try {
+      switch (op) {
+        case "task.create": return await this.#create(payload);
+        case "task.update": return await this.#update(payload, actorKind);
+        case "task.move": return await this.#move(payload, actorKind);
+        case "task.claim": return await this.#claim(payload);
+        case "task.comment_add": return await this.#comment(payload, actorKind);
+        case "task.delete": return await this.#delete(payload);
+        default: throw new TaskCenterError("unknown-command", `unknown command: ${op}`, 400);
+      }
+    } catch (error) {
+      if (error instanceof LedgerVersionConflictError) {
+        throw new TaskCenterError("revision-conflict", error.message, 409);
+      }
+      if (error instanceof LedgerTaskNotFoundError) throw new TaskCenterError("not-found", error.message, 404);
+      if (error instanceof TaskDomainError) throw mapDomainError(error);
+      throw error;
+    }
+  }
+
+  async #create(payload: Record<string, unknown>): Promise<DispatchResult<TaskV3>> {
+    const title = requireString(payload.title, "title");
+    const status = payload.status === undefined ? "backlog" : payload.status;
+    if (status !== "backlog" && status !== "todo") invalid("task.create status must be backlog or todo");
+    const priority = payload.priority ?? "P2";
+    if (!TASK_PRIORITIES.includes(priority as never)) invalid("priority must be P0..P3");
+    const origin = payload.origin ?? "manual";
+    if (!TASK_ORIGINS.includes(origin as never)) invalid("invalid origin");
+    const tags = payload.tags ?? [];
+    if (!Array.isArray(tags) || tags.some((tag) => typeof tag !== "string")) invalid("tags must be a string array");
+    const workspaceId = payload.workspaceId === undefined ? "inbox" : requireString(payload.workspaceId, "workspaceId");
+    for (const field of ["description", "prompt"] as const) {
+      if (payload[field] !== undefined && typeof payload[field] !== "string") invalid(`${field} must be a string`);
+    }
+    const now = this.#now();
+    const id = `t_${randomUUID().replaceAll("-", "").slice(0, 16)}`;
+    const task: TaskV3 = {
+      schemaVersion: 3,
+      id,
+      title: title.trim(),
+      description: typeof payload.description === "string" ? payload.description : "",
+      prompt: typeof payload.prompt === "string" ? payload.prompt : "",
+      workspaceId,
+      status: status as TaskStatus,
+      blocked: false,
+      priority: priority as TaskPriority,
+      tags: [...(tags as string[])],
+      origin: origin as TaskOrigin,
+      lockedFields: [],
+      comments: [],
+      executions: [],
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+      createdBy: { kind: "user" },
+      updatedBy: { kind: "user" },
+    };
+    const out = await this.store.mutate("task.create", (draft) => {
+      if (draft.tasks.some((candidate) => candidate.id === id)) invalid("generated task id collided; retry");
+      draft.tasks.push(task);
+      return structuredClone(task);
+    });
+    return { data: out.result, revision: out.revision };
+  }
+
+  async #update(payload: Record<string, unknown>, actorKind: ActorKind): Promise<DispatchResult<TaskV3>> {
+    const id = requireString(payload.id, "id");
+    const ifVersion = requireIfVersion(payload);
+    const patch = payload.patch;
+    if (!isRecord(patch)) invalid("patch must be an object");
+    if ("status" in patch) invalid("use task.move to change status");
+    const allowed = new Set([
+      "title", "description", "prompt", "priority", "tags", "dueDate", "notes",
+      "acceptanceCriteria", "projectId", "blocked", "blockedBy", "waitingForHuman",
+      "waitingReason", "lockedFields", "origin", "attention", "completionBasis",
+    ]);
+    const unknown = Object.keys(patch).filter((key) => !allowed.has(key));
+    if (unknown.length > 0) invalid(`unsupported fields: ${unknown.join(", ")}`);
+    if (patch.title !== undefined) requireString(patch.title, "title");
+    if (patch.priority !== undefined && !TASK_PRIORITIES.includes(patch.priority as never)) invalid("priority must be P0..P3");
+    if (patch.origin !== undefined && (actorKind !== "user" || !TASK_ORIGINS.includes(patch.origin as never))) invalid("invalid origin");
+    if (patch.tags !== undefined && (!Array.isArray(patch.tags) || patch.tags.some((tag) => typeof tag !== "string"))) invalid("tags must be a string array");
+    if (patch.lockedFields !== undefined && (!Array.isArray(patch.lockedFields) || patch.lockedFields.some((f) => typeof f !== "string"))) invalid("lockedFields must be a string array");
+    if (patch.waitingForHuman !== undefined && typeof patch.waitingForHuman !== "boolean") invalid("waitingForHuman must be a boolean");
+    if (patch.waitingReason !== undefined && typeof patch.waitingReason !== "string") invalid("waitingReason must be a string");
+    if (patch.blocked !== undefined && typeof patch.blocked !== "boolean") invalid("blocked must be a boolean");
+    const out = await this.store.mutateTask(id, ifVersion, "task.update", (task, draft) => {
+      if (Array.isArray(patch.blockedBy)) {
+        patch.blockedBy = validateBlockedBy(draft, task.id, patch.blockedBy as string[]);
+      } else if (patch.blockedBy !== undefined) {
+        invalid("blockedBy must be an array");
+      }
+      for (const key of allowed) {
+        if (patch[key] !== undefined && !task.lockedFields.includes(key)) {
+          if (actorKind !== "user" && task.lockedFields.includes(key)) continue;
+          (task as unknown as Record<string, unknown>)[key] = patch[key];
+        }
+      }
+      task.updatedAt = this.#now();
+      task.version += 1;
+      task.updatedBy = actorKind === "user" ? { kind: "user" } : { kind: "agent", sessionId: payload.sessionId as string | undefined };
+      return structuredClone(task);
+    });
+    return { data: out.result, revision: out.revision };
+  }
+
+  async #move(payload: Record<string, unknown>, actorKind: ActorKind): Promise<DispatchResult<TaskV3>> {
+    const id = requireString(payload.id, "id");
+    const ifVersion = requireIfVersion(payload);
+    const to = payload.to;
+    if (typeof to !== "string" || !TASK_STATUSES.includes(to as TaskStatus)) invalid("to must be a Task v3 status");
+    const out = await this.store.mutateTask(id, ifVersion, "task.move", (task) => {
+      transitionTask(task, to as TaskStatus, actorKind, this.#now());
+      task.updatedBy = actorKind === "user" ? { kind: "user" } : { kind: "agent", sessionId: payload.sessionId as string | undefined };
+      return structuredClone(task);
+    });
+    return { data: out.result, revision: out.revision };
+  }
+
+  async #claim(payload: Record<string, unknown>): Promise<DispatchResult<TaskV3>> {
+    const id = requireString(payload.id, "id");
+    const ifVersion = requireIfVersion(payload);
+    const sessionId = requireString(payload.sessionId, "sessionId");
+    const workspaceId = requireString(payload.workspaceId, "workspaceId");
+    const out = await this.store.mutateTask(id, ifVersion, "task.claim", (task) => {
+      claimTask(task, { workspaceId, sessionId, now: this.#now() });
+      task.updatedBy = { kind: "agent", sessionId };
+      return structuredClone(task);
+    });
+    return { data: out.result, revision: out.revision };
+  }
+
+  async #comment(payload: Record<string, unknown>, actorKind: ActorKind): Promise<DispatchResult<TaskV3>> {
+    const id = requireString(payload.id, "id");
+    const ifVersion = requireIfVersion(payload);
+    const body = requireString(payload.body, "body");
+    const out = await this.store.mutateTask(id, ifVersion, "task.comment_add", (task) => {
+      const author: TaskActor = actorKind === "user"
+        ? { kind: "user" }
+        : { kind: "agent", sessionId: payload.sessionId as string | undefined };
+      const comment = {
+        id: `c_${randomUUID().replaceAll("-", "").slice(0, 12)}`,
+        body,
+        author,
+        createdAt: this.#now(),
+      };
+      task.comments.push(comment);
+      task.updatedAt = this.#now();
+      task.version += 1;
+      task.updatedBy = author;
+      return structuredClone(task);
+    });
+    return { data: out.result, revision: out.revision };
+  }
+
+  async #delete(payload: Record<string, unknown>): Promise<DispatchResult<TaskV3>> {
+    const id = requireString(payload.id, "id");
+    const ifVersion = requireIfVersion(payload);
+    const out = await this.store.mutateTask(id, ifVersion, "task.delete", (task) => {
+      task.trashedAt = this.#now();
+      task.updatedAt = this.#now();
+      task.version += 1;
+      task.updatedBy = { kind: "user" };
+      return structuredClone(task);
+    });
+    return { data: out.result, revision: out.revision };
+  }
+
+  /** List tasks with optional exact-match filters (read-only convenience). */
+  async listTasks(query: { status?: string; workspaceId?: string } = {}): Promise<DispatchResult<TaskV3[]>> {
+    const ledger = await this.ready();
+    if (query.status !== undefined && !TASK_STATUSES.includes(query.status as TaskStatus)) invalid("unknown status filter");
+    let tasks = ledger.tasks;
+    if (query.status !== undefined) tasks = tasks.filter((task) => task.status === query.status);
+    if (query.workspaceId !== undefined) tasks = tasks.filter((task) => task.workspaceId === query.workspaceId);
+    return { data: structuredClone(tasks), revision: ledger.revision };
+  }
+
+  async getTask(id: string): Promise<DispatchResult<TaskV3>> {
+    const ledger = await this.ready();
+    const task = ledger.tasks.find((candidate) => candidate.id === id);
+    if (task === undefined) taskNotFound(id);
+    return { data: structuredClone(task), revision: ledger.revision };
+  }
+
+  async close(): Promise<void> {
+    this.#closed = true;
+  }
+
+  get closed(): boolean { return this.#closed; }
+}
+
+function mapDomainError(error: TaskDomainError): TaskCenterError {
+  const status = error.code === "claim-cross-workspace" ? 403
+    : error.code === "invalid-transition" || error.code === "human-only-done" || error.code === "claim-invalid-status" || error.code === "claim-held" ? 409
+      : 400;
+  return new TaskCenterError(error.code, error.message, status);
+}
+
+export function taskCenterErrorStatus(error: unknown): { status: number; code: string; message: string } {
+  if (error instanceof TaskCenterError) return { status: error.status, code: error.code, message: error.message };
+  return { status: 500, code: "internal", message: "internal error" };
+}
