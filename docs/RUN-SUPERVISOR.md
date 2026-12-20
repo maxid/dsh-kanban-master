@@ -34,3 +34,8 @@
 - index.ts 改为 `supervisor.reconcile()` 先于 `engine.reconcile()`，避免引擎旧 reconcile 绕过 lease 先中断别的主机仍有效的运行。
 - `ExecutionEngine.reconcile` 现在：若 running execution 有 foreign lease 且 `expiresAt > now`，直接跳过（不调用 isAlive、不改 outcome）。
 - 测试新增：running execution + foreign live lease → `engine.reconcile()` 后仍 running、lease owner 不变。`tests/engine-lease-integration.test.mjs` 6 项；npm test 137 tests / 136 pass / 1 skip（截图用例）。
+
+
+## `service.ready()` 修复（INT-315 真实宿主重启恢复）
+
+`RunSupervisor.reconcile()` 先 `await this.service.ready()` 再读快照；否则 index 新顺序（supervisor 先于 engine）会在 ledger 未加载时抛错被吞，导致 running 永远残留。真实 DSH 0.3.0-rc.4 隔离宿主里预置过期 lease 的 running execution → 重启后变成 interrupted + waitingForHuman + history run_interrupted + lease/claim 清空；再调用 task.retry_continue 产生新 execution 并真正调用 agents.create（隔离 home 无 provider/model 所以 failed/unknown→wait_human）。见 docs/design/m3-host-validation.md。

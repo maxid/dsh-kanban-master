@@ -92,6 +92,7 @@ export class RunSupervisor {
 
   /** Startup/hot-reload: adopt live agents, interrupt dead runs, optionally resume within a budget. */
   async reconcile(options: { autoResume?: boolean } = {}): Promise<ReconcileReport> {
+    await this.service.ready();
     const report: ReconcileReport = { adopted: [], interrupted: [], resumed: [], skipped: [] };
     const snapshot: any = this.service.snapshot();
     const running: Array<{ taskId: string; execution: any }> = [];

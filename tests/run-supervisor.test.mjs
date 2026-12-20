@@ -121,3 +121,15 @@ test("auto-resume stays within budget; canceled runs are untouched; DSH session-
   assert.ok(all.some((entry) => entry.kind === "auto_resume_deferred"));
   assert.ok([one.executionId, two.executionId].every((id) => service.snapshot().tasks.some((row) => row.executions.some((e) => e.id === id && (e.outcome === "interrupted" || e.outcome === "running")))));
 });
+
+test("reconcile awaits service readiness when attached before any HTTP request", async (t) => {
+  const service = await setup(t);
+  const { taskId, executionId } = await seedRunning(service, "unloaded", {}, { id: "lease-old", ownerInstance: "dead-host", acquiredAt: 1, heartbeatAt: 1, expiresAt: 999, generation: 1 });
+  // Simulate a freshly constructed TaskCenterService that has not called ready()/init() yet.
+  const { LedgerStore } = await import("../lib/host/ledger-store.js");
+  const service2 = new (await import("../lib/host/task-center.js")).TaskCenterService({ store: new LedgerStore({ filePath: service.store.filePath }), now: () => 5000 });
+  const supervisor = new RunSupervisor({ service: service2, ownerInstance: "new-host", now: () => 1000, backend: { isAlive: () => false } });
+  const report = await supervisor.reconcile();
+  assert.deepEqual(report.interrupted, [executionId]);
+  assert.equal((await service2.getTask(taskId)).data.executions[0].outcome, "interrupted");
+});

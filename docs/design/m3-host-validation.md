@@ -31,3 +31,12 @@
 
 - 为隔离 web profile 手工加入 `dsh-opencode-go`（`package.json` dependencies link + `dsh.profile.bundles` + `node_modules` symlink 到 desktop 已安装包）后重启（日志仍 `[dsh-kanban-master] loaded`）。新建任务 `t_705a03dc0b44416f`（model `dsh-opencode-go/deepseek-v4.1-flash` high），`execution.start` → queued → 仍 `outcome failed`，`errorMessage: NO_ADAPTER: no adapter registered for provider "dsh-opencode-go"`。说明手工 bundle link 未让 provider adapter 注册（或该 provider 还需配置/依赖）；未继续修改用户真实 profile。没有成功的模型回复、in_review、done 宿主闭环。
 - 随后在隔离 web profile 执行 `pnpm install --offline`（成功，already up to date）并重启宿主，再建任务 `t_0f062f161b6d4daa`（同 model）；仍 `NO_ADAPTER`。未继续更改真实 profile；宿主已停止。
+
+## INT-315 真实宿主重启恢复（2026-12-21）
+
+- 在隔离 home 的 ledger 中预置合成任务 `t_8d3eb90554154355`：`status:in_progress`、`claimedBy:sess-lost-host`、execution `e-orphan-host` outcome running，lease owner `dead-host`（expiresAt 已过期）。
+- **修复**：`RunSupervisor.reconcile()` 在快照前补 `await this.service.ready()`。否则 index 新顺序（supervisor.reconcile 先于 engine.reconcile）会在 ledger 未加载时抛错被 catch 吞掉，导致重启后 running 残留；真实宿主第一次启动即复现了该问题。
+- 重启 DSH 0.3.0-rc.4（端口 56793）后：任务仍 `in_progress` 但 `waitingForHuman:true`、waitingReason `Execution was interrupted by a host restart; retry or resume it.`、claimedBy 清空；execution outcome `interrupted`、lease 清空；history 出现 `run_interrupted`。**真实宿主重启恢复对账成功**（running 不再永久残留）。
+- 通过真实 HTTP `POST /task-center/command task.retry_continue`（带 version 1）→ 200，创建了新 execution（attempt2）并真实调用 ctx.agents.create 得到新 sessionId；因为隔离 home 没有 provider/model，新 execution `failed`，waitingReason `无法自动分类的错误：UNKNOWN: agent "... has no provider/model..."`（retry policy 的 unknown → wait_human）。所以“恢复→继续”的派发与策略生效，但真实模型成功仍缺 provider 配置。
+- 宿主已停止。相关修复：`tests/run-supervisor.test.mjs` 新增 reconcile before ready 测试（5 项全过）；`tests/engine-lease-integration.test.mjs` 6 项通过；npm test 138 tests / 137 pass / 1 skip（截图 env-gated）。
+- 仍缺：真实成功模型执行、真实跨主机 lease 竞争、checkpoint lastSeq 等。
