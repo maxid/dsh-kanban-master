@@ -653,3 +653,26 @@ test("Chrome: long task detail has an internal vertical scrollbar that can scrol
   await page.locator(".km-drawer").evaluate((el) => { el.scrollTop = 320; });
   assert.ok((await page.locator(".km-drawer").evaluate((el) => el.scrollTop)) > 0);
 });
+
+test("Chrome: in-review detail wraps long tokens without horizontal overflow and scrolls vertically inside the dialog", async (t) => {
+  const fixture = await startFixture(t, [{ id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" }]);
+  await fixture.service.store.mutate("ui-long-token", (draft) => {
+    const task = draft.tasks.find((candidate) => candidate.id === "t-ui-review");
+    task.comments.push({ id: "c-long-1", body: "long-token-".repeat(70), createdAt: 100, author: { kind: "user" } });
+    task.comments.push({ id: "c-long-2", body: "https://example.test/" + "segment".repeat(100), createdAt: 101, author: { kind: "user" } });
+    task.description = "描述-".repeat(1000);
+  });
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1000, height: 560 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/?task=t-ui-review", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-drawer").waitFor();
+  const m = await page.locator(".km-drawer").evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight, pageW: document.documentElement.scrollWidth, vw: window.innerWidth }));
+  assert.ok(m.sw <= m.cw + 1, "detail must not overflow horizontally: " + JSON.stringify(m));
+  assert.ok(m.pageW <= m.vw + 1, "page must not overflow horizontally: " + JSON.stringify(m));
+  assert.ok(m.sh > m.ch, "detail must scroll vertically for long content: " + JSON.stringify(m));
+  await page.locator(".km-drawer").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  assert.ok((await page.locator(".km-drawer").evaluate((el) => el.scrollTop)) > 0);
+});

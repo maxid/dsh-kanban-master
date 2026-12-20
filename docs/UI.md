@@ -81,3 +81,9 @@
 - **旧 dsh-taskboard 导入（本机实际执行）**：plugin_manager 暂禁 dsh-kanban-master → 离线用 `planMigration({version:2,tasks:[]}, ~/.dsh/dsh-taskboard.json)` 得 90 个 task → `previewImport` merge 全 added → `applyImport`（备份 0000000015）→ rev16 共 92 任务（旧90+新2）；重新启用插件。未导入超级看板 10 任务。旧 `dsh-taskboard.json` 未改。
 - 测试：`tests/ui-browser.test.mjs` 新增 新建规划任务(dialog) / 导入导出(下载JSON+CSV、legacy file、预览→确认) / detail内滚动；`tests/task-center-api.test.mjs` 新增 export+import；`npm test` 149 tests / 148 pass / 1 skip。
 - 限制：CUA 最后检查 sessionLocked=true，无法在本机 DSH 窗口实点新按钮（已用独立 Chrome+同一个 client.js fixture 验证、保存新截图 site/public/screenshots）。旧 taskboard 的 workspaceId 是否全部是当前 DSH 已有 workspace 未逐条确认；导入只从 taskboard 文件，未导 super-kanban。
+
+## 待验收详情文本溢出修复（本地反馈）
+
+- 反馈：打开待验收任务详情时，长 token 撑宽文字/内容整体超出窗高。
+- 修复：`.km-drawer, .km-drawer * { min-width:0; }`；`.km-drawer p/li/h2/h3/small/span/a { overflow-wrap:anywhere; word-break:break-word; }`；ul max-width 100% + padding-left 20；textarea/input/select max-width:100%；`.km-drawer { max-height:calc(100vh - 40px); overflow-y:auto; }` 与 10px webkit scrollbar。
+- 新 Chrome 用例：给 t-ui-review 注入 2 条超长 comment（70 次 long-token、100 次 segment 的 URL）+ 1000 次重复的描述长文本，1000×560 视口打开：detail scrollWidth<=clientWidth、page scrollWidth<=innerWidth、scrollHeight>clientHeight、可滚到底。npm test 150 tests /149 pass /1 skip。
