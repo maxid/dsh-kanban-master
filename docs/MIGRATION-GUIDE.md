@@ -80,7 +80,7 @@ node scripts/migrate-v3.mjs rollback --yes --dsh-home "$DSH_HOME"
 
 ## 验证命令
 
-- `npm test`（2026-12-20 发布前复跑 115/115）
+- `npm test`（2026-12-20 发布前复跑 118/118）
 - `npm run rehearsal`
 - 迁移器测试 `tests/ledger-migration.test.mjs`、`tests/migration-fixtures.test.mjs`
 - 旧只读兼容 `tests/task-center-api.test.mjs`

@@ -18,6 +18,7 @@
 - `taskboard_*` 工具、观察引擎、迁移/回滚演练。
 - ExecutionEngine、调度器、依赖门、Git worktree 隔离与多仓镜像；INT-316 已在 `ctx.agents` 注入时装配真实 DSH Agent backend。
 - 统一 UI：看板/列表/待处理等视图、详情抽屉、验收/退回、执行按钮、侧栏/页头/悬浮入口、Chrome 工作流。
+- 重试恢复补口：`task.retry_continue` 可重置重试/续跑预算并清除 `waitingForHuman`，详情抽屉提供“继续并重置预算”动作（不替代仍未接入派发层的 lease/retry/checkpoint 完整自动化）。
 - Run supervisor lease 模型、checkpoint/handoff 计划、retry 策略、execution groups、可靠性故障演练脚本（多为纯模块，尚未接入派发）。
 - settings 后端、导入/导出/CSV/附件 metadata 校验（部分）、外部同步配置兼容（部分）、迁移指南与兼容矩阵、VitePress 站点及资产。
 

@@ -10,7 +10,7 @@
 
 | 命令 | 结果 |
 | --- | --- |
-| `npm run check`（build + test） | 退出 0；**tests 115 / pass 115 / fail 0 / skipped 0**（INT-405 发布前复跑） |
+| `npm run check`（build + test） | 退出 0；**tests 118 / pass 118 / fail 0 / skipped 0**（INT-405 发布前复跑） |
 | 其中 `tests/ui-browser.test.mjs` Chrome 工作流 | 4 个用例通过（真实 Chrome channel） |
 | `cd site && npm run build` | VitePress build 成功（~1.67s，无 dead link） |
 | `npm run rehearsal` | dry-run/apply/幂等/rollback 成功 |
