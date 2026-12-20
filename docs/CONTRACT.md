@@ -56,6 +56,7 @@ Base: `http://<DSH host>/task-center/api`。响应为 JSON（除 `/events`）。
 | `task.accept` | `id`, `ifVersion`, `confirmUnchecked?` | 人验收：in_review→done；未勾清单需 confirmUnchecked:true；写 accepted/reportExecutionId 审计 |
 | `task.reject` | `id`, `ifVersion`, `reason` | 人退回：in_review→in_progress；写 review.lastRejectionReason 与 history；下一次执行 prompt 带上它 |
 | `task.release` | `id`, `ifVersion` | 释放 in_progress 的 claim → todo（清 claimedBy） |
+| `task.retry_continue` | `id`, `ifVersion` | 仅最近 execution failed/interrupted/canceled：重置 retry budgets、清 waitingForHuman、version+1；若 engine 已装配则 engine.retry |
 | `execution.start` | `id`, `ifVersion?` | 需要 service.executionEngine；启动 ExecutionEngine 队列（未装配→501 not-configured） |
 | `execution.stop` / `execution.retry` / `execution.resume` | `executionId` | 停止 / 重试 failed|interrupted|canceled / 续跑前一 session |
 

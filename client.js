@@ -147,7 +147,7 @@ window.__ModuleLoader__.load({
         h("small", null, `v${task.version}`));
     }
 
-    function DetailDrawer({ task, tasks, busy, onClose, onMove, onChecklist, onComment, onAccept, onReject, onExecution, onRelease }) {
+    function DetailDrawer({ task, tasks, busy, onClose, onMove, onChecklist, onComment, onAccept, onReject, onExecution, onRelease, onRetryContinue }) {
       const [note, setNote] = useState("");
       const [sending, setSending] = useState(false);
       const [confirmUnchecked, setConfirmUnchecked] = useState(false);
@@ -223,13 +223,15 @@ window.__ModuleLoader__.load({
               const active = [...executions].reverse().find((execution) => execution && (execution.outcome === "running" || execution.outcome === "queued"));
               const canStart = task.status === "todo" && active === undefined && task.trashedAt === undefined;
               const canStop = active !== undefined;
-              const canRetry = latest !== undefined && ["failed", "interrupted", "canceled"].includes(latest.outcome) && active === undefined;
+              const canContinue = task.waitingForHuman === true && latest !== undefined && ["failed", "interrupted", "canceled"].includes(latest.outcome) && active === undefined;
+              const canRetry = latest !== undefined && ["failed", "interrupted", "canceled"].includes(latest.outcome) && active === undefined && !canContinue;
               const canResume = latest !== undefined && latest.outcome === "succeeded" && active === undefined;
               const canRelease = task.status === "in_progress" && task.claimedBy !== undefined;
-              if (!canStart && !canStop && !canRetry && !canResume && !canRelease) return null;
+              if (!canStart && !canStop && !canContinue && !canRetry && !canResume && !canRelease) return null;
               return h("span", { className: "km-actions", "data-section": "execution-actions", style: { marginLeft: "10px" } },
                 canStart ? h("button", { type: "button", className: "km-btn", "data-action": "execution-start", disabled: busy, onClick: () => onExecution(task, "start") }, "立即执行") : null,
                 canStop ? h("button", { type: "button", className: "km-btn", "data-action": "execution-stop", disabled: busy, onClick: () => onExecution(task, "stop", active.id) }, "停止") : null,
+                canContinue ? h("button", { type: "button", className: "km-btn", "data-action": "retry-continue", disabled: busy, onClick: () => onRetryContinue(task) }, "继续并重置预算") : null,
                 canRetry ? h("button", { type: "button", className: "km-btn", "data-action": "execution-retry", disabled: busy, onClick: () => onExecution(task, "retry", latest.id) }, "重试") : null,
                 canResume ? h("button", { type: "button", className: "km-btn", "data-action": "execution-resume", disabled: busy, onClick: () => onExecution(task, "resume", latest.id) }, "续跑") : null,
                 canRelease ? h("button", { type: "button", className: "km-btn", "data-action": "release", disabled: busy, onClick: () => onRelease(task) }, "释放认领") : null);
@@ -447,6 +449,16 @@ window.__ModuleLoader__.load({
         } catch (error) { setToast(`执行操作未完成：${error instanceof Error ? error.message : String(error)}`); }
         finally { setBusy(false); }
       };
+      const retryContinue = async (task) => {
+        if (busy) return;
+        setBusy(true);
+        try {
+          await requestJson("/task-center/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.retry_continue", payload: { id: task.id, ifVersion: task.version } }) });
+          setToast("已重置重试/续跑预算并请求继续执行。");
+          await load(true);
+        } catch (error) { setToast(`继续执行未完成：${error instanceof Error ? error.message : String(error)}`); }
+        finally { setBusy(false); }
+      };
       const releaseClaim = async (task) => {
         if (busy) return;
         setBusy(true);
@@ -527,7 +539,7 @@ window.__ModuleLoader__.load({
         h("nav", { className: "km-tabs", role: "tablist", "aria-label": "任务视图" }, columns),
         h(Toolbar, { query, setQuery, blockedOnly, setBlockedOnly, sortBy, setSortBy, workspaceFilter, setWorkspaceFilter, workspaces }),
         state.loading ? null : body,
-        focusTask ? h(DetailDrawer, { task: focusTask, tasks, busy, onClose: () => setFocusId(null), onMove: moveTask, onChecklist: toggleChecklist, onComment: addComment, onAccept: acceptTask, onReject: rejectTask, onExecution: executionAction, onRelease: releaseClaim }) : null,
+        focusTask ? h(DetailDrawer, { task: focusTask, tasks, busy, onClose: () => setFocusId(null), onMove: moveTask, onChecklist: toggleChecklist, onComment: addComment, onAccept: acceptTask, onReject: rejectTask, onExecution: executionAction, onRelease: releaseClaim, onRetryContinue: retryContinue }) : null,
         toast ? h("div", { className: "km-toast", role: "status" }, toast) : null);
     }
 

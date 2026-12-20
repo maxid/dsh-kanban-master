@@ -18,3 +18,13 @@
 - 未加 TaskCenterService/UI 的“立即继续 / 重置预算”命令与按钮（仅有 `resetRetryBudget` 纯函数）。
 - no_progress 的实际进展检测未接。
 - 无 `maxAutoContinuations` 配置从 settings 读取（硬编码默认）。
+
+## 立即继续 / 重置预算（INT-313 后续补齐）
+
+`task.retry_continue {id, ifVersion}`（user/UI）：
+- 仅当最后一条 execution 是 `failed|interrupted|canceled` 才允许（否则 409 `conflict`）。
+- 调 `resetRetryBudget(task)` 清 `transientRetries/continuationRound/noProgressStreak`，清 `waitingForHuman`/`waitingReason`，`task.version += 1`，写 `history` `retry_budget_reset`。
+- 若 `service.executionEngine` 已装配，随后 `engine.retry(latestExecutionId)` 发起新的 execution（返回 `{resumed:true,executionId}`）；无 engine 则 `resumed:false`（仅重置）。
+- UI 详情抽屉在 `waitingForHuman` 且最近 execution 为 failed/interrupted/canceled 时显示「继续并重置预算」按钮（`data-action="retry-continue"`）。
+- `tests/retry-continue.test.mjs` 3 项：重置审计/清 waiting；engine.retry 调用；非失败状态拒绝。`npm test` 118/118。
+- 仍未接：自动按 nextRetryAt 调度重试；engine.retry 仍失败时不会自动降级/再次提示；UI button 未新增 Chrome 场景（只 Node 服务测试）。
