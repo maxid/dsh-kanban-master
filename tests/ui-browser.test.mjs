@@ -440,3 +440,30 @@ test("Chrome: waiting-for-human failed task offers continue/reset-budget and cal
   assert.equal(task.version, 2);
   assert.ok(task.history.some((entry) => entry.kind === "retry_budget_reset"));
 });
+
+test("Chrome: maintenance view exposes a strict settings panel that persists via settings.update", async (t) => {
+  const fixture = await startFixture(t);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/?view=maintenance", { waitUntil: "domcontentloaded" });
+  await page.locator('[data-section="settings"]').waitFor();
+  await page.getByLabel("最大并发").fill("5");
+  await page.getByLabel("AI 预算").fill("7");
+  await page.getByLabel("扫描启用").uncheck();
+  await page.getByLabel("语言").selectOption("en");
+  await page.getByRole("button", { name: "保存设置" }).click();
+  await page.waitForFunction(() => /设置已保存/.test(document.querySelector(".km-toast")?.textContent || ""));
+  const settings = fixture.service.snapshot().settings.unified;
+  assert.equal(settings.maxConcurrent, 5);
+  assert.equal(settings.aiBudget, 7);
+  assert.equal(settings.scanEnabled, false);
+  assert.equal(settings.locale, "en");
+  // invalid patch is rejected and surfaced
+  await page.getByLabel("最大并发").fill("99");
+  await page.getByRole("button", { name: "保存设置" }).click();
+  await page.waitForFunction(() => /设置未保存/.test(document.querySelector(".km-toast")?.textContent || ""));
+  assert.equal(fixture.service.snapshot().settings.unified.maxConcurrent, 5);
+});

@@ -15,3 +15,10 @@
 - 统一设置面板 UI 尚未加入 client（仍只在 host command/test 层）。
 - i18n 字典/语言切换、英文文案检查未做（client 仍中文硬编码）。
 - 深色主题/减少动效的自动检查未补；已有 CSS media query 与 390px、焦点、Tab trap 的 Chrome 验证。
+
+## 设置面板 UI（补口）
+
+- 在「维护」视图新增 `SettingsPanel`：模型、最大并发、默认权限/隔离、扫描启用、AI 预算、数据存储位置、语言、主题；保存调 `settings.update {patch}`。成功 toast「设置已保存。」，非法值 toast「设置未保存：…」，不会写非法值。
+- Chrome 测试新增第7例：`?view=maintenance` → fill maxConcurrent 5 / aiBudget 7 / uncheck scan / locale en → 保存 → `service.snapshot().settings.unified` 相等；再填 99 保存 → 显示设置未保存，maxConcurrent 仍 5。
+- 服务端 settings 已有测试；npm test 130/130。
+- 仍未做：i18n 文案切换（locale 值已保存但 UI 未翻译）、主题字段未消费到 UI、settings 对执行默认行为未应用。

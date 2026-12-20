@@ -309,6 +309,38 @@ window.__ModuleLoader__.load({
               h("button", { type: "submit", className: "km-btn", disabled: sending || !note.trim() || task.trashedAt !== undefined }, sending ? "添加中…" : "添加评论")))));
     }
 
+    function SettingsPanel({ ledger, busy, onSave }) {
+      const unified = ledger && ledger.settings && ledger.settings.unified ? ledger.settings.unified : {};
+      const make = (source) => ({
+        locale: source.locale || "zh", theme: source.theme || "auto", model: source.model || "",
+        maxConcurrent: source.maxConcurrent ?? 1, defaultPermission: source.defaultPermission || "workspace-write",
+        defaultIsolation: source.defaultIsolation || "none", scanEnabled: source.scanEnabled !== false,
+        aiBudget: source.aiBudget ?? 10, dataPath: source.dataPath || "",
+      });
+      const [form, setForm] = useState(() => make(unified));
+      const serialized = JSON.stringify(unified);
+      useEffect(() => { setForm(make(unified)); }, [serialized]);
+      const update = (key, value) => setForm((previous) => ({ ...previous, [key]: value }));
+      const field = (label, key, type = "text", extra = {}) => h("label", { className: "km-settings-field", style: { display: "block", margin: "7px 0", fontFamily: "ui-monospace,monospace", fontSize: "12px" } },
+        h("span", null, `${label} `), h("input", { type, "aria-label": label, name: key, value: form[key], checked: type === "checkbox" ? form[key] : undefined,
+          onChange: (event) => update(key, type === "checkbox" ? event.target.checked : type === "number" ? Number(event.target.value) : event.target.value), ...extra }));
+      const select = (label, key, options) => h("label", { className: "km-settings-field", style: { display: "block", margin: "7px 0", fontFamily: "ui-monospace,monospace", fontSize: "12px" } },
+        h("span", null, `${label} `), h("select", { "aria-label": label, name: key, value: form[key], className: "km-select", onChange: (event) => update(key, event.target.value) }, options.map(([value, text]) => h("option", { key: value, value }, text))));
+      return h("section", { "data-section": "settings", "aria-label": "统一设置", style: { marginTop: "20px", borderTop: "1px solid var(--km-rule)", paddingTop: "12px" } },
+        h("h3", null, "统一设置"),
+        h("p", null, "保存会走 settings.update（严格校验，未知值/非法值会显示错误）；尚未实现全部字段的消费端。"),
+        field("模型", "model", "text", { maxLength: 200 }),
+        field("最大并发", "maxConcurrent", "number", { min: 1, max: 16 }),
+        select("默认权限", "defaultPermission", [["read-only", "read-only"], ["workspace-write", "workspace-write"], ["danger-full-access", "danger-full-access"]]),
+        select("默认隔离", "defaultIsolation", [["none", "none"], ["worktree", "worktree"]]),
+        field("扫描启用", "scanEnabled", "checkbox"),
+        field("AI 预算", "aiBudget", "number", { min: 0, max: 100 }),
+        field("数据存储位置", "dataPath", "text", { maxLength: 500 }),
+        select("语言", "locale", [["zh", "简体中文"], ["en", "English"]]),
+        select("主题", "theme", [["auto", "auto"], ["light", "light"], ["dark", "dark"]]),
+        h("button", { type: "button", className: "km-btn km-save-settings", disabled: busy, onClick: () => onSave({ ...form }) }, "保存设置"));
+    }
+
     function Toolbar({ query, setQuery, blockedOnly, setBlockedOnly, sortBy, setSortBy, workspaceFilter, setWorkspaceFilter, workspaces }) {
       return h("div", { className: "km-toolbar", role: "search" },
         h("input", { className: "km-search", type: "search", value: query, onChange: (event) => setQuery(event.target.value), placeholder: "搜索标题、ID 或描述", "aria-label": "搜索任务" }),
@@ -459,6 +491,17 @@ window.__ModuleLoader__.load({
         } catch (error) { setToast(`继续执行未完成：${error instanceof Error ? error.message : String(error)}`); }
         finally { setBusy(false); }
       };
+      const saveSettings = async (patch) => {
+        if (busy) return false;
+        setBusy(true);
+        try {
+          await requestJson("/task-center/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "settings.update", payload: { patch } }) });
+          setToast("设置已保存。");
+          await load(true);
+          return true;
+        } catch (error) { setToast(`设置未保存：${error instanceof Error ? error.message : String(error)}`); return false; }
+        finally { setBusy(false); }
+      };
       const releaseClaim = async (task) => {
         if (busy) return;
         setBusy(true);
@@ -528,7 +571,8 @@ window.__ModuleLoader__.load({
         body = h("div", { className: "km-pane" }, h("h2", { className: "km-pane-title" }, "维护"),
           h("p", null, `台账 revision ${state.revision} · ${tasks.length} 张任务`),
           h("p", null, scan ? `最近观察扫描：${scan.state || "unknown"} · processed ${scan.processed || 0}/${scan.total || 0} · created ${scan.created || 0} · updated ${scan.updated || 0}` : "尚无观察扫描记录。"),
-          h("button", { type: "button", className: "km-btn", onClick: () => void load() }, "刷新台账"));
+          h("button", { type: "button", className: "km-btn", onClick: () => void load() }, "刷新台账"),
+          h(SettingsPanel, { ledger: state.ledger, busy, onSave: saveSettings }));
       }
 
       return h("div", { className: `km-root${embedded ? " km-embedded" : ""}`, "data-super-kanban": "page", "data-view": view },
