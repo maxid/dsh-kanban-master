@@ -1,12 +1,16 @@
 import { defineConfig } from 'vitepress'
 
+const SITE_ORIGIN = 'https://maxid.github.io'
+const SITE_BASE = '/dsh-kanban-master/'
+
 export default defineConfig({
   base: '/dsh-kanban-master/',
   title: 'dsh-kanban-master',
   description: 'DSH 的统一任务中心：证据、执行与人工验收归在一本账上。',
   cleanUrls: true,
+  srcExclude: ['README.md'],
   lastUpdated: true,
-  head: [['meta', { name: 'theme-color', content: '#b93d26' }]],
+  head: [['meta', { name: 'theme-color', content: '#b93d26' }], ['meta', { name: 'robots', content: 'index,follow' }]],
   locales: {
     root: { label: '简体中文', lang: 'zh-CN', title: 'dsh-kanban-master', description: 'DSH 的统一任务中心' },
     en: { label: 'English', lang: 'en-US', title: 'dsh-kanban-master', description: 'The unified task center for DSH', link: '/en/' },
@@ -43,6 +47,14 @@ export default defineConfig({
     search: { provider: 'local' },
     footer: { message: 'MIT licensed. Third-party notices in the repository.', copyright: '© 2026 maxid' },
     docFooter: { prev: '上一页', next: '下一页' },
+  },
+  sitemap: { hostname: SITE_ORIGIN + SITE_BASE },
+  transformHead({ pageData }) {
+    const rel = String(pageData.relativePath || '').replace(/(^|\/)index\.md$/, '').replace(/\.md$/, '')
+    const path = rel ? `${rel}/` : ''
+    if (!rel && pageData.relativePath !== 'index.md') return []
+    const href = `${SITE_ORIGIN}${SITE_BASE}${path}`
+    return [['link', { rel: 'canonical', href }], ['meta', { property: 'og:url', content: href }], ['meta', { property: 'og:type', content: 'website' }]]
   },
   ignoreDeadLinks: false,
 })

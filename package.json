@@ -58,7 +58,8 @@
     "rehearsal": "node scripts/migration-rehearsal.mjs",
     "drill:reliability": "npm run build && node scripts/reliability-drill.mjs",
     "docs:build": "cd site && npm run build",
-    "docs:dev": "cd site && npm run dev"
+    "docs:dev": "cd site && npm run dev",
+    "docs:check": "cd site && npm run check"
   },
   "dsh": {
     "bundle": {
