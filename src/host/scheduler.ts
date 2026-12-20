@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import type { TaskV3 } from "../shared/task-v3.js";
 import type { TaskCenterService } from "./task-center.js";
+import { gateBlock } from "../shared/gates.js";
 
 export interface CronMatch {
   minutes: ReadonlySet<number>;
@@ -114,10 +115,11 @@ function comment(task: TaskV3, body: string, now: number, systemKey = "sys.sched
 
 function recordSkip(task: TaskV3, reason: string, now: number, detail?: string): void {
   const execution = (task.execution ??= {}) as Record<string, unknown>;
+  const changed = execution.lastSkipReason !== reason;
   execution.lastSkipReason = reason;
   execution.lastSkipAt = now;
   if (detail !== undefined) execution.lastError = detail.slice(0, 500);
-  comment(task, `[system] schedule skipped (${reason})${detail ? `: ${detail.slice(0, 200)}` : ""}`, now, "sys.scheduleSkipped");
+  if (changed) comment(task, `[system] schedule skipped (${reason})${detail ? `: ${detail.slice(0, 200)}` : ""}`, now, "sys.scheduleSkipped");
 }
 
 export class SchedulerService {
@@ -179,6 +181,17 @@ export class SchedulerService {
       if (candidate.status === "canceled" || candidate.status === "archived") continue;
       if (candidate.status !== "todo") continue;
       if (execution.lastHandledExecutionId !== undefined && execution.periodicCompletionPending === true) continue;
+      const gate = gateBlock(snapshot.tasks, candidate, "scheduled", snapshot.settings);
+      if (!gate.allowed) {
+        await this.#service.store.mutate("scheduler.gate-blocked", (draft: any) => {
+          const task = draft.tasks.find((row: TaskV3) => row.id === candidate.id);
+          if (task === undefined) return;
+          recordSkip(task, gate.code ?? "blocked", now, gate.reason);
+          task.updatedAt = now;
+        });
+        result.skipped.push(candidate.id);
+        continue;
+      }
 
       if (typeof execution.cron === "string") {
         const match = parseCron(execution.cron);

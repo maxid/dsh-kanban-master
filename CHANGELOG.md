@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- INT-303：依赖门禁与人工等待——共享 blockedBy 四类门禁（agent/manual/scheduled/review）、依赖满足判定、门禁开关与原因、waitingForHuman 独立筛选；接入 taskboard_move/调度器；见 `docs/GATES.md`。
 - INT-302：调度器（五段 cron 解析/下次时间、一次性 runAt、错窗跳过原因、重启幂等、cancel/archive 停调度、rearm/spawn 周期策略、与 ExecutionEngine queue 联动）；见 `docs/SCHEDULER.md`。
 - INT-301：Execution Engine（队列/FIFO/并发上限、start/stop/retry/resume、持久化 execution 记录、启动 reconcile、失败不写完成）；可注入 backend + 6 项确定性测试；见 `docs/EXECUTION.md`。
 - INT-207：M2 迁移演练与回归——新增 `scripts/migration-rehearsal.mjs` / `npm run rehearsal`、隔离 DSH 0.3.0-rc.4 真实宿主加载/看板/扫描/认领记录、SK/TB 回归差异与迁移演练报告。

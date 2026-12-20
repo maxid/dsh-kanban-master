@@ -13,6 +13,7 @@ import { TaskCenterError, type TaskCenterService } from "./task-center.js";
 import type { TaskV3, TaskStatus, TaskPriority } from "../shared/task-v3.js";
 import { TASK_STATUSES, TASK_PRIORITIES, URGENCY_TO_PRIORITY, priorityFromUrgency } from "../shared/task-v3.js";
 import { TaskDomainError, claimTask, transitionTask } from "../shared/task-domain.js";
+import { gateBlock } from "../shared/gates.js";
 import { LedgerTaskNotFoundError, LedgerVersionConflictError } from "./ledger-store.js";
 
 export const ERR = {
@@ -348,7 +349,7 @@ export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps): Ar
         if (!TASK_STATUSES.includes(args.status as TaskStatus)) throw new ToolError(ERR.invalidInput, `unknown status ${JSON.stringify(args.status)}`);
         const workspaceId = await callerWorkspace(deps, exec);
         const to = args.status as TaskStatus;
-        const outcome = await service.store.mutateTask(args.id, args.ifVersion, "task.move", (task) => {
+        const outcome = await service.store.mutateTask(args.id, args.ifVersion, "task.move", (task, ledger) => {
           holdGuard(task, sessionId);
           const wasInProgress = task.status === "in_progress";
           if (to === "in_progress") {
@@ -356,11 +357,8 @@ export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps): Ar
               if (workspaceId === undefined || workspaceId !== task.workspaceId) {
                 throw new ToolError(ERR.workspaceMismatch, `task belongs to workspace ${task.workspaceId}; calling session workspace is ${workspaceId ?? "unknown"}`);
               }
-              const unsatisfied = (task.blockedBy ?? []).filter((id) => {
-                const blocker = service.snapshot().tasks.find((candidate) => candidate.id === id);
-                return blocker === undefined || !isDone(blocker);
-              });
-              if (unsatisfied.length > 0) throw new ToolError(ERR.dependencyBlocked, `blocked by ${unsatisfied.join(", ")}`);
+              const gate = gateBlock(ledger.tasks, task, "agent", ledger.settings);
+              if (!gate.allowed) throw new ToolError(gate.code === "waiting_for_human" ? ERR.forbidden : ERR.dependencyBlocked, gate.reason ?? "gate blocked");
               claimTask(task, { workspaceId, sessionId, now: nowOf(deps) });
             } else {
               transitionTask(task, "in_progress", "agent", nowOf(deps));
