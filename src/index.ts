@@ -16,6 +16,7 @@ import { ExecutionEngine } from "./host/execution.js";
 import { DEFAULT_RETRY_POLICY } from "./host/retry-policy.js";
 import { RunSupervisor } from "./host/run-supervisor.js";
 import { createDshExecutionBackend, type DshAgentsLike } from "./host/dsh-execution-backend.js";
+import { createDeterministicTestExecutionBackend } from "./host/test-execution-backend.js";
 import { resolveDshHome } from "./host/dsh-home.js";
 import { registerTaskboardTools, workspaceFace, type WorkspaceFace } from "./host/tools.js";
 import {
@@ -109,9 +110,10 @@ export function apply(ctx: HostContext): void {
 
   ctx.inject?.(["agents"], (agentCtx) => {
     const agents = agentCtx.agents;
-    if (agents === undefined || typeof agents.create !== "function" || typeof agents.resume !== "function") return;
+    const testBackend = process.env.DSH_KANBAN_MASTER_TEST_BACKEND === "1";
+    if (!testBackend && (agents === undefined || typeof agents.create !== "function" || typeof agents.resume !== "function")) return;
     try {
-      const backend = createDshExecutionBackend({ agents });
+      const backend = testBackend ? createDeterministicTestExecutionBackend() : createDshExecutionBackend({ agents: agents as DshAgentsLike });
       const engine = new ExecutionEngine({ service, backend, maxConcurrent: 3, retryPolicy: DEFAULT_RETRY_POLICY });
       const supervisor = new RunSupervisor({ service, engine, backend });
       engine.supervisor = supervisor;

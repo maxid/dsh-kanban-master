@@ -40,3 +40,14 @@
 - 通过真实 HTTP `POST /task-center/command task.retry_continue`（带 version 1）→ 200，创建了新 execution（attempt2）并真实调用 ctx.agents.create 得到新 sessionId；因为隔离 home 没有 provider/model，新 execution `failed`，waitingReason `无法自动分类的错误：UNKNOWN: agent "... has no provider/model..."`（retry policy 的 unknown → wait_human）。所以“恢复→继续”的派发与策略生效，但真实模型成功仍缺 provider 配置。
 - 宿主已停止。相关修复：`tests/run-supervisor.test.mjs` 新增 reconcile before ready 测试（5 项全过）；`tests/engine-lease-integration.test.mjs` 6 项通过；npm test 138 tests / 137 pass / 1 skip（截图 env-gated）。
 - 仍缺：真实成功模型执行、真实跨主机 lease 竞争、checkpoint lastSeq 等。
+
+## 真实宿主完整闭环（INT-320，测试 backend）
+
+- 以 `DSH_KANBAN_MASTER_TEST_BACKEND=1` 启动隔离 DSH 0.3.0-rc.4 web host（端口 56793，仍是真实 DSH host + plugin + HTTP owner auth + LedgerStore）。
+- 该 env 只替换 ExecutionBackend 为 `createDeterministicTestExecutionBackend`（异步 resolve `{ok:true}`，sessionId `test-backend-N`）；**不是真实模型**，只用于可重复的真实宿主闭环验证。
+- `POST /task-center/api/command task.create` 建合成任务 `t_a8abcf6741c745b0`（version 1）→ `execution.start` ifVersion 1 → queued e_b951fcacdaea41 → (轮询) 任务 `in_review`、version 3、execution succeeded、sessionId test-backend-1。
+- `task.execution_report`（ifVersion 3）→ ok、executionId、version 4；报告 summary `loop report summary`、changedFiles/checks/artifacts/risk 已写入该 execution。
+- `task.accept`（ifVersion 4）→ ok done、completionBasis user、`review.acceptedBy:"user"`、`review.reportExecutionId:"e_b951fcacdaea41"`；最终 version 5、report 存在。
+- 结论：**真实宿主 + 测试 backend 的完整闭环（建卡→执行→报告→验收 done）已走通**。这关闭的是宿主装配/HTTP/服务层余留；真实模型仍需 provider adapter/凭据（同文件前面的真实 ctx.agents 尝试已到 agent 创建，随后 UNKNOWN/no provider/model）。
+- 新 HTTP 命令 `task.execution_report`：需 id+ifVersion+summary，写最新 execution.report 并 version+1；tests/execution-report-command.test.mjs 1 项。测试 backend 源：src/host/test-execution-backend.ts；只有 env flag=1 才启用（生产默认不启用）。
+- 宿主已停止。
