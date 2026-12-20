@@ -91,6 +91,17 @@ window.__ModuleLoader__.load({
     @media (max-width: 760px) { .km-root { padding:17px 14px 45px; } .km-board { grid-template-columns:repeat(5, minmax(82vw, 1fr)); scroll-snap-type:x mandatory; } .km-column { scroll-snap-align:start; } .km-tabs { gap:0 12px; } .km-tabs .km-tab { font-size:13px; } .km-drawer { width:100%; padding:18px; } }
     @media (prefers-reduced-motion: reduce) { .km-card, .km-card:hover { transition:none; transform:none; } }
     :focus-visible { outline:2px solid var(--km-red); outline-offset:2px; }
+    .km-root.km-embedded { padding:12px 14px 30px; min-height:0; }
+    .km-root.km-embedded .km-title { font-size:26px; }
+    .km-root.km-embedded .km-head { margin-bottom:8px; padding-bottom:8px; }
+    .km-root.km-embedded .km-sub { display:none; }
+    .km-root.km-embedded .km-board { grid-template-columns:repeat(2,minmax(170px,1fr)); }
+    .km-header-entry { border:1px solid var(--km-rule); background:var(--km-panel); color:inherit; font:inherit; padding:3px 8px; cursor:pointer; border-radius:3px; }
+    .km-float { position:fixed; right:18px; bottom:18px; z-index:900; font-family:"Iowan Old Style","Songti SC",serif; color:var(--km-ink); }
+    .km-float-btn { width:44px; height:44px; border-radius:50%; border:2px solid var(--km-ink); background:var(--km-paper); color:var(--km-ink); font-size:22px; cursor:pointer; box-shadow:2px 3px 0 var(--km-rule); }
+    .km-float-card { position:absolute; right:0; bottom:54px; width:240px; background:var(--km-panel); border:1px solid var(--km-ink); padding:12px; box-shadow:3px 4px 0 var(--km-rule); }
+    .km-float-card h3 { margin:0 0 6px; font-size:17px; }
+    .km-float-card p { margin:3px 0; font:12px ui-monospace,monospace; }
     `;
 
     function priorityLabel(value) { return PRIORITY_LABEL[value] || value || ""; }
@@ -314,7 +325,7 @@ window.__ModuleLoader__.load({
         h("button", { type: "button", className: "km-btn", disabled: page >= pageCount, onClick: () => setPage(page + 1), "aria-label": "下一页" }, "下一页"));
     }
 
-    function BoardPage() {
+    function BoardPage({ embedded = false } = {}) {
       const [state, setState] = useState({ loading: true, error: null, ledger: null, revision: 0 });
       const [view, setView] = useState(() => (VIEWS.some(([id]) => id === new URLSearchParams(window.location.search).get("view")) ? new URLSearchParams(window.location.search).get("view") : "board"));
       const [query, setQuery] = useState("");
@@ -508,7 +519,7 @@ window.__ModuleLoader__.load({
           h("button", { type: "button", className: "km-btn", onClick: () => void load() }, "刷新台账"));
       }
 
-      return h("div", { className: "km-root", "data-super-kanban": "page", "data-view": view },
+      return h("div", { className: `km-root${embedded ? " km-embedded" : ""}`, "data-super-kanban": "page", "data-view": view },
         h("style", null, CSS),
         h("header", { className: "km-head" },
           h("div", null, h("div", { className: "km-kicker" }, "DSH KANBAN MASTER · 统一任务中心"), h("h1", { className: "km-title" }, "任务看板"), h("p", { className: "km-sub" }, "来自 DSH 会话的证据、可认领的执行与人工验收，归在一本账上。")),
@@ -521,7 +532,39 @@ window.__ModuleLoader__.load({
     }
 
     const CSS_ID = "dsh-kanban-master-style";
+    const SIDE_ID = "dsh-kanban-master";
+    let runtimeCtx = null;
+    function SideBoardBody() { return h("div", { className: "km-side-surface", "data-km-surface": "side" }, h(BoardPage, { embedded: true })); }
+    function HeaderEntry() {
+      const open = () => {
+        try { const layout = runtimeCtx?.get?.("layout"); if (layout && typeof layout.selectPanel === "function") { layout.selectPanel(PANEL_ID); return; } } catch { /* fall through */ }
+        try { window.dispatchEvent(new CustomEvent("dsh-kanban-master:open")); } catch { /* ignore */ }
+      };
+      return h("button", { type: "button", className: "km-header-entry", "data-km-entry": "header", "aria-label": "打开任务看板", title: "打开任务看板", onClick: open }, "▦ 任务");
+    }
+    function FloatingEntry() {
+      const [summary, setSummary] = useState(null);
+      const [open, setOpen] = useState(false);
+      useEffect(() => {
+        let alive = true;
+        const read = async () => { try { const payload = await requestJson("/task-center/api/state"); if (alive) setSummary(payload.ledger.tasks || []); } catch { /* quiet */ } };
+        void read();
+        const timer = setInterval(read, 15000);
+        return () => { alive = false; clearInterval(timer); };
+      }, []);
+      const openMain = () => { setOpen(false); try { const layout = runtimeCtx?.get?.("layout"); if (layout && typeof layout.selectPanel === "function") layout.selectPanel(PANEL_ID); else window.dispatchEvent(new CustomEvent("dsh-kanban-master:open")); } catch { /* ignore */ } };
+      const rows = summary || [];
+      const counts = { review: rows.filter((task) => task.status === "in_review").length, waiting: rows.filter((task) => task.waitingForHuman || task.blocked).length, running: rows.filter((task) => task.status === "in_progress").length, recent: rows.length };
+      return h("div", { className: "km-float", "data-km-entry": "floating" },
+        h("button", { type: "button", className: "km-float-btn", "aria-label": "任务看板悬浮入口", "aria-expanded": open ? "true" : "false", onClick: () => setOpen((value) => !value) }, "▦"),
+        open ? h("div", { className: "km-float-card", role: "dialog", "aria-label": "任务看板悬浮摘要" },
+          h("h3", null, "任务看板"),
+          h("p", null, `待验收 ${counts.review} · 待处理 ${counts.waiting}`),
+          h("p", null, `运行中 ${counts.running} · 最近 ${counts.recent}`),
+          h("button", { type: "button", className: "km-btn", onClick: openMain }, "打开统一看板")) : null);
+    }
     function apply(ctx) {
+      runtimeCtx = ctx;
       if (typeof document !== "undefined" && !document.getElementById(CSS_ID)) {
         const style = document.createElement("style");
         style.id = CSS_ID;
@@ -533,6 +576,15 @@ window.__ModuleLoader__.load({
       });
       ctx.slots.inject("sidebar.panellist", () => ctx.slots.register({ name: "sidebar.panellist", id: PANEL_ID, order: 2, label: () => "任务看板", locale: "dsh-kanban-master" },
         function KanbanIcon({ size }) { return h("span", { "aria-hidden": "true", style: { fontSize: (size || 18) + "px", lineHeight: 1 } }, "▦"); }));
+      ctx.slots.inject("sidebar.right.pane.tab", () => ctx.slots.register({ name: "sidebar.right.pane.tab", key: SIDE_ID }, SideBoardBody));
+      ctx.slots.inject("conversation.session.header.utilities", () => ctx.slots.register({ name: "conversation.session.header.utilities", id: "dsh-kanban-master-open", order: -4 }, HeaderEntry));
+      ctx.slots.inject("shell.overlay", () => ctx.slots.register({ name: "shell.overlay", id: "dsh-kanban-master-floating" }, FloatingEntry));
+      ctx.inject?.(["sidebarRightTabs", "sidebarRight"], (sideCtx) => {
+        sideCtx.effect(() => sideCtx.sidebarRightTabs.register({
+          id: SIDE_ID, kind: SIDE_ID, priority: "extension", title: () => "任务看板",
+          guide: [{ id: "kanban", order: 20, title: () => "任务看板", description: () => "统一任务中心，查看证据、执行与验收" }],
+        }), "dsh-kanban-master: side tab type");
+      });
     }
 
     return { apply, inject: ["slots"] };

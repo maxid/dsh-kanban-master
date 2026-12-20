@@ -26,15 +26,37 @@ const APP_JS = `(function () {
   const moduleDef = window.__loadedModule;
   const mod = moduleDef.factory((name) => { if (name === "react") return React; throw new Error("unknown module " + name); });
   const registrations = [];
-  const ctx = { slots: {
-    inject(name, callback) {
-      const returned = callback();
-      if (returned && typeof returned.next === "function") { let step = returned.next(); while (!step.done) step = returned.next(); }
+  const sidebarTabDefs = [];
+  const ctx = {
+    slots: {
+      inject(name, callback) {
+        const returned = callback();
+        if (returned && typeof returned.next === "function") { let step = returned.next(); while (!step.done) step = returned.next(); }
+      },
+      register(config, component) { registrations.push({ config, component }); return function () {}; },
     },
-    register(config, component) { registrations.push({ config, component }); return function () {}; },
-  } };
+    inject(names, callback) {
+      if (names.includes("sidebarRightTabs")) callback({
+        effect(fn) { fn(); },
+        sidebarRightTabs: { register(def) { sidebarTabDefs.push(def); return function () {}; } },
+        sidebarRight: {},
+      });
+    },
+    get(name) {
+      if (name === "layout") return { selectPanel(panel) { window.__kmOpenedPanel = panel; } };
+      return undefined;
+    },
+  };
   mod.apply(ctx);
-  window.__kmTest = { registrations: registrations.map(r => ({ name: r.config.name, key: r.config.key, id: r.config.id, label: typeof r.config.label === "function" ? r.config.label() : null })) };
+  window.__kmTest = { registrations: registrations.map(r => ({ name: r.config.name, key: r.config.key, id: r.config.id, label: typeof r.config.label === "function" ? r.config.label() : null })), sidebarTabDefs: sidebarTabDefs.map(d => ({ id: d.id, kind: d.kind, title: typeof d.title === "function" ? d.title() : d.title })) };
+  window.__kmRenderEntry = function (name) {
+    const registration = registrations.find(r => r.config.name === name);
+    if (!registration) return false;
+    const container = document.createElement("div"); container.id = "km-extra-" + name.replaceAll(".", "-"); container.dataset.kmExtra = name;
+    document.body.appendChild(container);
+    ReactDOM.createRoot(container).render(React.createElement(registration.component, {}));
+    return true;
+  };
   const main = registrations.find(r => r.config.name === "main");
   ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(main.component, {}));
 })();`;
@@ -350,4 +372,42 @@ test("Chrome: acceptance confirmation, reject reason, execution start/stop/retry
   assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-todo").status, "in_review");
   await page.getByRole("button", { name: "验收通过" }).click();
   await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-todo").status === "done", "post-execution acceptance did not land");
+});
+
+test("Chrome: side tab type, side pane, session-header button and floating summary share the same page", async (t) => {
+  const fixture = await startFixture(t);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-column").first().waitFor();
+  const registrations = await page.evaluate(() => window.__kmTest.registrations.map((entry) => entry.name));
+  for (const name of ["main", "sidebar.panellist", "sidebar.right.pane.tab", "conversation.session.header.utilities", "shell.overlay"]) {
+    assert.ok(registrations.includes(name), name);
+  }
+  const tabDefs = await page.evaluate(() => window.__kmTest.sidebarTabDefs);
+  assert.equal(tabDefs.length, 1);
+  assert.equal(tabDefs[0].kind, "dsh-kanban-master");
+  assert.equal(tabDefs[0].title, "任务看板");
+
+  assert.equal(await page.evaluate(() => window.__kmRenderEntry("conversation.session.header.utilities")), true);
+  await page.locator('[data-km-entry="header"]').click();
+  assert.equal(await page.evaluate(() => window.__kmOpenedPanel), "dsh-kanban-master");
+
+  assert.equal(await page.evaluate(() => window.__kmRenderEntry("sidebar.right.pane.tab")), true);
+  await page.locator(".km-embedded").waitFor();
+  assert.equal(await page.locator(".km-embedded .km-column").count(), 5);
+  assert.equal(await page.locator(".km-embedded .km-tab").count(), 9);
+
+  assert.equal(await page.evaluate(() => window.__kmRenderEntry("shell.overlay")), true);
+  const floatButton = page.locator(".km-float-btn");
+  await floatButton.waitFor();
+  await floatButton.click();
+  await page.locator(".km-float-card").waitFor();
+  await page.waitForFunction(() => /待验收 2 · 待处理 2/.test(document.querySelector(".km-float-card")?.textContent || ""));
+  assert.match(await page.locator(".km-float-card").innerText(), /运行中 2 · 最近 40/);
+  await page.locator(".km-float-card button").click();
+  await page.locator(".km-float-card").waitFor({ state: "detached" });
 });

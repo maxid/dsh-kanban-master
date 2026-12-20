@@ -29,6 +29,7 @@ DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、agent 
 - [多仓库镜像隔离与合并（INT-305）](./docs/GIT-MIRROR.md)
 - [统一 UI 外壳与视图（INT-306）](./docs/UI.md)
 - [执行动作与验收 / 退回（INT-308）](./docs/ACCEPTANCE.md)
+- [多形态入口（INT-309，部分）](./docs/MULTI-SURFACE.md)
 - [M2 迁移演练报告](./docs/design/m2-migration-rehearsal.md) · [隔离宿主验证](./docs/design/m2-host-validation.md) · [回归差异](./docs/design/m2-regression-report.md)
 
 ## 环境要求
