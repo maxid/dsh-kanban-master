@@ -1,0 +1,44 @@
+# Execution Engine（INT-301）
+
+`src/host/execution.ts` 是 host 侧的可测试执行编排核。它只通过 `TaskCenterService.store` 的单一串行写入口写账本；真正的 DSH agent/session 创建通过注入的 `ExecutionBackend` 完成。
+
+## 接口
+
+```ts
+interface ExecutionBackend {
+  start(request: ExecutionStartRequest): Promise<ExecutionHandle>;
+  isAlive?(sessionId: string): boolean | Promise<boolean>;
+}
+interface ExecutionHandle { sessionId: string; completion: Promise<{ok:boolean; error?:string}>; cancel?(): void|Promise<void>; }
+new ExecutionEngine({ service, backend, maxConcurrent = 1, now });
+```
+
+- `startTask(taskId, {ifVersion?, resumeFrom?})`：创建一个 `outcome:"queued"` 的执行记录并排入 FIFO 队列；有并发空位时立即 `backend.start`。
+- `stop(executionId)`：取消 queued/running 运行，调用 handle.cancel，清 claim、将 in_progress 退回 todo（不自动重试）。
+- `retry(executionId)`：只接受 `failed|interrupted|canceled`；创建新的 execution 记录与递增 `attempt`。
+- `resume(executionId)`：复用上一条 execution 的 `sessionId`（`resumeSessionId`），`continuationRound+1`。
+- `reconcile({autoResume?})`：启动对账。读取 running 记录：`backend.isAlive(sessionId)` 为真 → adopt 计数并保留；失联 → `outcome:"interrupted"`、清 claimedBy、`waitingForHuman=true` 并写原因；queued 记录恢复入队。
+- `activeCount` / `queuedCount` / `busy` / `waitForIdle()`。
+- `maxConcurrent` 默认 **1**（测试与本地安全默认；可配置）；队列严格 FIFO，只统计本 engine 的 active。
+
+## 执行记录字段（task.executions[]）
+
+`id, outcome, attempt, continuationRound, queuedAt, createdAt, startedAt, endedAt, sessionId, resumeSessionId?, model, presetId, permission, errorMessage?`
+
+- queued：入队即持久化；任务保持 todo，不设置 claimedBy。
+- running：`backend.start` 成功后写 running、sessionId、startedAt、lastActivityAt；任务（未锁 status）从 todo→in_progress；`claimedBy=sessionId`、claimedAt。
+- succeeded：写 endedAt；任务 in_progress→in_review（受 status 锁定保护）、清 claimedBy；**永远不写 done**。
+- failed：写 endedAt/errorMessage；任务保持 in_progress、`waitingForHuman=true`、waitingReason 带错误；清 claimedBy。**不会写成完成**。
+- 已有的 `taskboard_execution_report` 会挂到同一 execution 的 `report` 字段。
+
+## 重启与队列
+
+- 队列在内存中；queued 记录持久化在 ledger。`reconcile()` 把它们重新入队，因此重启不会丢失排队。
+- 旧 host 的 running 记录如果在重启后 session 已死：标 interrupted、清 claim、进入 waitingForHuman（`autoResume:true` 时用 resume 重新派发）。
+- 一个 task 同时只允许一个 queued 或 running execution（start 返回 409 conflict）。
+
+## 当前限制
+
+- 真实 DSH `ctx.agents` 会话创建/输入/adopted-run 的 backend 适配与真实宿主 tool-call 回归尚未接入；本里程碑提供稳定的后端接口和确定性测试（fake backend）。INT-304/311 等后续任务会提供实际 Git/租约能力。
+- `maxConcurrent` 的默认值是 1（不是产品最终默认 3）；M3 后续调度/执行组会统一设置。
+- 不使用租约/心跳（INT-311 引入）；目前 reconcile 以 `backend.isAlive` 为准。

@@ -1,0 +1,302 @@
+/**
+ * INT-301 Execution Engine (M3 step 1).
+ *
+ * A small, testable orchestrator: start a task run (FIFO queue + global
+ * concurrency cap), persist the execution record, stop/retry/resume, and
+ * reconcile orphaned runs after a host restart. The actual DSH agent/session
+ * backend is injected (`ExecutionBackend`), so the engine stays independent
+ * of the host model API and can be tested deterministically.
+ */
+import { randomUUID } from "node:crypto";
+import type { TaskV3 } from "../shared/task-v3.js";
+import { transitionTask } from "../shared/task-domain.js";
+import { TaskCenterError, type TaskCenterService } from "./task-center.js";
+import { assertTaskVersion } from "./ledger-store.js";
+
+export interface ExecutionCompletion { ok: boolean; error?: string }
+export interface ExecutionStartRequest {
+  task: TaskV3;
+  executionId: string;
+  attempt: number;
+  continuationRound: number;
+  /** Session to reuse for a continuation; undefined creates a new session. */
+  resumeSessionId?: string;
+  prompt: string;
+}
+export interface ExecutionHandle {
+  sessionId: string;
+  completion: Promise<ExecutionCompletion>;
+  cancel?: () => void | Promise<void>;
+}
+export interface ExecutionBackend {
+  start(request: ExecutionStartRequest): Promise<ExecutionHandle>;
+  isAlive?(sessionId: string): boolean | Promise<boolean>;
+}
+
+export interface ExecutionEngineOptions {
+  service: TaskCenterService;
+  backend: ExecutionBackend;
+  maxConcurrent?: number;
+  now?: () => number;
+}
+
+interface QueueItem { executionId: string; taskId: string }
+interface ActiveRun { taskId: string; handle?: ExecutionHandle }
+
+export class ExecutionEngine {
+  readonly service: TaskCenterService;
+  readonly backend: ExecutionBackend;
+  readonly maxConcurrent: number;
+  readonly #now: () => number;
+  readonly #queue: QueueItem[] = [];
+  readonly #active = new Map<string, ActiveRun>();
+  readonly #idleWaiters: Array<() => void> = [];
+  #pumping = false;
+
+  constructor(options: ExecutionEngineOptions) {
+    this.service = options.service;
+    this.backend = options.backend;
+    this.maxConcurrent = Math.max(1, options.maxConcurrent ?? 1);
+    this.#now = options.now ?? (() => Date.now());
+  }
+
+  get activeCount(): number { return this.#active.size; }
+  get queuedCount(): number { return this.#queue.length; }
+  get busy(): boolean { return this.#active.size > 0 || this.#queue.length > 0 || this.#pumping; }
+
+  waitForIdle(): Promise<void> {
+    if (!this.busy) return Promise.resolve();
+    return new Promise((resolve) => this.#idleWaiters.push(resolve));
+  }
+
+  #notifyIdle(): void {
+    if (this.busy) return;
+    for (const resolve of this.#idleWaiters.splice(0)) resolve();
+  }
+
+  /** Enqueue/start one execution record. Refuses when a run is already active for the task. */
+  async startTask(taskId: string, options: { ifVersion?: number; resumeFrom?: string } = {}): Promise<{ executionId: string; state: "queued" | "running" }> {
+    await this.service.ready();
+    const now = this.#now();
+    const outcome = await this.service.store.mutate("execution.start", (draft: any) => {
+      const task = draft.tasks.find((candidate: TaskV3) => candidate.id === taskId);
+      if (task === undefined) throw new TaskCenterError("not-found", `task ${taskId} not found`, 404);
+      if (options.ifVersion !== undefined) assertTaskVersion(task, options.ifVersion);
+      if (task.executions.some((execution: any) => execution?.outcome === "queued" || execution?.outcome === "running")) {
+        throw new TaskCenterError("conflict", "a task can only have one queued or running execution", 409);
+      }
+      const previous = options.resumeFrom === undefined ? undefined
+        : task.executions.find((execution: any) => execution?.id === options.resumeFrom) as Record<string, any> | undefined;
+      if (options.resumeFrom !== undefined && previous === undefined) throw new TaskCenterError("not-found", "resume execution not found", 404);
+      const attempt = task.executions.length + 1;
+      const continuationRound = Number(previous?.continuationRound ?? 0) + (options.resumeFrom === undefined ? 0 : 1);
+      const executionId = `e_${randomUUID().replaceAll("-", "").slice(0, 14)}`;
+      task.executions.push({
+        id: executionId, outcome: "queued", attempt, continuationRound,
+        queuedAt: now, createdAt: now,
+        sessionId: previous?.sessionId, resumeSessionId: previous?.sessionId,
+        model: task.model ?? null, presetId: task.presetId ?? null, permission: task.permission ?? null,
+      });
+      task.updatedAt = now;
+      return executionId;
+    });
+    this.#queue.push({ executionId: outcome.result, taskId });
+    void this.#pump();
+    return { executionId: outcome.result, state: this.#active.size < this.maxConcurrent && this.#queue.length > 0 ? "queued" : "queued" };
+  }
+
+  async #pump(): Promise<void> {
+    if (this.#pumping) return;
+    this.#pumping = true;
+    try {
+      while (this.#active.size < this.maxConcurrent && this.#queue.length > 0) {
+        const item = this.#queue.shift() as QueueItem;
+        const snapshot = this.service.snapshot() as any;
+        const task = snapshot.tasks?.find((candidate: TaskV3) => candidate.id === item.taskId);
+        const record = task?.executions?.find((execution: any) => execution?.id === item.executionId);
+        if (task === undefined || record === undefined || record.outcome !== "queued") continue;
+        this.#active.set(item.executionId, { taskId: item.taskId });
+        void this.#dispatch(item.executionId, item.taskId);
+      }
+    } finally {
+      this.#pumping = false;
+      this.#notifyIdle();
+    }
+  }
+
+  async #dispatch(executionId: string, taskId: string): Promise<void> {
+    try {
+      const snapshot = this.service.snapshot() as any;
+      const task = snapshot.tasks.find((candidate: TaskV3) => candidate.id === taskId) as TaskV3 | undefined;
+      const record = task?.executions.find((execution: any) => execution?.id === executionId) as Record<string, any> | undefined;
+      if (task === undefined || record === undefined) { this.#active.delete(executionId); return; }
+      let handle: ExecutionHandle;
+      try {
+        handle = await this.backend.start({
+          task: structuredClone(task), executionId, attempt: Number(record.attempt) || 1,
+          continuationRound: Number(record.continuationRound) || 0,
+          ...(typeof record.resumeSessionId === "string" ? { resumeSessionId: record.resumeSessionId } : {}),
+          prompt: task.prompt || task.description || task.title,
+        });
+      } catch (error) {
+        await this.#markFailedBeforeSession(executionId, taskId, error);
+        this.#active.delete(executionId);
+        void this.#pump();
+        return;
+      }
+      const now = this.#now();
+      await this.service.store.mutate("execution.running", (draft: any) => {
+        const target = draft.tasks.find((candidate: TaskV3) => candidate.id === taskId) as TaskV3 | undefined;
+        const execution = target?.executions.find((candidate: any) => candidate?.id === executionId) as Record<string, any> | undefined;
+        if (target === undefined || execution === undefined || execution.outcome !== "queued") return;
+        execution.outcome = "running";
+        execution.sessionId = handle.sessionId;
+        execution.startedAt = now;
+        execution.lastActivityAt = now;
+        if (target.status === "todo" && !target.lockedFields.includes("status")) {
+          transitionTask(target, "in_progress", "agent", now);
+        }
+        target.claimedBy = handle.sessionId;
+        target.claimedAt = now;
+        target.updatedAt = now;
+      });
+      const active = this.#active.get(executionId);
+      if (active !== undefined) active.handle = handle;
+      void handle.completion.then((completion) => this.#settle(executionId, taskId, completion), (error) => {
+        void this.#settle(executionId, taskId, { ok: false, error: error instanceof Error ? error.message : String(error) });
+      });
+    } catch (error) {
+      await this.#markFailedBeforeSession(executionId, taskId, error).catch(() => {});
+      this.#active.delete(executionId);
+      void this.#pump();
+    }
+  }
+
+  async #markFailedBeforeSession(executionId: string, taskId: string, error: unknown): Promise<void> {
+    await this.service.store.mutate("execution.failed", (draft: any) => {
+      const task = draft.tasks.find((candidate: TaskV3) => candidate.id === taskId) as TaskV3 | undefined;
+      const execution = task?.executions.find((candidate: any) => candidate?.id === executionId) as Record<string, any> | undefined;
+      if (task === undefined || execution === undefined || execution.outcome !== "queued") return;
+      execution.outcome = "failed"; execution.endedAt = this.#now();
+      execution.errorMessage = error instanceof Error ? error.message : String(error);
+      task.waitingForHuman = true;
+      task.waitingReason = `Execution failed: ${execution.errorMessage}`.slice(0, 500);
+      task.updatedAt = this.#now();
+    });
+  }
+
+  async #settle(executionId: string, taskId: string, completion: ExecutionCompletion): Promise<void> {
+    try {
+      await this.service.store.mutate("execution.settled", (draft: any) => {
+        const task = draft.tasks.find((candidate: TaskV3) => candidate.id === taskId) as TaskV3 | undefined;
+        const execution = task?.executions.find((candidate: any) => candidate?.id === executionId) as Record<string, any> | undefined;
+        if (task === undefined || execution === undefined || execution.outcome !== "running") return;
+        execution.outcome = completion.ok ? "succeeded" : "failed";
+        execution.endedAt = this.#now();
+        if (!completion.ok) execution.errorMessage = (completion.error ?? "execution failed").slice(0, 1000);
+        if (completion.ok) {
+          if (task.status === "in_progress" && !task.lockedFields.includes("status")) transitionTask(task, "in_review", "agent", this.#now());
+        } else {
+          task.waitingForHuman = true;
+          task.waitingReason = `Execution failed: ${execution.errorMessage}`.slice(0, 500);
+        }
+        delete task.claimedBy; delete task.claimedAt;
+        task.updatedAt = this.#now();
+      });
+    } finally {
+      this.#active.delete(executionId);
+      void this.#pump();
+    }
+  }
+
+  /** Cancel a queued or running execution; a user stop never auto-retries. */
+  async stop(executionId: string): Promise<boolean> {
+    const index = this.#queue.findIndex((item) => item.executionId === executionId);
+    let cancelled = false;
+    if (index >= 0) { this.#queue.splice(index, 1); cancelled = true; }
+    const active = this.#active.get(executionId);
+    if (active !== undefined) {
+      cancelled = true;
+      try { await active.handle?.cancel?.(); } catch { /* the settlement still has to be recorded */ }
+    }
+    await this.service.store.mutate("execution.stopped", (draft: any) => {
+      const task = draft.tasks.find((candidate: TaskV3) => candidate.executions?.some((execution: any) => execution?.id === executionId));
+      const execution = task?.executions.find((candidate: any) => candidate?.id === executionId) as Record<string, any> | undefined;
+      if (task === undefined || execution === undefined) return;
+      if (execution.outcome !== "queued" && execution.outcome !== "running") return;
+      execution.outcome = "canceled"; execution.endedAt = this.#now();
+      if (task.status === "in_progress" && !task.lockedFields.includes("status")) task.status = "todo";
+      delete task.claimedBy; delete task.claimedAt;
+      task.updatedAt = this.#now();
+      cancelled = true;
+    });
+    this.#active.delete(executionId);
+    void this.#pump();
+    return cancelled;
+  }
+
+  /** Retry a failed/interrupted/canceled run as a new execution record. */
+  async retry(executionId: string): Promise<{ executionId: string; state: "queued" | "running" }> {
+    const snapshot = this.service.snapshot() as any;
+    const task = snapshot.tasks.find((candidate: TaskV3) => candidate.executions?.some((execution: any) => execution?.id === executionId));
+    const previous = task?.executions.find((execution: any) => execution?.id === executionId);
+    if (task === undefined || previous === undefined) throw new TaskCenterError("not-found", "execution not found", 404);
+    if (!["failed", "interrupted", "canceled"].includes(String(previous.outcome))) {
+      throw new TaskCenterError("conflict", "only failed, interrupted or canceled executions can be retried", 409);
+    }
+    return this.startTask(task.id);
+  }
+
+  /** Continue from a previous execution session (same session when possible). */
+  async resume(executionId: string): Promise<{ executionId: string; state: "queued" | "running" }> {
+    const snapshot = this.service.snapshot() as any;
+    const task = snapshot.tasks.find((candidate: TaskV3) => candidate.executions?.some((execution: any) => execution?.id === executionId));
+    if (task === undefined) throw new TaskCenterError("not-found", "execution not found", 404);
+    return this.startTask(task.id, { resumeFrom: executionId });
+  }
+
+  /**
+   * Startup reconciliation: adopt live sessions (best effort), mark orphaned
+   * running runs interrupted, restore queued runs. No run stays 'running'
+   * forever merely because the host restarted.
+   */
+  async reconcile(options: { autoResume?: boolean } = {}): Promise<{ adopted: number; interrupted: number; queued: number }> {
+    await this.service.ready();
+    const snapshot = this.service.snapshot() as any;
+    let adopted = 0, interrupted = 0;
+    const resumeIds: string[] = [];
+    for (const task of snapshot.tasks as TaskV3[]) {
+      for (const execution of task.executions as any[]) {
+        if (execution.outcome === "running") {
+          let alive = false;
+          try { alive = typeof this.backend.isAlive === "function" ? await this.backend.isAlive(String(execution.sessionId)) : false; } catch { alive = false; }
+          if (alive) { adopted += 1; continue; }
+          await this.service.store.mutate("execution.reconciled", (draft: any) => {
+            const target = draft.tasks.find((candidate: TaskV3) => candidate.id === task.id) as TaskV3 | undefined;
+            const row = target?.executions.find((candidate: any) => candidate?.id === execution.id) as Record<string, any> | undefined;
+            if (target === undefined || row === undefined || row.outcome !== "running") return;
+            row.outcome = "interrupted"; row.endedAt = this.#now();
+            row.errorMessage = "host restarted or execution session is no longer alive";
+            if (target.claimedBy === row.sessionId) { delete target.claimedBy; delete target.claimedAt; }
+            if (!target.lockedFields.includes("waitingForHuman")) {
+              target.waitingForHuman = true;
+              target.waitingReason = "Execution was interrupted by a host restart; retry or resume it.";
+            }
+            target.updatedAt = this.#now();
+          });
+          interrupted += 1;
+          if (options.autoResume === true) resumeIds.push(execution.id);
+        }
+      }
+    }
+    for (const id of resumeIds) { try { await this.resume(id); } catch { /* recorded as interrupted; user can retry */ } }
+    const queued = (this.service.snapshot() as any).tasks.flatMap((task: TaskV3) => task.executions as any[])
+      .filter((execution: any) => execution?.outcome === "queued");
+    for (const execution of queued) {
+      const task = (this.service.snapshot() as any).tasks.find((candidate: TaskV3) => candidate.executions?.some((row: any) => row?.id === execution.id));
+      if (task !== undefined && !this.#queue.some((item) => item.executionId === execution.id)) this.#queue.push({ executionId: execution.id, taskId: task.id });
+    }
+    void this.#pump();
+    return { adopted, interrupted, queued: queued.length };
+  }
+}

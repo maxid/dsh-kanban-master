@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- INT-301：Execution Engine（队列/FIFO/并发上限、start/stop/retry/resume、持久化 execution 记录、启动 reconcile、失败不写完成）；可注入 backend + 6 项确定性测试；见 `docs/EXECUTION.md`。
 - INT-207：M2 迁移演练与回归——新增 `scripts/migration-rehearsal.mjs` / `npm run rehearsal`、隔离 DSH 0.3.0-rc.4 真实宿主加载/看板/扫描/认领记录、SK/TB 回归差异与迁移演练报告。
 - INT-206：Observation 引擎——v4 JSONL/zstd 与 SQLite v3 会话发现、workspace 映射、incremental cache、规则/LLM 研判、AI 预算/降级、脱敏/证据、锁定字段保护、与已有执行任务/INT-101 去重、持久化扫描状态与 AbortSignal 取消；`observation.scan.start/cancel` 命令；见 `docs/OBSERVATION.md`。
 - INT-205：把 10 个 `taskboard_*` 工具接到统一账本（工具名/参数/错误码保留、ifVersion 原子写、认领边界、done 闸、锁定/blockedBy/waitingForHuman、评论/清单/执行报告），并通过 systemPrompt 注入工作协议；见 `docs/TOOLS.md`。

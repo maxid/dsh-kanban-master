@@ -22,6 +22,7 @@ DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、agent 
 - [Task Center HTTP / SSE / service 契约（INT-204）](./docs/CONTRACT.md)
 - [taskboard_* 工具契约（INT-205）](./docs/TOOLS.md)
 - [Observation 引擎说明（INT-206）](./docs/OBSERVATION.md)
+- [Execution Engine（INT-301）](./docs/EXECUTION.md)
 - [M2 迁移演练报告](./docs/design/m2-migration-rehearsal.md) · [隔离宿主验证](./docs/design/m2-host-validation.md) · [回归差异](./docs/design/m2-regression-report.md)
 
 ## 环境要求
