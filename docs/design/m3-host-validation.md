@@ -26,3 +26,7 @@
 - **没有真实模型的成功执行**（无 provider adapter/凭据）；因此 real host 的 `execution.start → succeeded → in_review → task.accept → done` 完整闭环未完成。
 - 未在真实宿主验证 stop/retry/resume 与 `agent.cancel`；未验证真实权限/preset 策略；RunSupervisor lease/heartbeat/retry/checkpoint 未接入该 Engine。
 - 临时 home 里因测试创建了 3 条合成任务（非生产数据）；全部使用 `/tmp/dsh-km-home`，未触碰用户 profile。
+
+## 后续 provider 尝试（仍失败）
+
+- 为隔离 web profile 手工加入 `dsh-opencode-go`（`package.json` dependencies link + `dsh.profile.bundles` + `node_modules` symlink 到 desktop 已安装包）后重启（日志仍 `[dsh-kanban-master] loaded`）。新建任务 `t_705a03dc0b44416f`（model `dsh-opencode-go/deepseek-v4.1-flash` high），`execution.start` → queued → 仍 `outcome failed`，`errorMessage: NO_ADAPTER: no adapter registered for provider "dsh-opencode-go"`。说明手工 bundle link 未让 provider adapter 注册（或该 provider 还需配置/依赖）；未继续修改用户真实 profile。没有成功的模型回复、in_review、done 宿主闭环。
