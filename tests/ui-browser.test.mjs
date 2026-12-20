@@ -56,7 +56,27 @@ function seedTasks() {
     base("t-ui-backlog", "Alpha blocked task", "backlog", { blocked: true, priority: "P1", description: "Alpha search needle" }),
     base("t-ui-todo", "Beta todo task", "todo", { priority: "P0" }),
     base("t-ui-progress", "Gamma in progress", "in_progress", { claimedBy: "s-ui" }),
-    base("t-ui-review", "Delta in review", "in_review", { priority: "P1", waitingForHuman: true, waitingReason: "please check" }),
+    base("t-ui-review", "Delta in review", "in_review", {
+      priority: "P1", waitingForHuman: true, waitingReason: "please check",
+      goal: { text: "Review the delivery", status: "active", source: "session" },
+      primarySessionId: "sess-ui-review", sessions: [{ id: "sess-ui-review", title: "Origin session", seqEnd: 42 }],
+      acceptanceCriteria: "All checks pass", checklist: [{ id: "ch-ui-1", text: "Check it", checked: false, note: "pre-filled note" }],
+      evidence: [{ id: "e-ui-1", kind: "user", text: "Observed quote", quote: "Observed quote", seq: 3, time: now - 3000 }],
+      issues: [{ id: "i-ui-1", text: "Unresolved issue" }], nextSteps: ["next step"], artifacts: [{ id: "a-ui-1", name: "draft.md", path: "draft.md" }],
+      subtasks: [{ id: "st-ui-1", text: "subtask", done: false }],
+      comments: [{ id: "c-ui-1", body: "first comment", createdAt: now - 1000, author: { kind: "user" } }],
+      history: [{ kind: "edit", from: "todo", to: "in_review", at: now - 500, by: "user", note: "handoff" }],
+      lockedFields: ["progress"], completionBasis: "ai-suggestion", review: { requiresHuman: true },
+    }),
+    base("t-ui-exec", "Execution detail", "in_progress", {
+      model: { provider: "fixture", model: "m1", reasoningEffort: "high" }, presetId: "standard",
+      permission: "workspace-write", isolation: "worktree", branch: "task/exec+t-ui-exec", execution: { mode: "claim" },
+      claimedBy: "sess-exec-1", primarySessionId: "sess-exec-1",
+      executions: [{ id: "e-exec", outcome: "succeeded", attempt: 2, continuationRound: 1, sessionId: "sess-exec-1", startedAt: now - 2000, endedAt: now - 1000,
+        report: { summary: "implemented X", changedFiles: ["a.ts"], checks: ["npm test"], artifacts: ["out.txt"], risk: "none" } }],
+      comments: [{ id: "c-ui-2", body: "exec comment", createdAt: now - 400, author: { kind: "agent", sessionId: "sess-exec-1" } }],
+      history: [{ kind: "edit", from: "todo", to: "in_progress", at: now - 2500, by: "agent" }],
+    }),
     base("t-ui-done", "Epsilon done", "done", { priority: "P3" }),
     base("t-ui-search", "Zeta special window", "todo", { description: "unique specialneedle for search" }),
     base("t-ui-attention", "Eta follow up", "todo", { attention: "review" }),
@@ -196,4 +216,60 @@ test("Chrome: unified task board shell, five columns, filters, paging, drag tran
   await page.unroute("**/task-center/api/state");
   await page.getByRole("button", { name: "重试" }).click();
   await page.locator(".km-column").first().waitFor();
+});
+
+test("Chrome: detail drawer covers observation & execution tasks, checklist/comment ifVersion, conflict feedback, keyboard and narrow width", async (t) => {
+  const fixture = await startFixture(t);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  t.after(() => page.close());
+  const external = [];
+  page.on("request", (request) => { if (!request.url().startsWith(fixture.base)) external.push(request.url()); });
+  const waitState = async (predicate, message) => {
+    for (let i = 0; i < 250; i += 1) { if (predicate(fixture.service.snapshot())) return; await new Promise((resolve) => setTimeout(resolve, 20)); }
+    throw new Error(message);
+  };
+
+  await page.goto(fixture.base + "/?task=t-ui-review", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-drawer").waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "关闭任务详情");
+  const observationText = await page.locator(".km-drawer").innerText();
+  for (const expected of ["目标与来源会话", "Review the delivery", "sess-ui-review", "All checks pass", "Check it", "pre-filled note", "证据", "Observed quote", "问题", "Unresolved issue", "下一步", "next step", "产出", "draft.md", "子任务", "subtask", "评论与历史", "first comment", "handoff", "关系与属性", "AI 建议 · 待人工确认", "锁定 progress"]) {
+    assert.ok(observationText.includes(expected), expected);
+  }
+  const box = await page.locator(".km-drawer").boundingBox();
+  assert.ok(box.width <= 391, `drawer fits 390 viewport: ${box.width}`);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "narrow layout does not overflow");
+
+  for (let i = 0; i < 6; i += 1) { await page.keyboard.press("Tab"); assert.equal(await page.evaluate(() => !!document.activeElement.closest(".km-drawer")), true); }
+
+  await page.getByRole("checkbox", { name: "验收项：Check it" }).click();
+  await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-review").version === 2, "checklist did not bump version to 2");
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-review").checklist[0].checked, true);
+
+  await page.getByLabel("评论内容").fill("nice work");
+  await page.getByRole("button", { name: "添加评论" }).click();
+  await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-review").comments.some((comment) => comment.body === "nice work"), "comment not added");
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-review").version, 3);
+
+  // Another writer bumps the task; the stale UI click must show the server conflict.
+  await fixture.service.dispatch("task.update", { id: "t-ui-review", ifVersion: 3, patch: { title: "Server changed" } });
+  await page.getByRole("button", { name: "移至 进行中" }).click();
+  await page.waitForFunction(() => /未移动|version conflict/.test(document.querySelector(".km-toast")?.textContent || ""));
+  assert.match(await page.locator(".km-toast").innerText(), /未移动/);
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-review").title, "Server changed");
+  await page.keyboard.press("Escape");
+  await page.locator(".km-drawer").waitFor({ state: "detached" });
+
+  await page.goto(fixture.base + "/?task=t-ui-exec", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-drawer").waitFor();
+  const executionText = await page.locator(".km-drawer").innerText();
+  for (const expected of ["执行配置", "fixture/m1 · high", "preset：standard", "permission：workspace-write", "isolation：worktree", "task/exec+t-ui-exec", "执行记录", "attempt 2", "implemented X", "改动文件：a.ts", "自验：npm test", "产出：out.txt", "剩余风险：none", "exec comment"]) {
+    assert.ok(executionText.includes(expected), expected);
+  }
+  await page.getByRole("button", { name: "移至 待验收" }).click();
+  await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-exec").status === "in_review", "execution task transition did not land");
+  assert.deepEqual(external, [], "the page only talks to the same-origin owner API");
 });

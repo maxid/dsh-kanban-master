@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- INT-307：增强任务详情抽屉（目标/来源会话、验收 checklist+报告、执行配置与记录、worktree、证据/问题/下一步/产出/子任务、评论+历史时间线、关系属性、锁定/AI 待确认来源、checklist/comment 操作、版本冲突 toast、Escape/Tab 焦点与 390px 窄屏）；新增 `task.checklist` 命令；第二项 Chrome 用例；npm test 78/78。
 - INT-306：统一 UI 外壳与视图——`client.js`（main key/侧栏 `dsh-kanban-master`，9 个一级视图，五列看板+blocked 筛选、搜索/排序/分页、拖拽合法迁移+错误 toast、详情抽屉、旧事件/查询深链兼容、响应式账本视觉）；Chrome 工作流 1 项覆盖；见 `docs/UI.md`。
 - INT-305：多仓库镜像隔离与合并（有界 discoverRepos、同分支同构 worktree 镜像、逐仓 collect/merge 汇总、一仓冲突不阻断、子先清理与全量脏预检、mirrorTaskFields）；真实 git 夹具；见 `docs/GIT-MIRROR.md`。
 - INT-304：单仓库 Git 隔离（sanitizeBranchName/worktreePathOf、worktree prepare/reuse、collect、capped diff、--no-ff merge + conflict abort、cleanup refusal、非 git 降级）；真实 git 集成测试；见 `docs/GIT-ISOLATION.md`。

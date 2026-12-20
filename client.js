@@ -5,7 +5,7 @@ window.__ModuleLoader__.load({
   factory: (require) => {
     const React = require("react");
     const h = React.createElement;
-    const { useCallback, useEffect, useMemo, useState } = React;
+    const { useCallback, useEffect, useMemo, useRef, useState } = React;
 
     const PANEL_ID = "dsh-kanban-master";
     const STATUSES = ["backlog", "todo", "in_progress", "in_review", "done"];
@@ -136,38 +136,127 @@ window.__ModuleLoader__.load({
         h("small", null, `v${task.version}`));
     }
 
-    function DetailDrawer({ task, tasks, busy, onClose, onMove }) {
+    function DetailDrawer({ task, tasks, busy, onClose, onMove, onChecklist, onComment }) {
       const [note, setNote] = useState("");
+      const [sending, setSending] = useState(false);
+      const closeRef = useRef(null);
       useEffect(() => { setNote(""); }, [task.id]);
+      useEffect(() => { if (closeRef.current) closeRef.current.focus(); }, [task.id]);
+      useEffect(() => {
+        const onKey = (event) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+      }, [onClose]);
       if (!task) return null;
       const transitions = (TRANSITIONS[task.status] || []);
       const blocked = (task.blockedBy || []).map((id) => tasks.find((candidate) => candidate.id === id) || { id, title: id, status: "missing" });
       const checklist = task.checklist || [];
       const comments = task.comments || [];
       const executions = task.executions || [];
+      const goal = task.goal || null;
+      const sessions = task.sessions || [];
+      const evidence = task.evidence || [];
+      const issues = task.issues || [];
+      const nextSteps = task.nextSteps || [];
+      const artifacts = task.artifacts || [];
+      const subtasks = task.subtasks || [];
+      const relations = task.relations || [];
+      const history = task.history || [];
+      const latestReport = [...executions].reverse().find((execution) => execution && execution.report)?.report;
+      const timeline = [
+        ...comments.map((comment, index) => ({ key: comment.id || `c-${index}`, at: Number(comment.createdAt) || 0, who: comment.author && comment.author.kind === "agent" ? `agent ${displayId(comment.author.sessionId)}` : "user", text: comment.body || "", kind: "comment" })),
+        ...history.map((entry, index) => ({ key: `h-${index}`, at: typeof entry.at === "number" ? entry.at : Date.parse(entry.at || "") || 0, who: entry.by || "system", text: `${entry.kind || "history"}${entry.from || entry.to ? ` ${entry.from || ""}→${entry.to || ""}` : ""}${entry.note ? ` · ${entry.note}` : ""}`, kind: "history" })),
+      ].sort((a, b) => a.at - b.at).map((entry) => h("li", { key: entry.key, "data-timeline-kind": entry.kind }, h("small", null, `${fmtTime(entry.at)} · ${entry.who}`), h("span", null, ` ${entry.text}`)));
+      const canEditChecklist = task.trashedAt === undefined && task.status !== "archived";
+      const section = (key, title, content, extra) => content ? h("section", { key, "data-section": key, ...(extra || {}) }, h("h3", null, title), content) : null;
+      const list = (items, render) => h("ul", null, items.map(render));
+      const chip = (key, text, tone) => h("span", { key, className: `km-chip${tone ? ` ${tone}` : ""}` }, text);
+      const metaChips = [
+        chip("status", statusLabel(task.status), task.status === "in_review" ? "km-gold" : undefined),
+        chip("priority", priorityLabel(task.priority)),
+        chip("version", `v${task.version}`),
+        task.workspaceId ? chip("workspace", task.workspaceId) : null,
+        task.blocked ? chip("blocked", "blocked", "km-red") : null,
+        task.waitingForHuman ? chip("waiting", `等待人工：${task.waitingReason || ""}`, "km-gold") : null,
+        task.completionBasis === "ai-suggestion" ? chip("completion", "AI 建议 · 待人工确认", "km-gold") : null,
+        task.review && task.review.requiresHuman ? chip("review", "审核待确认") : null,
+        task.trashedAt ? chip("trashed", "回收站", "km-red") : null,
+        ...(task.lockedFields || []).map((field) => chip(`lock-${field}`, `锁定 ${field}`, "km-teal")),
+        ...(task.tags || []).map((tag) => chip(`tag-${tag}`, `#${tag}`)),
+      ].filter(Boolean);
+
       return h("div", { className: "km-scrim", onMouseDown: (event) => { if (event.target === event.currentTarget) onClose(); } },
-        h("aside", { className: "km-drawer", role: "dialog", "aria-modal": "true", "aria-label": "任务详情" },
+        h("aside", { className: "km-drawer", role: "dialog", "aria-modal": "true", "aria-label": "任务详情",
+          onKeyDown: (event) => {
+            if (event.key !== "Tab") return;
+            const focusables = Array.from(event.currentTarget.querySelectorAll('button,input,textarea,select,a[href]')).filter((el) => !el.disabled && el.offsetParent !== null);
+            if (focusables.length === 0) return;
+            const first = focusables[0], last = focusables[focusables.length - 1];
+            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+            else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+          } },
           h("div", { className: "km-drawer-top" },
             h("div", null, h("div", { className: "km-kicker" }, `TASK · ${task.id}`), h("h2", null, task.title || "未命名任务")),
-            h("button", { type: "button", className: "km-btn km-drawer-close", onClick: onClose, "aria-label": "关闭任务详情" }, "关闭")),
-          h("div", { className: "km-detail-meta" },
-            h("span", null, statusLabel(task.status)), h("span", null, priorityLabel(task.priority)), h("span", null, `v${task.version}`),
-            task.workspaceId ? h("span", null, task.workspaceId) : null,
-            task.waitingForHuman ? h("span", null, `等待人工：${task.waitingReason || ""}`) : null,
-            task.blocked ? h("span", null, "blocked") : null,
-            task.trashedAt ? h("span", null, "回收站") : null),
+            h("button", { type: "button", className: "km-btn km-drawer-close", ref: closeRef, onClick: onClose, "aria-label": "关闭任务详情" }, "关闭")),
+          h("div", { className: "km-detail-meta" }, metaChips),
           h("div", { className: "km-actions", style: { marginTop: "14px" } },
             transitions.map((to) => h("button", { key: to, type: "button", className: "km-btn km-move", disabled: busy || task.trashedAt !== undefined,
               onClick: () => onMove(task, to) }, `移至 ${statusLabel(to)}`)),
-            h("button", { type: "button", className: "km-btn", onClick: () => onMove(task, "in_progress") , style: { display: "none" } })),
-          task.description ? h("section", null, h("h3", null, "描述"), h("p", null, task.description)) : null,
-          task.prompt ? h("section", null, h("h3", null, "执行提示"), h("p", null, task.prompt)) : null,
-          blocked.length ? h("section", null, h("h3", null, "前置依赖"), h("ul", null, blocked.map((b) => h("li", { key: b.id }, `${b.title || b.id} · ${statusLabel(b.status)}`)))) : null,
-          checklist.length ? h("section", null, h("h3", null, `验收清单（${checklist.filter((i) => i.checked).length}/${checklist.length}）`),
-            h("ul", null, checklist.map((item) => h("li", { key: item.id }, `${item.checked ? "☑" : "☐"} ${item.text}${item.note ? ` — ${item.note}` : ""}`)))) : null,
-          h("section", null, h("h3", null, "评论"), comments.length === 0 ? h("p", null, "暂无评论。") : h("ul", null, comments.map((comment) => h("li", { key: comment.id }, `${comment.author && comment.author.kind === "agent" ? "agent" : "user"}：${comment.body || ""}`)))),
-          h("section", null, h("h3", null, "执行记录"), executions.length === 0 ? h("p", null, "尚无执行记录。") : h("ul", null, executions.map((execution) => h("li", { key: execution.id }, `${execution.id} · ${execution.outcome}${execution.sessionId ? ` · ${displayId(execution.sessionId)}` : ""}${execution.report ? ` · 报告：${String(execution.report.summary || "").slice(0, 80)}` : ""}`)))),
-          task.evidence && task.evidence.length ? h("section", null, h("h3", null, "证据"), h("ul", null, task.evidence.slice(0, 5).map((item) => h("li", { key: item.id || `${item.seq}-${item.text}` }, `“${String(item.quote || item.text || "").slice(0, 160)}”`)))) : null));
+            task.trashedAt !== undefined ? h("span", { className: "km-inline" }, "该任务在回收站，只读查看。") : null),
+          section("overview", "目标与来源会话",
+            h(React.Fragment, null,
+              goal && goal.text ? h("p", null, `${goal.text}（${goal.status || "active"}${goal.source ? ` · ${goal.source}` : ""}）`) : null,
+              h("p", null, `主会话：${task.primarySessionId || "—"}`),
+              sessions.length ? list(sessions, (entry) => h("li", { key: entry.id }, `${entry.id}${entry.title ? ` · ${entry.title}` : ""}${entry.seqEnd !== undefined ? ` · seq ${entry.seqEnd}` : ""}`)) : null,
+              h("p", null, `创建：${fmtTime(task.createdAt)} · 更新：${fmtTime(task.updatedAt)}`))),
+          section("acceptance", "验收",
+            (task.acceptanceCriteria || checklist.length || latestReport) ? h(React.Fragment, null,
+              task.acceptanceCriteria ? h("p", null, task.acceptanceCriteria) : null,
+              checklist.length ? list(checklist, (item) => h("li", { key: item.id }, h("label", null,
+                h("input", { type: "checkbox", checked: item.checked === true, disabled: !canEditChecklist || busy, "aria-label": `验收项：${item.text}`,
+                  onChange: () => onChecklist(task, item) }), ` ${item.text}`),
+                item.note ? h("small", { className: "km-inline" }, `（证据: ${item.note}）`) : null)) : null,
+              latestReport ? h("div", { "data-section": "report" }, h("h3", null, "最近执行报告"), latestReport.summary ? h("p", null, latestReport.summary) : null,
+                (latestReport.changedFiles || []).length ? h("p", null, `改动文件：${latestReport.changedFiles.join("、")}`) : null,
+                (latestReport.checks || []).length ? h("p", null, `自验：${latestReport.checks.join("；")}`) : null,
+                (latestReport.artifacts || []).length ? h("p", null, `产出：${latestReport.artifacts.join("；")}`) : null,
+                latestReport.risk ? h("p", null, `剩余风险：${latestReport.risk}`) : null) : null) : h("p", null, "尚无验收条件或 checklist。")),
+          section("execution-config", "执行配置",
+            (task.model || task.presetId || task.permission || task.isolation || task.branch || task.execution) ? h(React.Fragment, null,
+              h("p", null, `模型：${task.model ? `${task.model.provider}/${task.model.model}${task.model.reasoningEffort ? ` · ${task.model.reasoningEffort}` : ""}` : "跟随默认"}`),
+              task.presetId ? h("p", null, `preset：${task.presetId}`) : null,
+              h("p", null, `permission：${task.permission || "—"} · isolation：${task.isolation || "—"}${task.branch ? ` · branch：${task.branch}` : ""}`),
+              task.execution ? h("p", null, `调度：${task.execution.mode || "claim"}${task.execution.cron ? ` · cron ${task.execution.cron}` : ""}${task.execution.runAt ? ` · runAt ${fmtTime(task.execution.runAt)}` : ""}${task.execution.nextRunAt ? ` · 下次 ${fmtTime(task.execution.nextRunAt)}` : ""}${task.execution.lastSkipReason ? ` · 跳过原因 ${task.execution.lastSkipReason}` : ""}`) : null) : h("p", null, "未配置执行参数。")),
+          section("executions", "执行记录",
+            executions.length ? list(executions, (execution) => h("li", { key: execution.id }, `${execution.id} · ${execution.outcome}${execution.attempt !== undefined ? ` · attempt ${execution.attempt}` : ""}${execution.sessionId ? ` · ${displayId(execution.sessionId)}` : ""}${execution.startedAt ? ` · 开始 ${fmtTime(execution.startedAt)}` : ""}${execution.endedAt ? ` · 结束 ${fmtTime(execution.endedAt)}` : ""}${execution.errorMessage ? ` · ${execution.errorMessage}` : ""}`)) : h("p", null, "尚无执行记录。")),
+          section("diff-worktree", "分支 / worktree",
+            (task.branch || task.branches) ? h(React.Fragment, null, task.branch ? h("p", null, `分支：${task.branch}`) : null,
+              task.branches ? h("ul", null, Object.entries(task.branches).map(([repo, branch]) => h("li", { key: repo }, `${repo === "." ? "根仓" : repo}：${branch}`))) : null) : h("p", null, "尚未记录 worktree / diff 摘要。")),
+          section("evidence", "证据", evidence.length ? list(evidence.slice(0, 8), (item, index) => h("li", { key: item.id || index }, `“${String(item.quote || item.text || "").slice(0, 200)}”${item.seq !== undefined ? ` · seq ${item.seq}` : ""}`)) : null),
+          section("issues", "问题", issues.length ? list(issues.slice(0, 8), (item, index) => h("li", { key: item.id || index }, String(item.text || ""))) : null),
+          section("next", "下一步", nextSteps.length ? list(nextSteps, (step, index) => h("li", { key: index }, step)) : null),
+          section("artifacts", "产出", artifacts.length ? list(artifacts, (item) => h("li", { key: item.id }, `${item.name || item.path || "artifact"}${item.path ? ` · ${item.path}` : ""}`)) : null),
+          section("subtasks", "子任务", subtasks.length ? list(subtasks, (item) => h("li", { key: item.id }, `${item.done ? "☑" : "☐"} ${item.text || ""}`)) : null),
+          section("timeline", "评论与历史", timeline.length ? list(timeline, (item) => item) : h("p", null, "暂无评论或历史。")),
+          section("relations", "关系与属性",
+            (relations.length || blocked.length || task.dueDate || task.projectId) ? h(React.Fragment, null,
+              blocked.length ? h("p", null, `前置：${blocked.map((entry) => `${entry.title || entry.id} (${entry.status || "?"})`).join("、")}`) : null,
+              relations.length ? h("p", null, `关系：${relations.map((entry) => `${entry.type || "relation"}:${entry.taskId || entry.targetId || ""}`).join("、")}`) : null,
+              task.dueDate ? h("p", null, `截止：${task.dueDate}`) : null,
+              task.projectId ? h("p", null, `项目：${task.projectId}`) : null,
+              task.origin ? h("p", null, `来源：${task.origin} · 创建者：${task.createdBy && task.createdBy.kind ? task.createdBy.kind : "—"} · 更新者：${task.updatedBy && task.updatedBy.kind ? task.updatedBy.kind : "—"}`) : null,
+              task.legacyRefs && task.legacyRefs.length ? h("p", null, `旧账本：${task.legacyRefs.map((ref) => `${ref.system}:${ref.id}`).join("、")}`) : null) : h("p", null, "无附加关系。")),
+          section("comment", "添加评论",
+            h("form", { onSubmit: async (event) => {
+              event.preventDefault();
+              if (!note.trim() || sending) return;
+              setSending(true);
+              const ok = await onComment(task, note);
+              if (ok) setNote("");
+              setSending(false);
+            } },
+              h("textarea", { className: "km-select", style: { width: "100%", minHeight: "68px" }, value: note, onChange: (event) => setNote(event.target.value), "aria-label": "评论内容", maxLength: 4000, placeholder: "写下补充或验收意见…" }),
+              h("button", { type: "submit", className: "km-btn", disabled: sending || !note.trim() || task.trashedAt !== undefined }, sending ? "添加中…" : "添加评论")))));
     }
 
     function Toolbar({ query, setQuery, blockedOnly, setBlockedOnly, sortBy, setSortBy, workspaceFilter, setWorkspaceFilter, workspaces }) {
@@ -256,6 +345,27 @@ window.__ModuleLoader__.load({
           setToast(`未移动：${error instanceof Error ? error.message : String(error)}`);
         } finally { setBusy(false); }
       };
+      const toggleChecklist = async (task, item) => {
+        if (busy) return;
+        setBusy(true);
+        try {
+          await requestJson("/task-center/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.checklist", payload: { id: task.id, ifVersion: task.version, action: item.checked ? "uncheck" : "check", itemId: item.id } }) });
+          setToast(`验收项已${item.checked ? "取消勾选" : "勾选"}：${item.text}`);
+          await load(true);
+        } catch (error) { setToast(`验收项更新失败：${error instanceof Error ? error.message : String(error)}`); }
+        finally { setBusy(false); }
+      };
+      const addComment = async (task, body) => {
+        if (busy) return false;
+        setBusy(true);
+        try {
+          await requestJson("/task-center/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.comment_add", payload: { id: task.id, ifVersion: task.version, body } }) });
+          setToast("评论已添加。");
+          await load(true);
+          return true;
+        } catch (error) { setToast(`评论未添加：${error instanceof Error ? error.message : String(error)}`); return false; }
+        finally { setBusy(false); }
+      };
       const onDragStart = (event, task) => { setDragging(task.id); try { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.effectAllowed = "move"; } catch { /* ignore */ } };
       const onDrop = async (event, status) => { event.preventDefault(); setDropTarget(null); const id = dragging || event.dataTransfer.getData("text/plain"); setDragging(null); const task = tasks.find((candidate) => candidate.id === id); if (task && task.status !== status) await moveTask(task, status); };
       const focusTask = focusId ? tasks.find((task) => task.id === focusId) : null;
@@ -326,7 +436,7 @@ window.__ModuleLoader__.load({
         h("nav", { className: "km-tabs", role: "tablist", "aria-label": "任务视图" }, columns),
         h(Toolbar, { query, setQuery, blockedOnly, setBlockedOnly, sortBy, setSortBy, workspaceFilter, setWorkspaceFilter, workspaces }),
         state.loading ? null : body,
-        focusTask ? h(DetailDrawer, { task: focusTask, tasks, busy, onClose: () => setFocusId(null), onMove: moveTask }) : null,
+        focusTask ? h(DetailDrawer, { task: focusTask, tasks, busy, onClose: () => setFocusId(null), onMove: moveTask, onChecklist: toggleChecklist, onComment: addComment }) : null,
         toast ? h("div", { className: "km-toast", role: "status" }, toast) : null);
     }
 

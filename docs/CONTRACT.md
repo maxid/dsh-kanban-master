@@ -51,6 +51,7 @@ Base: `http://<DSH host>/task-center/api`。响应为 JSON（除 `/events`）。
 | `task.move` | `id`, `ifVersion`, `to`（Task v3 status）；可选服务调用可传 `{actorKind:"user"|"agent"|"system"}`（HTTP 端点固定视为 `user`） | 移动后的 TaskV3。状态机见 `task-v3.ts`：`backlog→todo|canceled`、`todo→in_progress|backlog|canceled`、`in_progress→in_review|todo|canceled`、`in_review→in_progress|todo|done|canceled|archived`、`done→archived|todo`、`canceled→archived|todo`、`archived→∅`。`done` 只有 `actorKind:"user"` 可以设置 |
 | `task.claim` | `id`, `ifVersion`, `workspaceId`, `sessionId` | claim 后的 TaskV3。只有同 workspace 的 `todo` 可以 claim；已有他人 claim → 409 `claim-held` |
 | `task.comment_add` | `id`, `ifVersion`, `body`（非空）；可选 `sessionId`（agent 调用时） | 更新后的 TaskV3（`comments` 追加 `{id, body, author, createdAt}`） |
+| `task.checklist` | `id`, `ifVersion`, `action`（`add`/`check`/`uncheck`）；`items?`（add，1..10 条 ≤200 字）、`itemId?`（check/uncheck）、`note?`（≤400） | 更新后的 TaskV3；勾选不会改变 status，archived 不可写 |
 | `task.delete` | `id`, `ifVersion` | 软删除后的 TaskV3：设置 `trashedAt`（不物理删除） |
 
 ### 错误码

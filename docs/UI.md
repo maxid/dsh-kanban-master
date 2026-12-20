@@ -37,3 +37,12 @@
 - SK 旧浏览器工作流没有逐条迁移，只新增权威 Chrome 工作流覆盖本任务检查点。
 - 仅中文文案与单页视图；i18n/a11y/theme 全量检查属于 INT-310。
 - 未接入 SSE；刷新只在初始/命令后。
+
+
+## INT-307 详情抽屉增强
+
+- 详情抽屉现在包含：目标与来源会话（goal/primarySessionId/sessions/seqEnd/创建更新时间）、验收（acceptanceCriteria + DoD checklist + 最近执行报告）、执行配置（模型/preset/permission/isolation/branch/cron/nextRunAt/lastSkipReason）、执行记录（outcome/attempt/continuationRound/session/start/end/error/report）、分支/worktree、证据/问题/下一步/产出/子任务、评论与历史合并时间线、关系与属性、锁定字段 chips、`completionBasis:"ai-suggestion"` 的「AI 建议 · 待人工确认」标记与 review.requiresHuman。
+- 验收 checklist 可直接在抽屉勾选/取消：`POST /command task.checklist`（id + ifVersion）；底部表单 `task.comment_add`（id + ifVersion）；都经 `taskCenter` 的版本检查，成功后 reload state，失败显示 toast（包含版本冲突信息）。
+- 键盘：打开抽屉 focus 到关闭按钮；Escape 关闭；Tab 焦点循环限制在抽屉内；role=dialog aria-modal；390px 窄屏抽屉宽度不超过视口且不水平溢出。
+- `tests/ui-browser.test.mjs` 新增第 2 个 Chrome 用例：观察型任务（goal/evidence/issues/artifacts/checklist/comments/history/completionBasis）、执行型任务（model/preset/permission/isolation/branch/execution report）均完整展示并可操作；勾选 checklist 使 version 1→2，comment 2→3；直接服务端写入使 UI ifVersion  stale → 点「移至 进行中」得到 toast 的版本冲突反馈；Escape、focus、Tab trap、390px 布局通过；所有请求同源（无外部 URL）。`npm test` 78/78。
+- 仍未接入：run/stop/续跑按钮依赖 ExecutionEngine backend 装配（INT-301 backend 尚为可注入接口）；完整 diff 查看只在数据存在时展示摘要。
