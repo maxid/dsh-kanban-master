@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - INT-314 清单2补口：planGroups 全局轮转公平分配+跨组 workspace/model 上限；tests 新 1 项、npm test 133/133。
 - INT-314 补口：TaskCenterService group.create/update/cancel/plan；看板多选 checkbox + 串行/并行执行 buttons；维护执行组进度展示；tests/group-commands + Chrome 第8例；npm test 132/132。仍无 UI pause/cancel 与 plan blocked 详情。
 - INT-319：Engine continuation 使用 planResume prompt + execution.checkpoint 持久；no-work 不调 backend 直接 succeeded+in_review；tests/engine-handoff.test.mjs 2 项、npm test 129/129。
+- DOC-05 内容评审补口：docs/DOC-05-CONTENT-REVIEW.md 覆盖全部中英页面、术语表、关键事实一致性；声明无人类内容负责人签字。
 - INT-401 清单1/2补口：external-sync.ts ExternalAdapter + syncExternalItems（externalKey 幂等、mapping、locked字段保护、失败不写、凭据不落账本）；tests/external-sync 2 项、npm test 141（140 pass/1 skip）。仍无真实 provider HTTP 客户端/UI。
 - INT-404 清单1/3补口：npm test 139 tests(138 pass/1 skip)、CI b1e94d0 success；license-checker summary（docs/license-summary.txt）+ audit 0；报告补口。
 - INT-315 真实宿主重启恢复补口：RunSupervisor.reconcile 先 await service.ready（修复 reorder 后 ledger 未加载链中断）；隔离 DSH 0.3.0-rc.4 重启后 running→interrupted/waitingForHuman/history run_interrupted/lease clear，task.retry_continue 走真实新 execution→agents.create→无 provider/model failed；tests/run-supervisor 5 项、npm test 138 tests/137 pass/1 skip；docs/design/m3-host-validation.md。
