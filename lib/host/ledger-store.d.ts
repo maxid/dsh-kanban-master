@@ -1,17 +1,3 @@
-/**
- * Durable v3 ledger store (INT-201).
- *
- * The only public write path is `mutate`: it serializes all mutations, makes a
- * clone of the current ledger for the mutator, validates the result, backs up
- * the previous file and atomically replaces the ledger (temp file + fsync +
- * rename + directory fsync). A failed mutation or a failed write leaves both
- * the in-memory snapshot and the on-disk ledger unchanged.
- *
- * One host process is the single writer. The in-process queue plus the atomic
- * replacement is the equivalent single-writer coordination for that model;
- * a second host process must not open the same file (DSH runs one host).
- */
-import fs from "node:fs";
 import type { TaskV3 } from "../shared/task-v3.js";
 import { type TaskLedgerV3 } from "../shared/ledger-v3.js";
 export type LedgerListener = (ledger: TaskLedgerV3) => void;
@@ -40,7 +26,6 @@ export declare class LedgerTaskNotFoundError extends Error {
 }
 /** `ifVersion` uses exact equality (see ADR-0001): a stale write conflicts. */
 export declare function assertTaskVersion(task: Pick<TaskV3, "id" | "version">, ifVersion: number): void;
-declare function atomicWriteText(filePath: string, text: string): Promise<void>;
 export declare class LedgerStore {
     #private;
     readonly filePath: string;
@@ -69,4 +54,3 @@ export declare class LedgerStore {
 }
 /** Default ledger path under a resolved DSH home. */
 export declare function defaultLedgerPath(dshHome: string): string;
-export { atomicWriteText, fs as ledgerFs };
