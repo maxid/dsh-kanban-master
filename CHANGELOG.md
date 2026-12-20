@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- INT-312（部分）：`checkpoint.ts` deriveCheckpoint / hasNoRemainingWork / buildHandoffMessage / planResume（same-session·new-session·no-work 策略、redactSecrets、runId/attempt）；tests/checkpoint.test.mjs 4 项；未接真实 session 日志/ctx.agents.resume/ExecutionEngine。
 - INT-311（部分）：RunSupervisor lease（acquire/heartbeat/release/CAS ifVersion）、reconcile（adopt live / interrupt expired / autoResume 预算 / session-auto-resume 让渡 / history 审计）、graceful shutdown；tests/run-supervisor.test.mjs 4 项；未接 ExecutionEngine/index，无 checkpoint/nextRetryAt。
 - INT-310（部分）：统一 settings schema/默认值/严格校验 + `settings.get/update` 命令（ledger.settings.unified，串行并发、迁移兼容）；tests/settings.test.mjs 3 项；i18n/a11y/设置 UI 未完成。
 - INT-309（部分）：多形态入口——sidebarRightTabs 注册、sidebar.right.pane.tab 侧栏嵌入 BoardPage、conversation.session.header.utilities 页头按钮（layout.selectPanel）、shell.overlay 悬浮入口/轮询摘要；第 4 个 Chrome 用例通过、npm test 83/83。审批/便签/快聊/续做草稿/悬浮看板完整形态未迁入，清单仅 1、4 项。
