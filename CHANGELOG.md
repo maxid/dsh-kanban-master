@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- INT-404（部分）：全量 check 106/106、bench:ledger 1,000任务记录、npm audit 0、rehearsal、站点 build；M4 发布就绪报告与 0.1.0 release notes 草稿；多项 P0/P1 缺口明示，不可发布。
 - DOC-01：独立 site/ VitePress 1.6 站骨架，base=/dsh-kanban-master/，zh 根/en 双语，自定义暖纸主题、local search、dark mode；`npm run docs:build`；site 不在 npm tarball；内容占位待 DOC-02/03。
 - INT-402（部分）：`transfer.ts` JSON 导出 envelope / import 严格预览 / merge-replace 应用 + backup / CSV 导出 / 附件 metadata 校验与 sha256(5MiB cap)；tests 4 项、npm test 106/106；模板/二进制附件/UI/设置导出未做。
 - INT-315（部分）：`scripts/reliability-drill.mjs` + `docs/reliability-drill-results.json`，覆盖分类策略 11 类与 lease 过期恢复指标；`npm run drill:reliability`；无真实 DSH 中断恢复演练，未接 Engine。
