@@ -25,6 +25,7 @@ DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、agent 
 - [Execution Engine（INT-301）](./docs/EXECUTION.md)
 - [调度器说明（INT-302）](./docs/SCHEDULER.md)
 - [依赖门禁与人工等待（INT-303）](./docs/GATES.md)
+- [单仓库 Git 隔离（INT-304）](./docs/GIT-ISOLATION.md)
 - [M2 迁移演练报告](./docs/design/m2-migration-rehearsal.md) · [隔离宿主验证](./docs/design/m2-host-validation.md) · [回归差异](./docs/design/m2-regression-report.md)
 
 ## 环境要求
