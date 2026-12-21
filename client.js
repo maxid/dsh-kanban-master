@@ -34,6 +34,13 @@ window.__ModuleLoader__.load({
       "统一设置": "Unified settings", "最大并发": "Max concurrency", "默认权限": "Default permission", "默认隔离": "Default isolation", "扫描启用": "Scan enabled", "AI 预算": "AI budget", "数据存储位置": "Data path", "语言": "Language", "主题": "Theme", "模型": "Model",
     };
     const tr = (text) => uiLocale === "en" ? (I18N_EN[text] || text) : text;
+
+    const UI_STATE_KEY = "dsh-kanban-master.ui-state.v1";
+    function readUiState() {
+      try { const parsed = JSON.parse(localStorage.getItem(UI_STATE_KEY) || "null"); return parsed && typeof parsed === "object" ? parsed : {}; } catch { return {}; }
+    }
+    function writeUiState(value) { try { localStorage.setItem(UI_STATE_KEY, JSON.stringify(value)); } catch { /* storage unavailable */ } }
+    function readViewFromUrl() { try { return new URLSearchParams(window.location.search).get("view"); } catch { return null; } }
     const CSS = `
     .km-root { --km-ink:var(--dsw-alias-label-primary,#1f2328); --km-paper:var(--dsw-alias-bg-base,#ffffff); --km-panel:var(--dsw-alias-bg-layer-1,#ffffff); --km-rule:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-red:var(--dsw-alias-state-error-primary,#e5484d); --km-teal:var(--dsw-alias-brand-primary,#4d6bfe); --km-gold:var(--dsw-alias-state-warn-primary,#d9822b); --km-muted:var(--dsw-alias-label-secondary,#6b7280); --km-border:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-border-strong:var(--dsw-alias-border-l2,rgba(128,128,128,.4)); --km-inset:var(--dsw-bg-inset,rgba(128,128,128,.07)); --km-hover:var(--dsw-bg-hover,rgba(128,128,128,.12));
       min-height:100%; box-sizing:border-box; padding:20px 24px 58px; color:var(--km-ink); background:var(--km-paper); font-family:inherit; font-size:13px; line-height:1.45; }
@@ -521,13 +528,15 @@ window.__ModuleLoader__.load({
     }
 
     function BoardPage({ embedded = false } = {}) {
+      const initialUi = useMemo(() => readUiState(), []);
+      const queryView = readViewFromUrl();
       const [state, setState] = useState({ loading: true, error: null, ledger: null, revision: 0, workspaces: [] });
-      const [view, setView] = useState(() => (VIEWS.some(([id]) => id === new URLSearchParams(window.location.search).get("view")) ? new URLSearchParams(window.location.search).get("view") : "board"));
-      const [query, setQuery] = useState("");
-      const [blockedOnly, setBlockedOnly] = useState(false);
-      const [sortBy, setSortBy] = useState("updated");
-      const [workspaceFilter, setWorkspaceFilter] = useState("");
-      const [page, setPage] = useState(1);
+      const [view, setView] = useState(() => (VIEWS.some(([id]) => id === queryView) ? queryView : (VIEWS.some(([id]) => id === initialUi.view) ? initialUi.view : "board")));
+      const [query, setQuery] = useState(() => typeof initialUi.query === "string" ? initialUi.query : "");
+      const [blockedOnly, setBlockedOnly] = useState(() => initialUi.blockedOnly === true);
+      const [sortBy, setSortBy] = useState(() => ["updated", "priority", "title"].includes(initialUi.sortBy) ? initialUi.sortBy : "updated");
+      const [workspaceFilter, setWorkspaceFilter] = useState(() => typeof initialUi.workspaceFilter === "string" ? initialUi.workspaceFilter : "");
+      const [page, setPage] = useState(() => Number.isInteger(initialUi.page) && initialUi.page > 0 ? initialUi.page : 1);
       const [focusId, setFocusId] = useState(() => new URLSearchParams(window.location.search).get("task"));
       const [toast, setToast] = useState("");
       const [busy, setBusy] = useState(false);
@@ -593,6 +602,10 @@ window.__ModuleLoader__.load({
       const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
       useEffect(() => { if (page > pageCount) setPage(pageCount); }, [page, pageCount]);
       useEffect(() => { setPage(1); }, [query, blockedOnly, sortBy, workspaceFilter, view]);
+      useEffect(() => { writeUiState({ view, query, blockedOnly, sortBy, workspaceFilter, page }); }, [view, query, blockedOnly, sortBy, workspaceFilter, page]);
+      useEffect(() => {
+        if (state.ledger && workspaceFilter && !workspaces.some((ws) => ws.id === workspaceFilter)) setWorkspaceFilter("");
+      }, [state.ledger, workspaces, workspaceFilter]);
 
       const toggleSelect = (id) => setSelectedIds((ids) => ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id]);
       const createGroup = async (policy) => {

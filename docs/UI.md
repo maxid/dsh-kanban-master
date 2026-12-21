@@ -95,3 +95,11 @@
 - 执行动作按钮：立即执行 / 重试 / 续跑 / 继续并重置预算 → `km-btn km-btn-primary km-action-primary`（实心 accent + font-weight600），停止保持普通。
 - 测试：Chrome 新用例打开 t-ui-review → 点击主会话 link 设置 window.__kmOpenedSession；点击卡片会话 link；t-ui-todo 立即执行、t-ui-exec 续跑、t-ui-retry 重试的 button class 都含 km-btn-primary。npm test 152/151/1 skip。
 - 未在真实 DSH 中点击会话链接验证（fixture uiWorkspace mock 已测；官方服务名参考 dsh-taskboard 的 ctx.get('uiWorkspace')）。
+
+## UI 选择持久化（INT-323）
+
+- 用户反馈：切回任务看板时项目选项被重新初始化，其它控件也可能重置。
+- `client.js` 新增 `UI_STATE_KEY = "dsh-kanban-master.ui-state.v1"`、`readUiState()`/`writeUiState()`，把 BoardPage 的 `view / query / blockedOnly / sortBy / workspaceFilter / page` 写入 `localStorage`；首次渲染从 storage 恢复，URL 的 `?view=` 仍优先（便于链接直达）。
+- 恢复时校验：view 必须在 VIEWS 内；sortBy 必须 updated/priority/title；page 必须正整数；workspaceFilter 在首次加载 ledger 后若已不在当前工作区列表（host workspaces ∪ tasks workspace ids）则自动清空。
+- 测试：新 Chrome 用例设置 workspaceFilter=ws-ui、query=Gamma、sortBy=title、blockedOnly=true、view=项目 → page.reload 后四项和 tab 都恢复；清空 workspaceFilter 后再次 reload 仍为 ""，query 保持 Gamma。`npm test` 153 tests / 152 pass / 1 skip。
+- 限制：持久化只针对这些筛选/视图状态；`selectedIds`、打开中的详情、滚动位置不持久化；localStorage 是每浏览器 profile 的。

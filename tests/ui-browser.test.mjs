@@ -707,3 +707,35 @@ test("Chrome: task sessions link to DSH navigation and execution action buttons 
     await page.keyboard.press("Escape");
   }
 });
+
+test("Chrome: board view, workspace filter, search, blocked-only and sort survive leaving/re-entering", async (t) => {
+  const fixture = await startFixture(t, [{ id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" }]);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-column").first().waitFor();
+  await page.getByLabel("按工作区筛选").selectOption("ws-ui");
+  await page.getByLabel("搜索任务").fill("Gamma");
+  await page.getByLabel("排序").selectOption("title");
+  await page.locator("label.km-toggle input").check();
+  await page.getByRole("tab", { name: "项目" }).click();
+  await page.getByRole("tab", { name: "项目" }).waitFor();
+  // Reload simulates leaving and re-entering the main panel (BoardPage unmount/remount).
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByLabel("按工作区筛选").waitFor();
+  assert.equal(await page.getByLabel("按工作区筛选").inputValue(), "ws-ui");
+  assert.equal(await page.getByLabel("搜索任务").inputValue(), "Gamma");
+  assert.equal(await page.getByLabel("排序").inputValue(), "title");
+  assert.equal(await page.locator("label.km-toggle input").isChecked(), true);
+  assert.equal(await page.getByRole("tab", { name: "项目" }).getAttribute("aria-selected"), "true");
+  await page.getByLabel("按工作区筛选").selectOption("");
+  await page.getByRole("tab", { name: "看板" }).click();
+  await page.locator(".km-column").first().waitFor();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator(".km-column").first().waitFor();
+  assert.equal(await page.getByLabel("按工作区筛选").inputValue(), "");
+  assert.equal(await page.getByLabel("搜索任务").inputValue(), "Gamma");
+});
