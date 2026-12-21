@@ -64,6 +64,7 @@ interface InjectContext {
   tools?: ToolRegistryFace;
   systemPrompt?: SystemPromptFace;
   agents?: DshAgentsLike;
+  agentDefaultModel?: { currentSelection(): TaskV3["model"] };
   effect?: (callback: () => (() => void) | void, label?: string) => unknown;
   get?: (name: string) => unknown;
 }
@@ -129,7 +130,7 @@ export function apply(ctx: HostContext): void {
   ctx.effect?.(() => () => { void service.close(); }, "dsh-kanban-master: service lifetime");
 
   let activeWorkspaces: WorkspaceFace | undefined;
-  let registry: { get(id: string): { path?: string; attachSession?(id: string): Promise<void> } | undefined } | undefined;
+  let registry: { archivedSessionIds?: readonly string[]; get(id: string): { path?: string; attachSession?(id: string): Promise<void> } | undefined } | undefined;
   const workspacePathForTask = (task: TaskV3): string | undefined => {
     try {
       const workspacePath = activeWorkspaces?.get(task.workspaceId)?.path;
@@ -167,6 +168,17 @@ export function apply(ctx: HostContext): void {
     } catch { ctx.logger?.warn?.("[dsh-kanban-master] protocol section failed to register"); }
   });
 
+  // The desktop profile can load or replace its default model after agents.
+  // Keep tasks with an explicit model independent of that service's lifetime.
+  let defaultModel: InjectContext["agentDefaultModel"];
+  ctx.inject?.(["agentDefaultModel"], (modelCtx) => {
+    const service = modelCtx.agentDefaultModel;
+    defaultModel = service;
+    modelCtx.effect?.(() => () => {
+      if (defaultModel === service) defaultModel = undefined;
+    }, "dsh-kanban-master: default model");
+  });
+
   ctx.inject?.(["agents"], (agentCtx) => {
     const agents = agentCtx.agents;
     const testBackend = process.env.DSH_KANBAN_MASTER_TEST_BACKEND === "1";
@@ -174,11 +186,14 @@ export function apply(ctx: HostContext): void {
     try {
       const backend = testBackend ? createDeterministicTestExecutionBackend() : createDshExecutionBackend({
         agents: agents as DshAgentsLike,
-        getService: (name) => agentCtx.get?.(name),
+        getService: (name) => name === "agentDefaultModel"
+          ? defaultModel ?? agentCtx.get?.(name) ?? ctx.get?.(name)
+          : agentCtx.get?.(name),
         goals: () => {
-          try { return (agentCtx as unknown as { get?: (name: string) => unknown }).get?.("goals") as DshGoalsLike | undefined; }
+          try { return agentCtx.get?.("goals") as DshGoalsLike | undefined; }
           catch { return undefined; }
         },
+        isArchived: (sessionId) => registry?.archivedSessionIds?.includes(sessionId) ?? false,
         cwdForTask: (task) => {
           const root = task.isolation === "worktree" && task.workspacePath ? task.workspacePath : workspacePathForTask(task as TaskV3);
           if (!root) throw new Error("工作区路径不可用，请检查 DSH 工作区是否仍存在");
@@ -202,16 +217,38 @@ export function apply(ctx: HostContext): void {
         service, backend, maxConcurrent: 3, retryPolicy: DEFAULT_RETRY_POLICY,
         workspacePathForTask, gitIsolation: service.gitIsolation,
       });
-      const supervisor = new RunSupervisor({ service, engine, backend });
+      const supervisor = new RunSupervisor({
+        service, engine, backend,
+        async restoringSessions() {
+          const restoration = agentCtx.get?.("sessionAutoResume") as {
+            watch(signal: AbortSignal): AsyncIterable<{ items: { sessionId: string; status: string }[] }>;
+          } | undefined;
+          const pending = new Set<string>();
+          if (!restoration?.watch) return pending;
+          const abort = new AbortController();
+          try {
+            for await (const view of restoration.watch(abort.signal)) {
+              for (const item of view.items) {
+                if (["queued", "resuming", "awaiting-decision"].includes(item.status)) pending.add(item.sessionId);
+              }
+              break;
+            }
+          } finally { abort.abort(); }
+          return pending;
+        },
+      });
       engine.supervisor = supervisor;
       service.executionEngine = engine;
       const scheduler = new SchedulerService({ service, dispatch: (taskId) => engine.startTask(taskId, { scheduled: true }) });
       let stopGroups: (() => void) | undefined;
+      let recoveryTimer: ReturnType<typeof setInterval> | undefined;
       service.scheduler = scheduler;
       scheduler.start();
       if (typeof agentCtx.effect === "function") {
         agentCtx.effect(() => () => {
           stopGroups?.();
+          clearInterval(recoveryTimer);
+          engine.dispose();
           scheduler.dispose();
           if (service.scheduler === scheduler) delete service.scheduler;
           if (service.executionEngine === engine) delete service.executionEngine;
@@ -219,11 +256,23 @@ export function apply(ctx: HostContext): void {
       }
       void (async () => {
         await service.ready();
-        await supervisor.reconcile();
+        if (service.executionEngine !== engine) return;
         await engine.reconcile();
         if (service.executionEngine !== engine) return;
         engine.schedulePendingRetries();
         stopGroups = startGroupRunner(service, engine);
+        // A quick restart can precede lease expiry or the desktop's own restoration decision.
+        let checking = false;
+        recoveryTimer = setInterval(() => {
+          if (checking || service.executionEngine !== engine) return;
+          const outstanding = service.snapshot().tasks.some((task) => task.executions.some((run) =>
+            (run.outcome === "running" || (run.outcome === "queued" && run.lease)) && !engine.owns(String(run.id))));
+          if (!outstanding) return;
+          checking = true;
+          void engine.reconcile().catch((error) => ctx.logger?.warn?.(`[dsh-kanban-master] reconciliation failed: ${String(error)}`))
+            .finally(() => { checking = false; });
+        }, 10_000);
+        recoveryTimer.unref?.();
       })().catch((error) => ctx.logger?.warn?.(`[dsh-kanban-master] execution recovery failed: ${String(error)}`));
     } catch { ctx.logger?.warn?.("[dsh-kanban-master] execution engine wiring failed"); }
   });

@@ -12,10 +12,15 @@ export function eligibleForGroup(task: TaskV3): boolean {
 
 /** Imported or restored snapshots are data, not a request to resume a batch. */
 export function pauseRestoredWork(ledger: TaskLedgerV3): void {
+  if (ledger.settings) delete ledger.settings.progressPolicies;
   for (const group of readExecutionGroups(ledger)) {
     if (group.startedAt !== undefined && group.finishedAt === undefined && group.cancelledAt === undefined) group.paused = true;
   }
   for (const task of ledger.tasks) {
+    if (task.status === "in_progress" && !task.waitingForHuman) {
+      task.waitingForHuman = true;
+      task.waitingReason = "台账已恢复，请核对后手动继续。";
+    }
     if (task.execution?.mode === "scheduled") {
       delete task.execution.dispatchingRunAt;
       delete task.execution.queuedAt;

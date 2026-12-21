@@ -154,6 +154,20 @@ async function launch(t) {
 
 test("Chrome: unified task board shell, five columns, filters, paging, drag transitions, detail links and error recovery", async (t) => {
   const fixture = await startFixture(t);
+  const requests = [];
+  const pending = Promise.withResolvers();
+  const engine = new ExecutionEngine({ service: fixture.service, backend: {
+    async start(request) {
+      requests.push(request);
+      return { sessionId: "fresh-run", completion: pending.promise };
+    },
+  } });
+  fixture.service.executionEngine = engine;
+  await fixture.service.store.mutate("archived-source", (draft) => {
+    const todo = draft.tasks.find((task) => task.id === "t-ui-todo");
+    todo.primarySessionId = "archived-planning";
+    todo.createdBy = { kind: "agent", sessionId: "archived-planning" };
+  });
   const browser = await launch(t);
   if (browser === null) return;
   t.after(() => browser.close());
@@ -215,6 +229,13 @@ test("Chrome: unified task board shell, five columns, filters, paging, drag tran
   const after = await (await page.request.get(fixture.base + "/kanban-master/api/state")).json();
   assert.equal(after.ledger.tasks.find((task) => task.id === "t-ui-todo").status, "in_progress");
   assert.equal(after.ledger.tasks.find((task) => task.id === "t-ui-todo").version, todoBefore.version + 1);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].resumeSessionId, undefined);
+  const running = after.ledger.tasks.find((task) => task.id === "t-ui-todo");
+  assert.equal(running.primarySessionId, "archived-planning");
+  assert.equal(running.claimedBy, "fresh-run");
+  assert.equal(running.executions[0].sessionId, "fresh-run");
+  await page.locator('[data-task-id="t-ui-todo"] [aria-label="打开任务关联会话 fresh-run"]').waitFor();
 
   // Invalid drop (in_progress → done) is rejected by the state machine and surfaced as a toast.
   await page.evaluate(() => {
@@ -226,7 +247,10 @@ test("Chrome: unified task board shell, five columns, filters, paging, drag tran
     column.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
   });
   await page.waitForFunction(() => /未移动/.test(document.querySelector(".km-toast")?.textContent || ""));
-  assert.match(await page.locator(".km-toast").innerText(), /cannot move task/);
+  assert.match(await page.locator(".km-toast").innerText(), /执行|cannot move task/);
+  assert.equal(requests.length, 1);
+  pending.resolve({ ok: true });
+  await engine.waitForIdle();
 
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("super-kanban:open-task", { detail: { id: "t-ui-review" } })));
   await page.locator(".km-drawer").waitFor();
@@ -560,6 +584,21 @@ test("Chrome: workspace execution previews only eligible tasks and requires conf
   const bar = page.locator('[data-section="workspace-group-actions"]');
   await bar.waitFor();
   await bar.getByLabel("执行组工作区").selectOption("ws-ui");
+  const progress = bar.getByLabel("进行中自动执行");
+  await progress.selectOption("serial");
+  const auto = page.getByRole("dialog", { name: "核对自动执行" });
+  assert.match(await auto.innerText(), /中断最多自动恢复 3 次/);
+  assert.doesNotMatch(await auto.innerText(), /Gamma in progress|Retry exhausted task/);
+  assert.equal(fixture.service.snapshot().settings.progressPolicies, undefined);
+  await auto.getByRole("button", { name: "开启自动执行" }).click();
+  await page.waitForFunction(() => document.querySelector('[aria-label="进行中自动执行"]')?.value === "serial");
+  assert.equal(fixture.service.snapshot().settings.progressPolicies["ws-ui"], "serial");
+  await bar.getByLabel("执行组工作区").selectOption("ws-other");
+  assert.equal(await progress.inputValue(), "manual");
+  await bar.getByLabel("执行组工作区").selectOption("ws-ui");
+  await progress.selectOption("manual");
+  await page.waitForFunction(() => document.querySelector('[aria-label="进行中自动执行"]')?.value === "manual");
+  assert.deepEqual(fixture.service.snapshot().settings.progressPolicies, {});
   await bar.locator('[data-action="group-serial"]').click();
   const preview = page.getByRole("dialog", { name: "核对执行组" });
   await preview.waitFor();
@@ -950,7 +989,7 @@ test("Chrome: project scan, scoped task defaults, prerequisites, scheduling and 
   assert.equal((await fixture.service.getTask(row.id)).data.trashedAt, undefined);
 });
 
-test("Chrome: maintenance import/export panel downloads JSON+CSV and merges a legacy taskboard ledger", async (t) => {
+test("Chrome: maintenance exports JSON and CSV, rejects third-party data and merges native JSON", async (t) => {
   const fixture = await startFixture(t, [{ id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" }]);
   const browser = await launch(t);
   if (browser === null) return;
@@ -962,16 +1001,27 @@ test("Chrome: maintenance import/export panel downloads JSON+CSV and merges a le
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "导出 JSON" }).click()]);
   const jsonPath = await download.path(); assert.ok(jsonPath); const envelope = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
   assert.equal(envelope.format, "dsh-kanban-master/export@1"); assert.ok(envelope.ledger.tasks.length >= 41);
+  const taskCount = envelope.ledger.tasks.length;
   const [csvDownload] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "导出 CSV" }).click()]);
   const csvPath = await csvDownload.path(); assert.ok(csvPath); assert.match(fs.readFileSync(csvPath, "utf8"), /id,title,status/);
 
-  const legacy = { schemaVersion: 1, revision: 3, tasks: [{ id: "t-ui-imported", title: "Imported via legacy UI", status: "todo", urgency: "normal", workspaceId: "ws-ui", description: "from old taskboard", priority: "P1", blocked: false, tags: [], comments: [], executions: [] }] };
-  await page.getByLabel("选择导入文件").setInputFiles({ name: "legacy-taskboard.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(legacy)) });
+  const confirm = page.getByRole("button", { name: "确认导入" });
+  await page.getByLabel("导入 JSON 内容").fill(JSON.stringify({ schemaVersion: 1, revision: 1, tasks: [] }));
   await page.getByRole("button", { name: "预览导入" }).click();
-  await page.getByText(/待导入 1 张.*新增 1/).waitFor();
-  await page.getByRole("button", { name: "确认导入" }).click();
+  await page.getByText(/无法导入.*Kanban Master/).waitFor();
+  assert.ok(await confirm.isDisabled());
+  envelope.ledger.tasks = [{ ...envelope.ledger.tasks[0], id: "t-ui-imported", title: "Imported native task" }];
+  await page.getByLabel("选择导入文件").setInputFiles({ name: "kanban.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(envelope)) });
+  await page.getByLabel("导入模式").selectOption("replace");
+  await page.getByRole("button", { name: "预览导入" }).click();
+  await page.getByText(new RegExp(`替换模式：待导入 1 张.*移除 ${taskCount}$`)).waitFor();
+  await page.getByLabel("导入模式").selectOption("merge");
+  assert.ok(await confirm.isDisabled());
+  await page.getByRole("button", { name: "预览导入" }).click();
+  await page.getByText(/合并模式：待导入 1 张.*新增 1/).waitFor();
+  await confirm.click();
   await page.locator(".km-toast", { hasText: "已导入" }).waitFor();
-  for (let i = 0; i < 200 && !fixture.service.snapshot().tasks.some((task) => task.id === "t-ui-imported"); i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(fixture.service.snapshot().tasks.length, taskCount + 1);
   assert.equal(fixture.service.snapshot().tasks.some((task) => task.id === "t-ui-imported"), true);
 });
 
@@ -1043,9 +1093,53 @@ test("Chrome: in-review detail wraps long tokens without horizontal overflow and
 });
 
 
+test("Chrome: dragging backlog to In progress starts a fresh session and never accepts an external text drop", async (t) => {
+  const { service, base } = await startFixture(t);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const { data: task } = await service.dispatch("task.create", {
+    title: "Plan to run", workspaceId: "ws-ui", status: "backlog",
+  }, { actorKind: "agent", sessionId: "old-plan" });
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  page.setDefaultTimeout(5000);
+  await page.goto(base + "/");
+  const card = page.locator(`.km-card[data-task-id="${task.id}"]`);
+  const lane = page.locator('[data-lane="in_progress"]');
+  await card.waitFor();
+  await card.dragTo(lane);
+  await page.locator(".km-toast", { hasText: "执行操作未完成" }).waitFor();
+  assert.equal((await service.getTask(task.id)).data.status, "backlog", "no backend means no fake move");
+  const requests = [];
+  const pending = Promise.withResolvers();
+  service.executionEngine = new ExecutionEngine({ service, backend: {
+    async start(request) { requests.push(request); return { sessionId: "new-agent", completion: pending.promise }; },
+  } });
+  await lane.evaluate((el, id) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData("text/plain", id);
+    el.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+  }, task.id);
+  await card.dragTo(lane);
+  await lane.locator(`[data-task-id="${task.id}"]`).waitFor();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].resumeSessionId, undefined);
+  assert.equal((await service.getTask(task.id)).data.claimedBy, "new-agent");
+  await card.getByRole("button", { name: "Plan to run" }).click();
+  await page.getByRole("button", { name: "打开来源会话 old-plan" }).waitFor();
+  await page.getByRole("button", { name: "打开主会话 new-agent" }).waitFor();
+  pending.resolve({ ok: true });
+  await service.executionEngine.waitForIdle();
+});
+
 test("Chrome: task sessions link to DSH navigation and execution action buttons are primary", async (t) => {
   const fixture = await startFixture(t);
-  await fixture.service.store.mutate("ui-retry-visible", (draft) => { const row = draft.tasks.find((x) => x.id === "t-ui-retry"); row.waitingForHuman = false; });
+  await fixture.service.store.mutate("ui-retry-visible", (draft) => {
+    draft.tasks.find((x) => x.id === "t-ui-retry").waitingForHuman = false;
+    const task = draft.tasks.find((x) => x.id === "t-ui-exec");
+    task.primarySessionId = "sess-deleted";
+    Object.assign(task.executions[0], { resumeSessionId: "sess-deleted", model: { provider: "host", model: "default" } });
+  });
   const browser = await launch(t);
   if (browser === null) return;
   t.after(() => browser.close());
@@ -1053,7 +1147,7 @@ test("Chrome: task sessions link to DSH navigation and execution action buttons 
   t.after(() => page.close());
   await page.goto(fixture.base + "/?task=t-ui-review", { waitUntil: "domcontentloaded" });
   await page.locator(".km-drawer").waitFor();
-  await page.getByRole("button", { name: "打开主会话 sess-ui-review" }).click();
+  await page.getByRole("button", { name: "打开来源会话 sess-ui-review" }).click();
   await page.waitForFunction(() => window.__kmOpenedSession === "sess-ui-review");
   await page.locator(".km-drawer").waitFor({ state: "detached" });
 
@@ -1068,6 +1162,12 @@ test("Chrome: task sessions link to DSH navigation and execution action buttons 
     await page.locator(".km-drawer").waitFor();
     const cls = await page.locator(`[data-action="${action}"]`).getAttribute("class");
     assert.match(cls || "", /km-btn-primary/, `${action} should be a primary action button (${id}); card link was ${label}`);
+    if (id === "t-ui-exec") {
+      assert.match(await page.locator('[data-section="executions"]').innerText(), /模型 host\/default.*已在新会话续跑/s);
+      assert.ok(await page.getByRole("button", { name: "打开来源会话 sess-deleted" }).isVisible());
+      await page.getByRole("button", { name: "打开主会话 sess-exec-1" }).click();
+      await page.waitForFunction(() => window.__kmOpenedSession === "sess-exec-1");
+    }
     await page.keyboard.press("Escape");
   }
 });

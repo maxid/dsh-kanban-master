@@ -20,6 +20,10 @@ test("error classifier maps transient/context/infrastructure/config/user/no-prog
   assert.equal(classifyError("maxGoalRounds exhausted"), "context");
   assert.equal(classifyError("no progress for 3 turns"), "no_progress");
   assert.equal(classifyError("permission denied: preset corrupt"), "config_permission");
+  const missing = planRetry(task(), 'UNKNOWN: agent "id" has no provider/model: set AgentOptions.provider and AgentOptions.model or record a model selection');
+  assert.equal(missing.category, "config_permission");
+  assert.match(missing.waitingReason, /默认模型.*统一设置/);
+  assert.equal(classifyError('NO_ADAPTER: no adapter registered for provider "unknown"'), "config_permission");
   assert.equal(classifyError("user cancelled"), "user_cancel");
   assert.equal(classifyError("host restarted"), "infrastructure");
   assert.equal(classifyError("weird unknown"), "unknown");

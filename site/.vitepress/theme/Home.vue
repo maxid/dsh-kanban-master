@@ -69,13 +69,6 @@ const steps = computed(() => [
       </div>
     </section>
 
-    <section class="migration">
-      <div>
-        <h2>{{ t('已经在用旧看板？', 'Already using a board?') }}</h2>
-        <p>{{ t('先预览 Taskboard 和 Super Kanban 的迁移结果，再决定是否导入。', 'Preview the migration from Taskboard and Super Kanban before importing anything.') }}</p>
-      </div>
-      <a :href="guide('migration')">{{ t('查看迁移步骤', 'Migration guide') }} →</a>
-    </section>
   </main>
 </template>
 
@@ -85,7 +78,7 @@ const steps = computed(() => [
 .km-home::after { content:""; position:absolute; inset:0 0 auto; height:840px; z-index:-1; background:radial-gradient(ellipse 48% 30% at 50% 18%,var(--vp-c-bg) 40%,transparent), radial-gradient(ellipse 72% 50% at 50% 69%,var(--km-glow),transparent); }
 .km-home section { max-width:1104px; margin:auto; }
 .intro { padding:clamp(55px,6vw,98px) 0 44px; text-align:center; }
-.eyebrow,.actions,.switcher,.switcher button,.actions a,figcaption,.migration { display:flex; align-items:center; justify-content:center; }
+.eyebrow,.actions,.switcher,.switcher button,.actions a,figcaption { display:flex; align-items:center; justify-content:center; }
 .eyebrow { gap:10px; color:var(--vp-c-text-2); font-size:14px; font-weight:550; }
 .eyebrow span:not(.mark) { color:var(--vp-c-divider); }
 .mark { width:8px; height:8px; background:#10ad78; border-radius:50%; box-shadow:0 0 0 4px #10ad781c; }
@@ -93,8 +86,8 @@ h1 { margin:20px 0 18px; font-size:clamp(40px,5.35vw,76px); line-height:1.16; le
 em { font-style:normal; color:var(--vp-c-brand-1); white-space:nowrap; }
 .lead { max-width:34em; margin:auto; color:var(--vp-c-text-2); line-height:1.8; font-size:clamp(16px,1.45vw,19px); text-wrap:balance; }
 .actions { gap:12px; margin-top:26px; }
-.actions a,.migration a { background:var(--vp-c-bg); padding:0 23px; border:1px solid var(--vp-c-divider); border-radius:10px; height:46px; font-size:15px; font-weight:600; box-shadow:0 2px 3px #101a3608; }
-.actions a:hover,.migration a:hover { border-color:var(--vp-c-brand-1); color:var(--vp-c-brand-1); }
+.actions a { background:var(--vp-c-bg); padding:0 23px; border:1px solid var(--vp-c-divider); border-radius:10px; height:46px; font-size:15px; font-weight:600; box-shadow:0 2px 3px #101a3608; }
+.actions a:hover { border-color:var(--vp-c-brand-1); color:var(--vp-c-brand-1); }
 .actions .install { gap:16px; background:var(--vp-c-brand-3); color:white; border-color:transparent; box-shadow:0 3px 9px #2d50db2e,inset 0 1px 0 #ffffff38; }
 .actions .install:hover { background:#294ac9; color:white; }
 .install span { font-size:20px; }
@@ -107,7 +100,7 @@ em { font-style:normal; color:var(--vp-c-brand-1); white-space:nowrap; }
 .frame img { width:100%; height:auto; }
 figcaption { justify-content:space-between; gap:12px; padding:16px 4px; color:var(--vp-c-text-2); font-size:14px; }
 figcaption a { color:var(--vp-c-brand-1); white-space:nowrap; font-weight:600; }
-.workflow { padding:84px 0; }
+.workflow { padding-top:84px; }
 h2 { font-size:clamp(25px,3vw,38px); font-weight:690; line-height:1.35; letter-spacing:-.04em; text-wrap:balance; }
 .steps { display:grid; grid-template-columns:repeat(3,1fr); gap:44px; margin-top:40px; }
 .steps a { border-top:1px solid var(--vp-c-divider); padding-top:22px; }
@@ -115,10 +108,7 @@ h2 { font-size:clamp(25px,3vw,38px); font-weight:690; line-height:1.35; letter-s
 .number { font:600 14px var(--vp-font-family-mono); color:var(--vp-c-brand-1); }
 h3 { margin-top:22px; font-size:21px; font-weight:640; letter-spacing:-.025em; }
 h3 span { float:right; color:var(--vp-c-brand-1); }
-.steps p,.migration p { margin-top:12px; font-size:15px; line-height:1.85; color:var(--vp-c-text-2); }
-.migration { justify-content:space-between; gap:24px; padding:42px; background:var(--vp-c-bg-soft); border-radius:18px; }
-.migration h2 { font-size:26px; }
-.migration a { line-height:44px; white-space:nowrap; }
+.steps p { margin-top:12px; font-size:15px; line-height:1.85; color:var(--vp-c-text-2); }
 @media (max-width:760px) {
   .intro { padding:48px 0 34px; }
   h1 { font-size:clamp(34px,10vw,52px); line-height:1.22; }
@@ -131,11 +121,10 @@ h3 span { float:right; color:var(--vp-c-brand-1); }
   .frame { padding:4px; border-radius:14px; }
   .frame a { border-radius:10px; }
   .frame img { min-width:740px; max-width:none; }
-  figcaption,.migration { flex-direction:column; align-items:start; }
-  .workflow { padding:42px 0; }
+  figcaption { flex-direction:column; align-items:start; }
+  .workflow { padding-top:42px; }
   .steps { grid-template-columns:1fr; gap:24px; margin-top:24px; }
   h3 { margin-top:10px; }
-  .migration { padding:22px; }
 }
 @media (max-width:520px) {
   .frame .compact img { min-width:0; max-height:108vw; object-fit:cover; object-position:top; }

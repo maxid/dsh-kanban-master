@@ -60,14 +60,16 @@ Base: `http://<DSH host>/kanban-master/api`。响应为 JSON（除 `/events`）�
 | `task.retry_continue` | `id`, `ifVersion` | 仅最近 execution failed/interrupted/canceled：重置 retry budgets、清 waitingForHuman、version+1；若 engine 已装配则 engine.retry |
 | `task.execution_report` | `id`, `ifVersion`, `summary`, optional `changedFiles[]`, `checks[]`, `artifacts[]`, `risk` | 写最新 execution.report，version+1；无 execution→409 conflict |
 - `taskboard_execution_report` agent tool 新增可选 `taskId`：同一 session 持有多个任务时显式指定目标（仍要求 `claimedBy === sessionId`；未指定时沿用原选法）。
-| HTTP `GET /kanban-master/api/export?format=json|csv` | — | 下载导出（JSON 信封 / CSV） |
-| HTTP `POST /kanban-master/api/import/preview` | `input`（v3/旧 taskboard JSON 文本）, `mode`（merge/replace） | 不写入，返回 incoming/added/updated/unchanged/attachmentsOmitted |
+| HTTP `GET /kanban-master/api/export` | `format`（json/csv） | 下载导出（JSON 信封 / 只读 CSV 摘要） |
+| HTTP `POST /kanban-master/api/import/preview` | `input`（Kanban Master 导出 JSON 或 v3 台账备份）, `mode`（merge/replace） | 不写入，检查 `preview.ok`；成功返回 incomingTasks/added/updated/unchanged/removedCount/attachmentsOmitted |
 | HTTP `POST /kanban-master/api/import/apply` | 同上 | 应用导入（merge/replace），返回 added/updated/unchanged + backup 路径；owner-only |
 | `group.create` | `title`, `policy`, `workspaceId`（推荐：快照该工作区全部未删除/未取消/未归档任务）或 `taskIds[]`，`maxConcurrency?`, `gateOn?`, `onFailure?` | 创建 ExecutionGroup 写入 ledger.settings.executionGroups；带 `workspaceId` 时记录 workspaceId |
 | `group.update` | `id`, `patch`（title/taskIds/maxConcurrency/gateOn/onFailure/paused） | 更新持久组字段 |
 | `group.cancel` | `id` | 设置 paused + cancelledAt |
 | `group.plan` | — | 返回 planGroups 当前规划（state/progress/dispatch/running/blocked） |
-| `execution.start` | `id`, `ifVersion?` | 需要 service.executionEngine；先检查依赖门（manual gate：`blockedBy` 未满足→409 `dependency_blocked`）；启动 ExecutionEngine 队列（未装配→501 not-configured）。模型解析 task.model → settings.unified.model；permission 默认取 settings.defaultPermission |
+| `progress.preview` | `workspaceId` | 返回进行中可接管任务与已排队项，含 `id` 与 `version` |
+| `progress.update` | `workspaceId`, `policy`, `confirmed?` | 仅用户。`serial` 或 `parallel` 需传预览的有序 `{id, version}` 列表（允许空），已变化则 409；`manual` 暂停自动队列。策略保存在 `settings.progressPolicies` |
+| `execution.start` | `id`, `ifVersion?`, `promoteBacklog?` | 在新会话执行。待规划卡需要 `promoteBacklog: true` 和 `ifVersion`，转待办与入队为同一事务。依赖未满足→409 `dependency_blocked`；引擎未装配→501 `not-configured`。模型优先级：任务 → 统一设置 → DSH 默认模型。普通 `task.move` 只改状态；开启自动调度的工作区会在提交后检查进行中任务 |
 | `git.merge` | `id` | 把已准备的 worktree/镜像分支按仓库合并回主工作区（--no-ff；脏树/冲突逐仓返回，不改写） |
 | `git.cleanup` | `id` | 清理已准备的 worktree/镜像（脏 worktree 拒绝）；成功后清 task.branch/branches/repos |
 | `backup.list` | — | 返回 `backupDir` 与按时间排序的 `.bak.json` 备份路径 |

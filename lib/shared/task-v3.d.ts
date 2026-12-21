@@ -161,6 +161,8 @@ export interface TaskModelRef {
     model: string;
     reasoningEffort?: string;
 }
+/** A partially configured route must not hide a usable default. */
+export declare function normalizeTaskModel(value: TaskModelRef | null | undefined): TaskModelRef | undefined;
 export interface TaskLegacyRef {
     system: "super-kanban" | "dsh-taskboard" | string;
     id: string;

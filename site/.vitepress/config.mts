@@ -13,14 +13,14 @@ function navigation(en: boolean) {
   const reference = item('开发参考', 'Reference', '/reference/')
   const architecture = item('架构', 'Architecture', '/architecture')
   const contribute = item('参与贡献', 'Contributing', '/contributing')
-  const migration = item('迁移旧看板', 'Migration', '/guide/migration')
   const sidebar = [
     { text: text('开始使用', 'Get started'), items: [
       start, item('安装插件', 'Installation', '/guide/installation'), item('第一张任务卡', 'Your first task', '/guide/getting-started'), tour,
     ] },
     { text: text('工作流程', 'Workflows'), items: [
       item('任务与工作区', 'Tasks and workspaces', '/guide/concepts'), item('执行与验收', 'Run and review', '/guide/execution'),
-      migration, item('回滚', 'Rollback', '/guide/rollback'), item('已知限制', 'Limitations', '/guide/limitations'),
+      item('导入与导出', 'Import and export', '/guide/transfer'), item('备份与恢复', 'Backup and restore', '/guide/backups'),
+      item('已知限制', 'Limitations', '/guide/limitations'),
     ] },
     { text: text('开发参考', 'Reference'), items: [
       reference, item('HTTP API', 'HTTP API', '/reference/api'), item('Agent 工具', 'Agent tools', '/reference/tools'),
@@ -28,7 +28,7 @@ function navigation(en: boolean) {
     ] },
   ]
   return {
-    nav: [start, tour, migration, reference],
+    nav: [start, tour, reference],
     sidebar,
     outline: { level: [2, 3] as [number, number], label: text('本页目录', 'On this page') },
     docFooter: { prev: text('上一页', 'Previous'), next: text('下一页', 'Next') },

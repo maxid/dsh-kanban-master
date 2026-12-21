@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { TaskCenterService } from "./task-center.js";
 import type { ExecutionBackend, ExecutionEngine } from "./execution.js";
 import { assertTaskVersion } from "./ledger-store.js";
+import { markInterruption } from "./progress.js";
 
 export interface RunLease {
   id: string; ownerInstance: string; acquiredAt: number; heartbeatAt: number;
@@ -15,6 +16,8 @@ export interface RunSupervisorOptions {
   maxAutoResumes?: number;
   /** DSH's own session-auto-resume is enabled: we must not start a second resumer */
   sessionAutoResume?: boolean;
+  /** A desktop may be restoring or waiting for a decision on just some sessions. */
+  restoringSessions?: () => Promise<Set<string>>;
 }
 export interface ReconcileReport {
   adopted: string[]; interrupted: string[]; resumed: string[]; skipped: string[];
@@ -37,6 +40,7 @@ export class RunSupervisor {
   readonly #now: () => number;
   readonly #maxAutoResumes: number;
   readonly #sessionAutoResume: boolean;
+  readonly #restoringSessions?: RunSupervisorOptions["restoringSessions"];
 
   constructor(options: RunSupervisorOptions) {
     this.service = options.service; this.engine = options.engine;
@@ -45,6 +49,7 @@ export class RunSupervisor {
     this.leaseMs = options.leaseMs ?? 30_000; this.#now = options.now ?? (() => Date.now());
     this.#maxAutoResumes = options.maxAutoResumes ?? 3;
     this.#sessionAutoResume = options.sessionAutoResume ?? false;
+    this.#restoringSessions = options.restoringSessions;
   }
 
   /** Acquire the execution lease atomically. With ifVersion the task version is CAS-checked too. */
@@ -97,33 +102,43 @@ export class RunSupervisor {
     const snapshot: any = this.service.snapshot();
     const running: Array<{ taskId: string; execution: any }> = [];
     for (const task of snapshot.tasks ?? []) for (const execution of task.executions ?? []) {
-      if (execution?.outcome === "running") running.push({ taskId: task.id, execution });
+      if (execution?.outcome === "running" && !this.engine?.owns?.(execution.id)) running.push({ taskId: task.id, execution });
     }
+    const restoring = running.length ? await this.#restoringSessions?.() : undefined;
+    const foreign = (lease?: RunLease) => lease && lease.ownerInstance !== this.ownerInstance && lease.expiresAt > this.#now();
     for (const { taskId, execution } of running) {
       const lease = execution.lease as RunLease | undefined;
-      if (lease && lease.ownerInstance !== this.ownerInstance && lease.expiresAt > this.#now()) { report.skipped.push(execution.id); continue; }
+      if (foreign(lease) || restoring?.has(execution.sessionId)) { report.skipped.push(execution.id); continue; }
       let alive = false;
-      try { alive = this.backend?.isAlive ? await this.backend.isAlive(String(execution.sessionId)) : false; } catch { alive = false; }
+      try { alive = this.backend?.isAlive ? await this.backend.isAlive(String(execution.sessionId)) : false; }
+      catch { report.skipped.push(execution.id); continue; }
       if (alive) {
-        await this.service.store.mutate("run.adopted", (draft: any) => {
+        const adopted = await this.service.store.mutate("run.adopted", (draft: any) => {
           const found = locate(draft, execution.id); if (found === undefined || found.execution.outcome !== "running") return;
+          if (foreign(found.execution.lease) || this.engine?.owns?.(execution.id)) return;
           const now = this.#now(); const old = found.execution.lease as RunLease | undefined;
           found.execution.lease = { id: `lease_${randomUUID().slice(0, 12)}`, ownerInstance: this.ownerInstance, acquiredAt: now, heartbeatAt: now, expiresAt: now + this.leaseMs, generation: Number(old?.generation ?? 0) + 1 };
           found.task.history = [...(found.task.history ?? []), { kind: "run_adopted", by: this.ownerInstance, at: now, note: `adopted ${execution.id} session ${execution.sessionId ?? "?"}` }];
+          return { title: String(found.task.title) };
         });
+        if (!adopted.result) continue;
+        this.engine?.adopt?.(execution.id, taskId, execution.sessionId, execution.fromSeq, adopted.result.title);
         report.adopted.push(execution.id); continue;
       }
-      await this.service.store.mutate("run.interrupted", (draft: any) => {
+      const interrupted = await this.service.store.mutate("run.interrupted", (draft: any) => {
         const found = locate(draft, execution.id); if (found === undefined || found.execution.outcome !== "running") return;
+        if (foreign(found.execution.lease) || this.engine?.owns?.(execution.id)) return;
         const now = this.#now(); found.execution.outcome = "interrupted"; found.execution.endedAt = now;
         found.execution.errorMessage = "host restarted or execution session is no longer alive";
         found.execution.errorCategory = "host-interrupted";
         delete found.execution.lease;
         if (found.task.claimedBy === found.execution.sessionId) { delete found.task.claimedBy; delete found.task.claimedAt; }
-        if (!found.task.lockedFields?.includes("waitingForHuman")) { found.task.waitingForHuman = true; found.task.waitingReason = "Execution was interrupted by a host restart; retry or resume it."; }
+        markInterruption(draft, found.task, this.#sessionAutoResume);
         found.task.history = [...(found.task.history ?? []), { kind: "run_interrupted", by: this.ownerInstance, at: now, note: `lease expired or session dead: ${execution.id}` }];
         found.task.updatedAt = now;
+        return true;
       });
+      if (!interrupted.result) continue;
       report.interrupted.push(execution.id);
       if (options.autoResume === true && report.resumed.length < this.#maxAutoResumes && this.engine !== undefined) {
         if (this.#sessionAutoResume) {
@@ -148,6 +163,8 @@ export class RunSupervisor {
           execution.outcome = "interrupted"; execution.endedAt = this.#now();
           execution.errorMessage = "host shut down gracefully";
           execution.errorCategory = "host-shutdown";
+          if (task.claimedBy === execution.sessionId) { delete task.claimedBy; delete task.claimedAt; }
+          markInterruption(draft, task, this.#sessionAutoResume);
           delete execution.lease; out.push(execution.id);
           task.history = [...(task.history ?? []), { kind: "run_shutdown_interrupted", by: this.ownerInstance, at: this.#now(), note: execution.id }];
         }

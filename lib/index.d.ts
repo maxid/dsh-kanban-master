@@ -6,6 +6,7 @@
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { OwnerAdmissionConnection } from "./host/owner-auth.js";
+import type { TaskV3 } from "./shared/task-v3.js";
 import { type DshAgentsLike } from "./host/dsh-execution-backend.js";
 export declare const name = "dsh-kanban-master";
 interface HostLogger {
@@ -40,6 +41,9 @@ interface InjectContext {
     tools?: ToolRegistryFace;
     systemPrompt?: SystemPromptFace;
     agents?: DshAgentsLike;
+    agentDefaultModel?: {
+        currentSelection(): TaskV3["model"];
+    };
     effect?: (callback: () => (() => void) | void, label?: string) => unknown;
     get?: (name: string) => unknown;
 }

@@ -14,6 +14,7 @@ import { applySettingsPatch, readUnifiedSettings, DEFAULT_UNIFIED_SETTINGS } fro
 import { resetRetryBudget } from "./retry-policy.js";
 import { gateBlock, gateSettings } from "../shared/gates.js";
 import { groupCandidates } from "./group-selection.js";
+import { progressPreview } from "./progress.js";
 import { cancelGroup, createGroup, planGroups, readExecutionGroups, removeTaskFromGroups, updateGroup, workFingerprint, type ExecutionGroup } from "./execution-group.js";
 import { TASK_ISOLATIONS, TASK_ORIGINS, TASK_PERMISSIONS, TASK_PRIORITIES, TASK_STATUSES } from "../shared/task-v3.js";
 import {
@@ -169,8 +170,14 @@ export class TaskCenterService {
         case "execution.resume": return await this.#executionResume(payload);
         case "settings.get": return { data: { settings: readUnifiedSettings(this.store.snapshot), defaults: DEFAULT_UNIFIED_SETTINGS }, revision: this.store.snapshot.revision };
         case "settings.update": return await this.#settingsUpdate(payload);
+        case "progress.update": {
+          if (actorKind !== "user") throw new TaskCenterError("forbidden", "仅用户可调整自动执行策略", 403);
+          return await this.#progressUpdate(payload);
+        }
+        case "progress.preview":
         case "group.preview": {
-          const rows = groupCandidates(this.store.snapshot, requireString(payload.workspaceId, "workspaceId"));
+          const candidates = op === "progress.preview" ? progressPreview : groupCandidates;
+          const rows = candidates(this.store.snapshot, requireString(payload.workspaceId, "workspaceId"));
           return { data: rows.map(({ id, title, version, isolation, permission }) => ({ id, title, version, isolation, permission })), revision: this.revision };
         }
         case "group.create": return await this.#groupCreate(payload);
@@ -553,8 +560,9 @@ export class TaskCenterService {
 
   async #executionStart(payload: Record<string, unknown>): Promise<DispatchResult<unknown>> {
     const id = requireString(payload.id, "id");
-    const ifVersion = payload.ifVersion === undefined ? undefined : requireIfVersion(payload);
-    const outcome = await this.#execution(id).startTask(id, { ...(ifVersion === undefined ? {} : { ifVersion }) });
+    const promoteBacklog = payload.promoteBacklog === true;
+    const ifVersion = payload.ifVersion === undefined && !promoteBacklog ? undefined : requireIfVersion(payload);
+    const outcome = await this.#execution(id).startTask(id, { ifVersion, promoteBacklog });
     return { data: outcome, revision: this.store.snapshot.revision };
   }
   async #executionStop(payload: Record<string, unknown>): Promise<DispatchResult<unknown>> {
@@ -582,6 +590,28 @@ export class TaskCenterService {
       catch (error) { throw new TaskCenterError("invalid-input", error instanceof Error ? error.message : String(error), 400); }
       draft.settings = { ...(draft.settings ?? {}), unified: next };
       return next;
+    });
+    return { data: out.result, revision: out.revision };
+  }
+
+  async #progressUpdate(payload: Record<string, unknown>): Promise<DispatchResult> {
+    const workspaceId = requireString(payload.workspaceId, "workspaceId");
+    const policy = payload.policy;
+    if (policy !== "manual" && policy !== "serial" && policy !== "parallel") invalid("invalid progress policy");
+    if (policy !== "manual") this.#execution(workspaceId);
+    const out = await this.store.mutate("progress.update", (draft) => {
+      if (policy !== "manual") {
+        const rows = progressPreview(draft, workspaceId);
+        const confirmed = payload.confirmed;
+        if (!Array.isArray(confirmed) || confirmed.length !== rows.length
+          || rows.some((row, i) => confirmed[i]?.id !== row.id || confirmed[i]?.version !== row.version)) {
+          throw new TaskCenterError("conflict", "进行中任务已变化，请重新核对", 409);
+        }
+      }
+      const policies = { ...draft.settings?.progressPolicies as Record<string, string>, [workspaceId]: policy };
+      if (policy === "manual") delete policies[workspaceId];
+      draft.settings = { ...draft.settings, progressPolicies: policies };
+      return { workspaceId, policy };
     });
     return { data: out.result, revision: out.revision };
   }

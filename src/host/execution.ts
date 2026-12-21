@@ -8,15 +8,16 @@
  * of the host model API and can be tested deterministically.
  */
 import { randomUUID } from "node:crypto";
-import type { TaskModelRef, TaskV3 } from "../shared/task-v3.js";
+import { normalizeTaskModel, type TaskModelRef, type TaskV3 } from "../shared/task-v3.js";
 import { transitionTask } from "../shared/task-domain.js";
 import { readUnifiedSettings } from "../shared/settings.js";
 import { gateBlock } from "../shared/gates.js";
 import { readExecutionGroups, workFingerprint } from "./execution-group.js";
 import { eligibleForGroup } from "./group-selection.js";
+import { markInterruption, progressCandidate, progressPolicy, progressSlotAvailable } from "./progress.js";
 import { TaskCenterError, type TaskCenterService } from "./task-center.js";
 import { assertTaskVersion } from "./ledger-store.js";
-import { DEFAULT_RETRY_POLICY, applyRetryDecision, planRetry, type RetryPolicy } from "./retry-policy.js";
+import { DEFAULT_RETRY_POLICY, applyRetryDecision, classifyError, planRetry, type RetryPolicy } from "./retry-policy.js";
 import type { RunSupervisor } from "./run-supervisor.js";
 import { planResume } from "./checkpoint.js";
 import { applyPeriodicCompletion } from "./scheduler.js";
@@ -37,9 +38,7 @@ export function parseModelSetting(value: string | undefined): TaskModelRef | und
 
 /** A task-pinned model wins; otherwise fall back to the unified settings model. */
 export function resolveExecutionModel(task: Pick<TaskV3, "model">, settingsModel?: string): TaskModelRef | undefined {
-  const pinned = task.model;
-  if (pinned !== undefined && pinned !== null && typeof pinned.provider === "string" && typeof pinned.model === "string") return pinned;
-  return parseModelSetting(settingsModel);
+  return normalizeTaskModel(task.model) ?? parseModelSetting(settingsModel);
 }
 
 /** The prompt seen by an execution includes the last human rejection reason. */
@@ -63,15 +62,19 @@ export interface ExecutionStartRequest {
   /** Session to reuse for a continuation; undefined creates a new session. */
   resumeSessionId?: string;
   prompt: string;
+  /** Persist the real session and recheck cancellation before waking the DSH driver. */
+  beforeSubmit?: (session: { sessionId: string; model: TaskModelRef; fromSeq: number }) => Promise<void>;
 }
 export interface ExecutionHandle {
   sessionId: string;
+  model?: TaskModelRef;
   completion: Promise<ExecutionCompletion>;
   cancel?: () => void | Promise<void>;
 }
 export interface ExecutionBackend {
   start(request: ExecutionStartRequest): Promise<ExecutionHandle>;
   isAlive?(sessionId: string): boolean | Promise<boolean>;
+  adopt?(sessionId: string, fromSeq?: number, taskTitle?: string): ExecutionHandle | undefined;
 }
 
 export interface ExecutionEngineOptions {
@@ -109,6 +112,7 @@ export class ExecutionEngine {
   /** Optional INT-311 lease supervisor; when attached, dispatch acquires a lease and renews it. */
   supervisor?: RunSupervisor;
   #pumping = false;
+  #disposed = false;
 
   constructor(options: ExecutionEngineOptions) {
     this.service = options.service;
@@ -126,6 +130,16 @@ export class ExecutionEngine {
   }
 
   get activeCount(): number { return this.#active.size; }
+  owns(executionId: string): boolean { return this.#active.has(executionId); }
+  wakeQueue(): void { void this.#pump(); }
+
+  dispose(): void {
+    this.#disposed = true;
+    for (const cancel of this.#pendingRetryTimers.values()) cancel();
+    this.#pendingRetryTimers.clear();
+    for (const timer of this.#leaseHeartbeats.values()) clearInterval(timer);
+    this.#leaseHeartbeats.clear();
+  }
   get queuedCount(): number { return this.#queue.length; }
   get busy(): boolean { return this.#active.size > 0 || this.#queue.length > 0 || this.#pumping; }
 
@@ -140,13 +154,23 @@ export class ExecutionEngine {
   }
 
   /** Enqueue/start one execution record. Refuses when a run is already active for the task. */
-  async startTask(taskId: string, options: { ifVersion?: number; resumeFrom?: string; retryFrom?: string; groupId?: string; scheduled?: boolean; autoRetry?: boolean } = {}): Promise<{ executionId: string; state: "queued" | "running" }> {
+  async startTask(taskId: string, options: { ifVersion?: number; promoteBacklog?: boolean; resumeFrom?: string; retryFrom?: string; groupId?: string; scheduled?: boolean; autoRetry?: boolean; progress?: boolean } = {}): Promise<{ executionId: string; state: "queued" | "running" }> {
     await this.service.ready();
     const now = this.#now();
     const outcome = await this.service.store.mutate("execution.start", (draft) => {
       const task = draft.tasks.find((candidate: TaskV3) => candidate.id === taskId);
       if (task === undefined) throw new TaskCenterError("not-found", `task ${taskId} not found`, 404);
       if (options.ifVersion !== undefined) assertTaskVersion(task, options.ifVersion);
+      const policy = progressPolicy(draft, task.workspaceId);
+      if (this.#disposed || (options.progress && (!policy || !progressCandidate(draft, task)))) {
+        throw new TaskCenterError("conflict", "自动执行已暂停或任务状态已变化", 409);
+      }
+      if (options.autoRetry && task.waitingForHuman) throw new TaskCenterError("conflict", "任务正在等待人工", 409);
+      // Promote and enqueue in the same write so a refused start never moves the card.
+      if (options.promoteBacklog) {
+        if (task.status !== "backlog") throw new TaskCenterError("conflict", "任务已不在待规划，请刷新后重试", 409);
+        transitionTask(task, "todo", "user", now);
+      }
       if (task.trashedAt !== undefined || task.blocked || !["todo", "in_progress", "in_review"].includes(task.status)) {
         throw new TaskCenterError("conflict", "请先恢复任务、解除阻塞并移至待办", 409);
       }
@@ -180,12 +204,24 @@ export class ExecutionEngine {
         }
       }
       if (task.claimedBy && task.claimedBy !== previous?.sessionId) throw new TaskCenterError("conflict", "请先释放其他会话的认领", 409);
+      const progress = options.progress || (options.autoRetry && last?.progress === true)
+        || (policy && !groupId && !options.scheduled && task.execution?.mode !== "scheduled");
+      if (progress && task.waitingForHuman && !options.autoRetry && !options.progress) {
+        // An explicit run releases the current hold. Any new hold while queued still wins.
+        task.waitingForHuman = false;
+        delete task.waitingReason;
+      }
+      if (progress && task.status === "todo" && !task.lockedFields.includes("status")) {
+        transitionTask(task, "in_progress", "user", now);
+      }
       if (last) delete last.nextRetryAt;
       const attempt = task.executions.length + 1;
       const continuationRound = Number(previous?.continuationRound ?? 0) + (options.resumeFrom === undefined ? 0 : 1);
       const executionId = `e_${randomUUID().replaceAll("-", "").slice(0, 14)}`;
       task.executions.push({
         id: executionId, outcome: "queued", attempt, continuationRound,
+        ...(progress ? { progress: true } : {}),
+        ...(options.autoRetry ? { recoveryCount: Number(last?.recoveryCount ?? 0) + (options.progress ? 1 : 0) } : {}),
         ...(groupId ? { groupId } : {}),
         ...(options.scheduled ? { scheduled: true } : {}),
         queuedAt: now, createdAt: now,
@@ -195,7 +231,9 @@ export class ExecutionEngine {
       task.updatedAt = now;
       return executionId;
     });
-    this.#queue.push({ executionId: outcome.result, taskId });
+    if (!this.owns(outcome.result) && !this.#queue.some((item) => item.executionId === outcome.result)) {
+      this.#queue.push({ executionId: outcome.result, taskId });
+    }
     void this.#pump();
     return { executionId: outcome.result, state: "queued" };
   }
@@ -225,15 +263,30 @@ export class ExecutionEngine {
   }
 
   async #pump(): Promise<void> {
-    if (this.#pumping) return;
+    if (this.#pumping || this.#disposed || !this.#queue.length) { this.#notifyIdle(); return; }
     this.#pumping = true;
     try {
-      while (this.#active.size < this.#concurrencyLimit() && this.#queue.length > 0) {
-        const item = this.#queue.shift() as QueueItem;
-        const snapshot = this.service.snapshot() as any;
-        const task = snapshot.tasks?.find((candidate: TaskV3) => candidate.id === item.taskId);
-        const record = task?.executions?.find((execution: any) => execution?.id === item.executionId);
-        if (task === undefined || record === undefined || record.outcome !== "queued") continue;
+      const snapshot = this.service.snapshot();
+      const byId = new Map(snapshot.tasks.map((task) => [task.id, task]));
+      const occupied = snapshot.tasks.filter((task) =>
+        (task.status === "in_progress" && !task.trashedAt && !!task.claimedBy) || task.executions.some((run) =>
+          run.outcome === "running" || this.owns(String(run.id)) || (run.outcome === "queued" && !!run.lease)));
+      const foreign = occupied.filter((task) => task.executions.some((run) =>
+        run.outcome === "running" && !this.owns(String(run.id)))).length;
+      // A busy workspace must not block the queue for unrelated workspaces.
+      for (let i = 0; i < this.#queue.length && this.#active.size + foreign < this.#concurrencyLimit();) {
+        const item = this.#queue[i];
+        const task = byId.get(item.taskId);
+        const record = task?.executions.find((execution) => execution.id === item.executionId);
+        if (!task || record?.outcome !== "queued" || this.owns(item.executionId)) { this.#queue.splice(i, 1); continue; }
+        const policy = progressPolicy(snapshot, task.workspaceId);
+        if ((record.progress && (!policy || task.blocked || task.waitingForHuman
+          || !gateBlock(snapshot.tasks, task, "manual", snapshot.settings).allowed))
+          || (policy && !progressSlotAvailable(snapshot, task, occupied.filter((row) => row !== task)))) {
+          i++; continue;
+        }
+        this.#queue.splice(i, 1);
+        occupied.push(task);
         this.#active.set(item.executionId, { taskId: item.taskId });
         void this.#dispatch(item.executionId, item.taskId);
       }
@@ -256,7 +309,12 @@ export class ExecutionEngine {
       }
       if (this.supervisor !== undefined) {
         const acquired = await this.supervisor.acquire(executionId);
-        if (!acquired) throw new Error("execution lease is held by another instance");
+        if (!acquired) {
+          // Another host won the lease. Its queued record is not ours to fail.
+          this.#active.delete(executionId);
+          void this.#pump();
+          return;
+        }
         this.#startLeaseHeartbeat(executionId);
       }
       let prompt = buildExecutionPrompt(task);
@@ -318,95 +376,134 @@ export class ExecutionEngine {
           }
         }
       }
+      let recorded = false;
+      const recordSession = async (session: { sessionId: string; model?: TaskModelRef; fromSeq?: number }) => {
+        const now = this.#now();
+        await this.service.store.mutate("execution.running", (draft) => {
+          const target = draft.tasks.find((row) => row.id === taskId);
+          const execution = target?.executions.at(-1);
+          const group = record.groupId && readExecutionGroups(draft).find((row) => row.id === record.groupId);
+          if (this.#disposed || !this.owns(executionId) || !target || !execution || execution.id !== executionId
+            || execution.outcome !== "queued" || target.blocked || target.trashedAt !== undefined
+            || (record.progress && (target.waitingForHuman || !progressPolicy(draft, target.workspaceId)))
+            || (record.groupId && (!group || group.paused || group.finishedAt !== undefined || group.cancelledAt !== undefined))
+            || !gateBlock(draft.tasks, target, record.scheduled ? "scheduled" : target.status === "in_review" ? "review" : "manual", draft.settings).allowed) {
+            throw new Error("执行已取消、暂停或任务状态已改变");
+          }
+          execution.outcome = "running";
+          execution.sessionId = session.sessionId;
+          if (session.model) execution.model = session.model;
+          if (session.fromSeq !== undefined) execution.fromSeq = session.fromSeq;
+          execution.startedAt = now;
+          execution.lastActivityAt = now;
+          if (worktreeInfo !== undefined) execution.worktree = worktreeInfo;
+          if ((target.status === "todo" || target.status === "in_review") && !target.lockedFields.includes("status")) {
+            transitionTask(target, "in_progress", "agent", now);
+          }
+          target.waitingForHuman = false;
+          delete target.waitingReason;
+          target.claimedBy = session.sessionId;
+          target.claimedAt = now;
+          target.updatedAt = now;
+        });
+        recorded = true;
+        if (!this.owns(executionId) || this.#disposed) throw new Error("执行已停止");
+      };
       let handle: ExecutionHandle;
       try {
-        if (!this.#active.has(executionId)) { await this.#releaseLease(executionId); return; }
+        const current = this.service.snapshot();
+        if (!this.#active.has(executionId) || this.#disposed || (record.progress && !progressPolicy(current, task.workspaceId))) {
+          this.#active.delete(executionId);
+          if (!this.#disposed && current.tasks.some((row) => row.id === taskId && row.executions.at(-1)?.outcome === "queued")) {
+            this.#queue.unshift({ executionId, taskId });
+          }
+          await this.#releaseLease(executionId);
+          void this.#pump();
+          return;
+        }
         if (record.groupId) {
           const group = readExecutionGroups(this.service.snapshot()).find((row) => row.id === record.groupId);
           if (!group || group.cancelledAt !== undefined || group.finishedAt !== undefined || group.paused) {
             throw new Error("执行组已暂停或结束，未启动会话。请核对后手动重试。");
           }
         }
-        if (record.groupId && task.isolation === "worktree" && !isolatedRoot) {
-          throw new Error(`执行组无法准备隔离目录：${worktreeInfo?.degraded ?? "worktree unavailable"}`);
+        if ((record.groupId || record.progress || progressPolicy(current, task.workspaceId)) && task.isolation === "worktree" && !isolatedRoot) {
+          throw new Error(`${record.groupId ? "执行组" : "自动执行"}无法准备隔离目录：${worktreeInfo?.degraded ?? "worktree unavailable"}`);
         }
         const settings = readUnifiedSettings(this.service.snapshot() as any);
         const resolvedModel = resolveExecutionModel(task, settings.model);
         const dispatchTask: TaskV3 = {
           ...task,
           ...(isolatedRoot ? { workspacePath: isolatedRoot } : {}),
-          ...(resolvedModel !== undefined ? { model: resolvedModel } : {}),
+          model: resolvedModel,
           ...(task.permission === undefined ? { permission: settings.defaultPermission } : {}),
         };
         handle = await this.backend.start({
           task: structuredClone(dispatchTask), executionId, attempt: Number(record.attempt) || 1,
           continuationRound: Number(record.continuationRound) || 0,
           ...(typeof record.resumeSessionId === "string" ? { resumeSessionId: record.resumeSessionId } : {}),
-          prompt,
+          prompt, beforeSubmit: recordSession,
         });
       } catch (error) {
-        await this.#markFailedBeforeSession(executionId, taskId, error);
-        await this.#releaseLease(executionId);
-        this.#active.delete(executionId);
-        void this.#pump();
+        await this.#finishStartupError(executionId, taskId, error, recorded);
         return;
       }
-      // The session may already be producing output while the running record is persisted.
+      // Backends that don't expose a pre-submit hook return their session at start.
       void handle.completion.catch(() => {});
-      const now = this.#now();
-      const running = await this.service.store.mutate("execution.running", (draft: any) => {
-        const target = draft.tasks.find((candidate: TaskV3) => candidate.id === taskId) as TaskV3 | undefined;
-        const execution = target?.executions.find((candidate: any) => candidate?.id === executionId) as Record<string, any> | undefined;
-        if (target === undefined || execution === undefined || execution.outcome !== "queued") return;
-        execution.outcome = "running";
-        execution.sessionId = handle.sessionId;
-        execution.startedAt = now;
-        execution.lastActivityAt = now;
-        if (worktreeInfo !== undefined) execution.worktree = worktreeInfo;
-        if ((target.status === "todo" || target.status === "in_review") && !target.lockedFields.includes("status")) {
-          transitionTask(target, "in_progress", "agent", now);
-        }
-        target.waitingForHuman = false;
-        delete target.waitingReason;
-        target.claimedBy = handle.sessionId;
-        target.claimedAt = now;
-        target.updatedAt = now;
-        return true;
-      }).catch(async (error) => {
+      if (!recorded) await recordSession(handle).catch(async (error) => {
         try { await handle.cancel?.(); } catch { /* preserve the write failure */ }
         throw error;
       });
       const active = this.#active.get(executionId);
-      if (!active || !running.result) {
+      if (!active) {
         await handle.cancel?.();
         await this.#releaseLease(executionId);
         this.#active.delete(executionId);
         void this.#pump();
         return;
       }
-      active.handle = handle;
-      void handle.completion.then((completion) => this.#settle(executionId, taskId, completion), (error) => {
-        void this.#settle(executionId, taskId, { ok: false, error: error instanceof Error ? error.message : String(error) });
-      });
+      this.#watch(executionId, taskId, handle);
     } catch (error) {
-      await this.#markFailedBeforeSession(executionId, taskId, error).catch(() => {});
-      await this.#releaseLease(executionId);
-      this.#active.delete(executionId);
-      void this.#pump();
+      await this.#finishStartupError(executionId, taskId, error);
     }
   }
 
-  async #markFailedBeforeSession(executionId: string, taskId: string, error: unknown): Promise<void> {
-    await this.service.store.mutate("execution.failed", (draft: any) => {
+  #watch(executionId: string, taskId: string, handle: ExecutionHandle): void {
+    this.#active.set(executionId, { taskId, handle });
+    void handle.completion.catch((error) => ({ ok: false, error: error instanceof Error ? error.message : String(error) }))
+      .then((completion) => this.#settle(executionId, taskId, completion))
+      .catch((error) => console.error("[dsh-kanban-master] settlement failed", executionId, error));
+  }
+
+  adopt(executionId: string, taskId: string, sessionId: string, fromSeq?: number, taskTitle?: string): void {
+    if (this.#disposed || this.owns(executionId)) return;
+    const handle = this.backend.adopt?.(sessionId, fromSeq, taskTitle);
+    if (!handle) return;
+    this.#startLeaseHeartbeat(executionId);
+    this.#watch(executionId, taskId, handle);
+  }
+
+  async #finishStartupError(executionId: string, taskId: string, error: unknown, recorded = false): Promise<void> {
+    const result = await this.service.store.mutate("execution.failed", (draft: any) => {
       const task = draft.tasks.find((candidate: TaskV3) => candidate.id === taskId) as TaskV3 | undefined;
       const execution = task?.executions.find((candidate: any) => candidate?.id === executionId) as Record<string, any> | undefined;
-      if (task === undefined || execution === undefined || execution.outcome !== "queued") return;
+      if (task === undefined || execution === undefined || execution.outcome !== (recorded ? "running" : "queued")) return;
+      if (!recorded && execution.progress && (this.#disposed || !progressPolicy(draft, task.workspaceId)
+        || task.waitingForHuman || task.blocked)) {
+        return "deferred";
+      }
+      if (recorded && task.claimedBy === execution.sessionId) { delete task.claimedBy; delete task.claimedAt; }
       execution.outcome = "failed"; execution.endedAt = this.#now();
       execution.errorMessage = error instanceof Error ? error.message : String(error);
       task.waitingForHuman = true;
-      task.waitingReason = `Execution failed: ${execution.errorMessage}`.slice(0, 500);
+      execution.errorCategory = classifyError(execution.errorMessage);
+      task.waitingReason = `执行未启动：${execution.errorMessage}`.slice(0, 500);
       task.updatedAt = this.#now();
-    });
+    }).catch((failure) => console.error("[dsh-kanban-master] cannot record startup failure", executionId, failure));
+    await this.#releaseLease(executionId);
+    this.#active.delete(executionId);
+    if (result?.result === "deferred" && !this.#disposed) this.#queue.unshift({ executionId, taskId });
+    void this.#pump();
   }
 
   #workspacePath(task: TaskV3): string | undefined {
@@ -445,17 +542,22 @@ export class ExecutionEngine {
         if (completion.ok) {
           if (task.status === "in_progress" && !task.lockedFields.includes("status")) transitionTask(task, "in_review", "agent", this.#now());
           applyPeriodicCompletion(draft, taskId, executionId, true, this.#now());
-        } else if (this.#retryPolicy === undefined) {
+        } else if (/^(agent disposed|no turn\/end event recorded|host restarted|host shut down|worker lost)/i.test(execution.errorMessage)) {
+          execution.outcome = "interrupted";
+          execution.errorCategory = "host-interrupted";
+          markInterruption(draft, task);
+        } else if (this.#retryPolicy === undefined || task.waitingForHuman) {
           task.waitingForHuman = true;
-          task.waitingReason = `Execution failed: ${execution.errorMessage}`.slice(0, 500);
+          task.waitingReason ||= `Execution failed: ${execution.errorMessage}`.slice(0, 500);
         } else {
           const decision = planRetry(task, completion.error ?? "execution failed", { policy: this.#retryPolicy, now: this.#now() });
           applyRetryDecision(task, decision, this.#now(), completion.error);
           if (decision.action === "retry_transient" || decision.action === "continue") {
             const delayMs = Math.max(0, (decision.nextRetryAt ?? this.#now()) - this.#now());
             execution.nextRetryAt = decision.nextRetryAt ?? this.#now();
-            execution.retryAction = decision.action === "continue" ? "resume" : "retry";
-            scheduled = { action: decision.action === "continue" ? "resume" : "retry", delayMs };
+            const action = decision.action === "continue" || execution.progress ? "resume" : "retry";
+            execution.retryAction = action;
+            scheduled = { action, delayMs };
           }
         }
         delete task.claimedBy; delete task.claimedAt;
@@ -471,9 +573,10 @@ export class ExecutionEngine {
 
   /** Arm one auto retry/resume timer (deduplicated per execution). */
   #scheduleAutoContinuation(executionId: string, action: "retry" | "resume", delayMs: number): void {
-    if (this.#pendingRetryTimers.has(executionId)) return;
+    if (this.#disposed || this.#pendingRetryTimers.has(executionId)) return;
     const fire = (): void => {
       this.#pendingRetryTimers.delete(executionId);
+      if (this.#disposed) return;
       void this.service.store.mutate("execution.retry_due", (draft: any) => {
         const task = draft.tasks.find((candidate: TaskV3) => candidate.executions.at(-1)?.id === executionId);
         const execution = task?.executions.at(-1);
@@ -561,14 +664,12 @@ export class ExecutionEngine {
    */
   async reconcile(options: { autoResume?: boolean } = {}): Promise<{ adopted: number; interrupted: number; queued: number }> {
     await this.service.ready();
-    const snapshot = this.service.snapshot() as any;
-    let adopted = 0, interrupted = 0;
+    const report = await this.supervisor?.reconcile(options);
+    let adopted = report?.adopted.length ?? 0, interrupted = report?.interrupted.length ?? 0;
     const resumeIds: string[] = [];
-    for (const task of snapshot.tasks as TaskV3[]) {
+    for (const task of this.supervisor ? [] : this.service.snapshot().tasks) {
       for (const execution of task.executions as any[]) {
-        if (execution.outcome === "running") {
-          const lease = (execution as any).lease;
-          if (lease !== undefined && this.supervisor !== undefined && lease.ownerInstance !== this.supervisor.ownerInstance && Number(lease.expiresAt) > this.#now()) continue;
+        if (execution.outcome === "running" && !this.owns(execution.id)) {
           let alive = false;
           try { alive = typeof this.backend.isAlive === "function" ? await this.backend.isAlive(String(execution.sessionId)) : false; } catch { alive = false; }
           if (alive) { adopted += 1; continue; }
@@ -579,10 +680,7 @@ export class ExecutionEngine {
             row.outcome = "interrupted"; row.endedAt = this.#now();
             row.errorMessage = "host restarted or execution session is no longer alive";
             if (target.claimedBy === row.sessionId) { delete target.claimedBy; delete target.claimedAt; }
-            if (!target.lockedFields.includes("waitingForHuman")) {
-              target.waitingForHuman = true;
-              target.waitingReason = "Execution was interrupted by a host restart; retry or resume it.";
-            }
+            markInterruption(draft, target);
             target.updatedAt = this.#now();
           });
           interrupted += 1;
@@ -591,11 +689,14 @@ export class ExecutionEngine {
       }
     }
     for (const id of resumeIds) { try { await this.resume(id); } catch { /* recorded as interrupted; user can retry */ } }
-    const queued = (this.service.snapshot() as any).tasks.flatMap((task: TaskV3) => task.executions as any[])
-      .filter((execution: any) => execution?.outcome === "queued");
-    for (const execution of queued) {
-      const task = (this.service.snapshot() as any).tasks.find((candidate: TaskV3) => candidate.executions?.some((row: any) => row?.id === execution.id));
-      if (task !== undefined && !this.#queue.some((item) => item.executionId === execution.id)) this.#queue.push({ executionId: execution.id, taskId: task.id });
+    const queued = this.service.snapshot().tasks.flatMap((task) => task.executions
+      .filter((run) => run.outcome === "queued")
+      .map((run) => ({ taskId: task.id, run }))).sort((a, b) => Number(a.run.queuedAt) - Number(b.run.queuedAt));
+    for (const { taskId, run } of queued) {
+      const executionId = String(run.id);
+      const lease = run.lease as { ownerInstance: string; expiresAt: number } | undefined;
+      if (lease && this.supervisor && lease.ownerInstance !== this.supervisor.ownerInstance && lease.expiresAt > this.#now()) continue;
+      if (!this.owns(executionId) && !this.#queue.some((item) => item.executionId === executionId)) this.#queue.push({ executionId, taskId });
     }
     void this.#pump();
     return { adopted, interrupted, queued: queued.length };

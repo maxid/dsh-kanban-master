@@ -81,15 +81,26 @@ test("when resume fails in the DSH backend, a new agent is created and receives 
   const followups = [], created = []; let resumeCalls = 0;
   const agent = { id: "sess-new", followup(message) { followups.push(message); }, whenIdle: async () => {}, cancel() {}, session: { snapshotEvents: () => [{ type: "turn/end", data: { reason: { kind: "completed" } } }] } };
   const agents = { async resume() { resumeCalls += 1; throw new Error("session gone"); }, async create(options) { created.push(options); return { agent, dispose: async () => {} }; }, get: () => undefined };
-  const engine = new ExecutionEngine({ service, backend: createDshExecutionBackend({ agents }), maxConcurrent: 1 });
+  const defaults = { provider: "host", model: "host-model", reasoningEffort: "high" };
+  const backend = createDshExecutionBackend({
+    agents, getService: (key) => key === "agentDefaultModel" ? { currentSelection: () => defaults } : undefined,
+  });
+  const engine = new ExecutionEngine({ service, backend, maxConcurrent: 1 });
   service.executionEngine = engine;
   const resumed = await engine.resume("e-prev");
   await until(() => followups.length === 1, "new agent did not receive followup");
   const prompt = followups[0].content[0].text;
   assert.equal(resumeCalls, 1); assert.equal(created.length, 1, "resume failure falls back to a new session");
+  assert.deepEqual(created[0].agentOptions, defaults);
+  assert.doesNotMatch(prompt, /同一会话/);
   assert.match(prompt, /续跑交接包/);
   assert.match(prompt, /Implement remaining piece/);
   assert.match(prompt, new RegExp(`runId: ${resumed.executionId}`));
   assert.match(prompt, /不要重做/);
   await until(async () => (await service.getTask(task.id)).data.status === "in_review");
+  const after = (await service.getTask(task.id)).data;
+  assert.equal(after.executions.at(-1).sessionId, "sess-new");
+  assert.deepEqual(after.executions.at(-1).model, defaults);
+  assert.equal(after.model, undefined, "the default is not pinned to the task");
+  assert.equal(after.executions[0].sessionId, "sess-gone", "history is preserved");
 });

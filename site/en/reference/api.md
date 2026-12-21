@@ -24,6 +24,14 @@ POST JSON to `/kanban-master/api/command`. Replace the sample ID with a real wor
 
 - **Cards:** `task.create`, `task.update`, `task.move`, `task.accept`, `task.reject`, `task.delete` and `task.restore`. Supply `ifVersion` when required. Reread the card on conflict.
 - **Runs:** `execution.start`, `execution.stop`, `execution.retry` and `execution.resume`. Manage groups with `group.create`, `group.update` and `group.cancel`. A plan alone does not dispatch work. See [batch confirmation](../guide/execution).
+- **In progress automation:** call `progress.preview` for a workspace, then `progress.update` with `workspaceId`, `policy` (`serial` or `parallel`) and the ordered `confirmed` array of `id` and `version` pairs. Use `manual` to pause the automatic queue.
 - **Scans and configuration:** `observation.scan.start`, `observation.scan.cancel`, `settings.get` and [`settings.update`](./settings).
 
-Legacy endpoints `/super-kanban/api/state` and `/dsh-taskboard/state` are read-only. Non-GET requests return 405.
+Compatibility endpoints `/super-kanban/api/state` and `/dsh-taskboard/state` are read-only. Non-GET requests return 405.
+
+## Import, export and backups
+
+- `GET /kanban-master/api/export?format=json` downloads the Kanban Master ledger. Use `format=csv` for an export-only task summary.
+- `POST /kanban-master/api/import/preview` accepts `{input, mode}`. Supply a Kanban Master JSON export or native v3 ledger backup and choose `merge` or `replace`. Check `preview.ok` and `preview.removedCount`. HTTP 200 alone does not indicate a valid file.
+- `POST /kanban-master/api/import/apply` revalidates the same request body before writing. Unsupported formats return 400.
+- Send `backup.list` to `/kanban-master/api/command` to list backups. Use `backup.restore` with `{file}` to [restore the entire ledger](../guide/backups).

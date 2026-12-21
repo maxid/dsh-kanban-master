@@ -1,7 +1,8 @@
 /** INT-316: ExecutionBackend backed by the real DSH `ctx.agents` service. */
 import { randomUUID } from "node:crypto";
 import type { ExecutionBackend, ExecutionCompletion, ExecutionHandle, ExecutionStartRequest } from "./execution.js";
-import type { TaskModelRef } from "../shared/task-v3.js";
+import { normalizeTaskModel, type TaskModelRef } from "../shared/task-v3.js";
+import { MISSING_MODEL_MESSAGE } from "./retry-policy.js";
 
 interface DshPresetsLike {
   resolve(id?: string): Promise<{ id: string }>;
@@ -11,7 +12,8 @@ interface DshPresetsLike {
 export interface DshAgentLike {
   id: string;
   status?: "idle" | "running";
-  model?: { select(model: TaskModelRef): void };
+  model?: { current?(): TaskModelRef | undefined; select?(model: TaskModelRef): void };
+  inject?(message: { id: string; role: "user"; content: { type: "text"; text: string }[]; source: { kind: "dsh-kanban-master" } }): void;
   followup(message: { id: string; role: "user"; content: { type: "text"; text: string }[]; source: { kind: "user" } }): void;
   whenIdle(): Promise<void>;
   cancel?(cause: { kind: "user" }): void;
@@ -53,6 +55,7 @@ export interface DshExecutionBackendOptions {
   /** Apply the permission before dispatch. A rejected policy must not start work. */
   applyPermission?: (sessionId: string, permission: string) => void | Promise<void>;
   attachSession?: (task: ExecutionStartRequest["task"], sessionId: string) => Promise<void>;
+  isArchived?: (sessionId: string) => boolean;
 }
 
 /** A completed turn is not a completed goal: the driver may still be between rounds. */
@@ -91,20 +94,20 @@ async function openAgent(options: DshExecutionBackendOptions, request: Execution
   const { agents, getService } = options;
   const { task, resumeSessionId } = request;
   const cwd = options.cwdForTask?.(task) ?? task.workspacePath;
-  const model = task.model ?? (getService?.("agentDefaultModel") as { currentSelection(): TaskModelRef } | undefined)?.currentSelection();
+  const agentOptions = normalizeTaskModel(task.model) ?? normalizeTaskModel(
+    (getService?.("agentDefaultModel") as { currentSelection?(): TaskModelRef | undefined } | undefined)?.currentSelection?.(),
+  );
   const presets = getService?.("agentPresets") as DshPresetsLike | undefined;
   const presetId = task.presetId || undefined;
   const agentPreset = presets ? (await presets.resolve(presetId)).id : presetId;
-  const agentOptions = model ? {
-    provider: model.provider, model: model.model,
-    ...(model.reasoningEffort ? { reasoningEffort: model.reasoningEffort } : {}),
-  } : undefined;
   const settings = {
     ...(agentOptions && { agentOptions }),
     // meta only records a preset name. The scoped tools/persona need mounting on every new agent.
     ...(presets && agentPreset && { setup: async (ctx: unknown) => { await presets.mount(ctx, agentPreset); } }),
   };
-  if (resumeSessionId) {
+  if (resumeSessionId && !options.isArchived?.(resumeSessionId)) {
+    const live = agents.get(resumeSessionId);
+    if (live?.status === "running") throw new Error("上次执行会话仍在运行，请等待会话结束。");
     const compatible = (agent: DshAgentLike) => {
       const header = agent.session?.header;
       return !header || (header.cwd === cwd && header.agentPreset === agentPreset);
@@ -121,12 +124,14 @@ async function openAgent(options: DshExecutionBackendOptions, request: Execution
       });
     } catch { /* unavailable persisted session: create a fresh agent with the handoff prompt */ }
     if (resumed) {
-      if (resumed.agent.status !== "running" && compatible(resumed.agent)) {
-        return { handle: resumed, resumed: true, model: agentOptions };
+      if (resumed.agent?.id && resumed.agent.status !== "running" && compatible(resumed.agent)) {
+        const model = agentOptions ?? normalizeTaskModel(resumed.agent.model?.current?.());
+        if (model) return { handle: resumed, resumed: true, model };
       }
       await resumed.dispose?.();
     }
   }
+  if (!agentOptions) throw new Error(MISSING_MODEL_MESSAGE);
   const handle = await agents.create({
     sessionId: options.newSessionId?.() ?? randomUUID(),
     ...((cwd || agentPreset) && { meta: { ...(cwd && { cwd }), ...(agentPreset && { agentPreset }) } }),
@@ -155,6 +160,19 @@ export function completionFromSessionEvents(events: readonly any[]): ExecutionCo
   return { ok: false, error: `turn ended without completion: ${reason?.kind ?? "unknown"}` };
 }
 
+/** DSH only accepts the live session object. Never rename a titled conversation on resume. */
+function nameExecutionSession(options: DshExecutionBackendOptions, sessionId: string, title: string, resumed: boolean): void {
+  const titles = options.getService?.("sessionTitle") as {
+    get?(session: unknown): { title?: string } | undefined;
+    rename(session: unknown, title: string): unknown;
+  } | undefined;
+  if (!titles?.rename || !title.trim()) return;
+  const sessions = options.getService?.("sessions") as { get(id: string): unknown } | undefined;
+  const session = sessions?.get(sessionId);
+  if (!session || (resumed && (!titles.get || titles.get(session)?.title?.trim()))) return;
+  titles.rename(session, title.trim());
+}
+
 export function createDshExecutionBackend(options: DshExecutionBackendOptions): ExecutionBackend {
   const { agents } = options;
   return {
@@ -168,11 +186,21 @@ export function createDshExecutionBackend(options: DshExecutionBackendOptions): 
         if (!agent?.id) throw new Error("DSH agent handle has no session id");
         if (agent.status === "running") throw new Error("DSH session is busy");
         if (request.task.permission && options.applyPermission) await options.applyPermission(agent.id, request.task.permission);
+        // DSH can replay a previous selection ahead of agentOptions. Set the
+        // route before either the Goal driver or the first followup can run.
+        agent.model?.select?.(model);
+        if (agent.model?.current) {
+          const active = normalizeTaskModel(agent.model.current());
+          if (!active) throw new Error(MISSING_MODEL_MESSAGE);
+          if (active.provider !== model.provider || active.model !== model.model) {
+            throw new Error(`DSH 未应用模型配置 ${model.provider}/${model.model}，请检查模型后重试。`);
+          }
+        }
         try { await options.attachSession?.(request.task, agent.id); } catch { /* the task still links to the session by ID */ }
-        // On resume the recorded route takes precedence over agentOptions. Only
-        // an explicitly selected execution model should override that history.
-        if (resumed && request.task.model && model) agent.model?.select(model);
+        try { nameExecutionSession(options, agent.id, request.task.title, resumed); } catch { /* optional title service */ }
         fromSeq = agent.session?.seq ?? (resumed ? agent.session?.snapshotEvents?.().length : 0) ?? 0;
+        await request.beforeSubmit?.({ sessionId: agent.id, model, fromSeq });
+        if (handle.agent.status === "running") throw new Error("DSH session is busy");
         goals = typeof options.goals === "function" ? options.goals() : options.goals;
         if (typeof goals?.get === "function" && typeof goals.create === "function") {
           const existing = goals.get(agent);
@@ -187,6 +215,12 @@ export function createDshExecutionBackend(options: DshExecutionBackendOptions): 
           }
         }
         if (!goal) {
+          // Like Taskboard, queue the plugin context without waking the driver.
+          // Only the user followup below starts a turn.
+          agent.inject?.({
+            id: randomUUID(), role: "user", source: { kind: "dsh-kanban-master" },
+            content: [{ type: "text", text: `看板任务 ${request.task.id}，执行 ${request.executionId}。请在当前工作区完成任务并提交执行报告，等待用户验收。` }],
+          });
           agent.followup({ id: randomUUID(), role: "user", content: [{ type: "text", text: request.prompt }], source: { kind: "user" } });
         }
       } catch (error) {
@@ -213,6 +247,7 @@ export function createDshExecutionBackend(options: DshExecutionBackendOptions): 
       })();
       return {
         sessionId: agent.id,
+        model,
         completion,
         cancel: () => {
           if (cancelled) return;
@@ -221,6 +256,32 @@ export function createDshExecutionBackend(options: DshExecutionBackendOptions): 
           try {
             if (goal && goals?.get?.(agent)?.id === goal.id) goals?.disarm?.(agent);
           } finally { agent.cancel?.({ kind: "user" }); }
+        },
+      };
+    },
+    adopt(sessionId, fromSeq, taskTitle) {
+      const agent = agents.get(sessionId);
+      if (!agent) return undefined;
+      if (taskTitle) {
+        try { nameExecutionSession(options, sessionId, taskTitle, true); } catch { /* title is optional */ }
+      }
+      const goals = typeof options.goals === "function" ? options.goals() : options.goals;
+      const goal = goals?.get?.(agent);
+      let cancelled = false;
+      return {
+        sessionId,
+        completion: (async () => {
+          const outcome = goal && goals ? await waitForGoalCompletion(agent, goals, {
+            goalId: goal.id, pollMs: options.goalPollMs, idleGraceMs: options.goalIdleGraceMs, cancelled: () => cancelled,
+          }) : await agent.whenIdle();
+          const events = await agent.session?.readEvents?.(fromSeq) ?? agent.session?.snapshotEvents?.(fromSeq) ?? [];
+          const last = completionFromSessionEvents(events);
+          return outcome && (!events.length || last.ok) ? outcome : last;
+        })(),
+        cancel: () => {
+          cancelled = true;
+          try { if (goal && goals?.get?.(agent)?.id === goal.id) goals?.disarm?.(agent); }
+          finally { agent.cancel?.({ kind: "user" }); }
         },
       };
     },

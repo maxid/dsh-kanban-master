@@ -19,6 +19,8 @@ export interface RunSupervisorOptions {
     maxAutoResumes?: number;
     /** DSH's own session-auto-resume is enabled: we must not start a second resumer */
     sessionAutoResume?: boolean;
+    /** A desktop may be restoring or waiting for a decision on just some sessions. */
+    restoringSessions?: () => Promise<Set<string>>;
 }
 export interface ReconcileReport {
     adopted: string[];

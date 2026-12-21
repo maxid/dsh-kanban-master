@@ -1,6 +1,6 @@
 # Agent 工具
 
-在 DSH 会话中，本插件注册的工具使用 `kanban_` 前缀，以免和旧版 Taskboard 的 `taskboard_` 工具混淆。先读卡再修改，避免覆盖你刚在界面保存的内容。
+在 DSH 会话中，Kanban Master 注册的工具使用 `kanban_` 前缀。先读卡再修改，避免覆盖你刚在界面保存的内容。
 
 ## 常用顺序
 

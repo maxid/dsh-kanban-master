@@ -13,7 +13,6 @@ import { blockedByDependency } from "../shared/gates.js";
 import { ownerAdmission, unauthorizedMessage, type OwnerAdmissionConnection } from "./owner-auth.js";
 import { TaskCenterService, taskCenterErrorStatus } from "./task-center.js";
 import { applyImport, exportCsv, exportLedger, previewImport } from "./transfer.js";
-import { planMigration } from "./ledger-migration.js";
 import { activeGroupPlans } from "./group-runner.js";
 
 export const TASK_CENTER_API_PREFIX = "/kanban-master/api";
@@ -165,25 +164,6 @@ function legacyState(ledger: TaskLedgerV3, prefix: string): Record<string, unkno
   };
 }
 
-function parseJsonOrRaw(input: unknown): unknown {
-  if (typeof input !== "string") return input;
-  try { return JSON.parse(input); } catch { return input; }
-}
-
-/** Accept our v3 export/envelope or a raw legacy dsh-taskboard schemaVersion=1 ledger. */
-function normalizeImportInput(input: unknown): unknown {
-  const value = parseJsonOrRaw(input);
-  if (value !== null && typeof value === "object" && !Array.isArray(value) && (value as any).schemaVersion === 1 && Array.isArray((value as any).tasks)) {
-    const plan = planMigration({ version: 2, tasks: [] }, value);
-    if (!plan.ok || plan.ledger === undefined) {
-      const message = plan.report.issues.map((issue) => issue.message).join("; ") || "legacy taskboard import failed";
-      throw Object.assign(new Error(message), { code: "invalid-input" });
-    }
-    return plan.ledger;
-  }
-  return input;
-}
-
 function importMode(value: unknown): "merge" | "replace" {
   return value === "replace" ? "replace" : "merge";
 }
@@ -212,6 +192,7 @@ function createMainHandler(service: TaskCenterService, workspaces?: TaskCenterWo
         const ledger = await service.ready();
         sendJson(res, 200, {
           ok: true, revision: ledger.revision, ledger, workspaces: workspaceRows(workspaces),
+          executionRuntime: { protocol: 2, attached: !!service.executionEngine },
           scanRunning: service.observationRunner?.running === true,
           dependencyBlocks: blockedByDependency(ledger.tasks, ledger.settings),
           groupPlans: activeGroupPlans(ledger, service.executionEngine?.maxConcurrent),
@@ -236,7 +217,7 @@ function createMainHandler(service: TaskCenterService, workspaces?: TaskCenterWo
       }
       if (method === "POST" && (route === "/import/preview" || route === "/import/apply")) {
         const body = await readJson(req) as { input?: unknown; mode?: unknown };
-        const input = normalizeImportInput(body.input);
+        const input = body.input;
         const mode = importMode(body.mode);
         const ledger = await service.ready();
         if (route === "/import/preview") {

@@ -87,17 +87,23 @@ test("host entry wiring attaches a RunSupervisor to the real Engine", async (t) 
 });
 
 test("a live foreign lease prevents this engine from dispatching the queued record twice", async (t) => {
-  const { service, bk, engine, task } = await setup(t);
+  const { service, bk, engine, task, clock } = await setup(t);
   await service.store.mutate("seed locked queued", (draft) => {
     const row = draft.tasks.find((candidate) => candidate.id === task.id);
     row.executions.push({ id: "e-lock", outcome: "queued", attempt: 1, continuationRound: 0, queuedAt: 0, createdAt: 0,
       lease: { id: "lease-other", ownerInstance: "other-host", acquiredAt: 999, heartbeatAt: 999, expiresAt: 9999, generation: 1 } });
   });
   await engine.reconcile();
-  await until(async () => (await service.getTask(task.id)).data.executions.find((e) => e.id === "e-lock").outcome === "failed");
   const ex = (await service.getTask(task.id)).data.executions.find((e) => e.id === "e-lock");
   assert.equal(bk.requests.length, 0, "no backend start while another host owns a live lease");
-  assert.match(ex.errorMessage, /lease is held by another instance/);
+  assert.equal(ex.outcome, "queued", "a second host cannot fail another host's work");
+  clock.now = 10000;
+  await engine.reconcile();
+  await engine.reconcile();
+  await until(() => bk.requests.length === 1);
+  bk.handles[0].resolve({ ok: true });
+  await engine.waitForIdle();
+  assert.equal(bk.requests.length, 1);
 });
 
 test("engine.reconcile does not interrupt a running execution whose foreign lease is still live", async (t) => {

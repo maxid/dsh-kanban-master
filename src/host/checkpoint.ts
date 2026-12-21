@@ -108,7 +108,7 @@ export function planResume(task: TaskV3, previousExecution: { id: string; sessio
   const sessionId = previousExecution?.sessionId;
   if (options.sessionAvailable === true && options.contextFull !== true && sessionId) {
     return { strategy: "same-session", shouldStartRun: true, sessionId, checkpoint,
-      prompt: `续跑 runId=${options.runId} attempt=${options.attempt}（同一会话）。先核对已有改动和 DoD，不要重做已完成项。\n${buildHandoffMessage(task, checkpoint, { runId: options.runId, attempt: options.attempt })}` };
+      prompt: `续跑 runId=${options.runId} attempt=${options.attempt}。先核对已有改动和 DoD，不要重做已完成项。\n${buildHandoffMessage(task, checkpoint, { runId: options.runId, attempt: options.attempt })}` };
   }
   return { strategy: "new-session", shouldStartRun: true, checkpoint,
     prompt: buildHandoffMessage(task, checkpoint, { runId: options.runId, attempt: options.attempt }) };

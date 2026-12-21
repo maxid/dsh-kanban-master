@@ -243,6 +243,15 @@ export interface TaskModelRef {
   reasoningEffort?: string;
 }
 
+/** A partially configured route must not hide a usable default. */
+export function normalizeTaskModel(value: TaskModelRef | null | undefined): TaskModelRef | undefined {
+  const provider = typeof value?.provider === "string" ? value.provider.trim() : "";
+  const model = typeof value?.model === "string" ? value.model.trim() : "";
+  if (!provider || !model) return undefined;
+  const reasoningEffort = typeof value?.reasoningEffort === "string" ? value.reasoningEffort.trim() : "";
+  return { provider, model, ...(reasoningEffort ? { reasoningEffort } : {}) };
+}
+
 export interface TaskLegacyRef {
   system: "super-kanban" | "dsh-taskboard" | string;
   id: string;

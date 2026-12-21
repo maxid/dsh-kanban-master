@@ -1,12 +1,12 @@
 # 使用 Kanban Master
 
-在 DeepSeek Harness 里，把一段会话中的需求变成任务，交给 Agent 执行，再回到原来的卡片检查结果。你可以从空看板开始，也可以保留旧看板的任务。
+在 DeepSeek Harness 里，把一段会话中的需求变成任务，交给 Agent 执行，再回到原来的卡片检查结果。
 
 ## 选择起点
 
-- **第一次使用**：[从源码安装插件](./installation)，在测试工作区走完[第一张任务卡](./getting-started)。
+- **第一次使用**：在 DSH「插件 → 添加插件」输入 `github:maxid/dsh-kanban-master` [安装插件](./installation)，再创建[第一张任务卡](./getting-started)。
 - **已有 DSH 会话**：在「项目」找到对应工作区，点「扫描此工作区」，再回到看板整理待规划任务。了解[扫描如何更新任务](./concepts)。
-- **已有 Taskboard 或 Super Kanban 数据**：先[预演迁移](./migration)，核对数量和依赖后再写入。
+- **已有 Kanban Master 数据**：[导入 JSON 文件](./transfer)或[恢复本机备份](./backups)。
 
 ## 日常查看
 

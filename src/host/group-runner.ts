@@ -3,6 +3,7 @@ import type { TaskLedgerV3 } from "../shared/ledger-v3.js";
 import { readUnifiedSettings } from "../shared/settings.js";
 import type { ExecutionEngine } from "./execution.js";
 import { planGroups, readExecutionGroups } from "./execution-group.js";
+import { progressCandidates } from "./progress.js";
 import type { TaskCenterService } from "./task-center.js";
 
 /** The maintenance view must explain the same limits that the dispatcher applies. */
@@ -26,7 +27,25 @@ export function startGroupRunner(service: TaskCenterService, engine: ExecutionEn
   let dirty = false;
 
   async function tick(): Promise<void> {
+    engine.wakeQueue();
     const ledger = service.snapshot();
+    const pending = progressCandidates(ledger);
+    if (pending.length) {
+      for (const task of pending) {
+        if (disposed) return;
+        const interrupted = task.executions.at(-1);
+        try {
+          await engine.startTask(task.id, {
+            ifVersion: task.version, progress: true,
+            ...(interrupted ? { autoRetry: true, resumeFrom: String(interrupted.id) } : {}),
+          });
+        } catch (error) {
+          console.warn("[dsh-kanban-master] progress dispatch rejected:", task.id, error);
+        }
+      }
+      // Successful enqueues wake another pass with an up-to-date count of occupied slots.
+      if (dirty) return;
+    }
     const plans = activeGroupPlans(ledger, engine.maxConcurrent);
     if (!plans.length) return;
     const finished = new Set(plans.filter((plan) => plan.state === "done").map((plan) => plan.groupId));

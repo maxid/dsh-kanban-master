@@ -41,7 +41,7 @@ Filter deliverables, changed files, reports, or evidence. Copy a path or open th
 
 ## Maintenance: where are the controls?
 
-Check scan progress, pause a batch, restore deleted tasks, change [settings](/en/reference/settings), or export a backup. Read the [migration guide](/en/guide/migration) before importing older data.
+Check scan progress, pause a batch, restore deleted tasks or change [settings](/en/reference/settings). [Export and import JSON](./transfer) to move to a new device, or [restore a local backup](./backups) to undo a batch of edits.
 
 On narrow screens, scroll the tabs and lanes horizontally. Task details stay on the page.
 

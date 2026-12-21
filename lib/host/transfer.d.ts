@@ -21,6 +21,7 @@ export interface ImportPreview {
     mode: "merge" | "replace";
     error?: string;
     incomingTasks?: number;
+    removedCount?: number;
     added?: string[];
     updated?: string[];
     unchanged?: string[];

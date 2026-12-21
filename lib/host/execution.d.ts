@@ -1,4 +1,4 @@
-import type { TaskModelRef, TaskV3 } from "../shared/task-v3.js";
+import { type TaskModelRef, type TaskV3 } from "../shared/task-v3.js";
 import { type TaskCenterService } from "./task-center.js";
 import { type RetryPolicy } from "./retry-policy.js";
 import type { RunSupervisor } from "./run-supervisor.js";
@@ -21,15 +21,23 @@ export interface ExecutionStartRequest {
     /** Session to reuse for a continuation; undefined creates a new session. */
     resumeSessionId?: string;
     prompt: string;
+    /** Persist the real session and recheck cancellation before waking the DSH driver. */
+    beforeSubmit?: (session: {
+        sessionId: string;
+        model: TaskModelRef;
+        fromSeq: number;
+    }) => Promise<void>;
 }
 export interface ExecutionHandle {
     sessionId: string;
+    model?: TaskModelRef;
     completion: Promise<ExecutionCompletion>;
     cancel?: () => void | Promise<void>;
 }
 export interface ExecutionBackend {
     start(request: ExecutionStartRequest): Promise<ExecutionHandle>;
     isAlive?(sessionId: string): boolean | Promise<boolean>;
+    adopt?(sessionId: string, fromSeq?: number, taskTitle?: string): ExecutionHandle | undefined;
 }
 export interface ExecutionEngineOptions {
     service: TaskCenterService;
@@ -54,21 +62,27 @@ export declare class ExecutionEngine {
     supervisor?: RunSupervisor;
     constructor(options: ExecutionEngineOptions);
     get activeCount(): number;
+    owns(executionId: string): boolean;
+    wakeQueue(): void;
+    dispose(): void;
     get queuedCount(): number;
     get busy(): boolean;
     waitForIdle(): Promise<void>;
     /** Enqueue/start one execution record. Refuses when a run is already active for the task. */
     startTask(taskId: string, options?: {
         ifVersion?: number;
+        promoteBacklog?: boolean;
         resumeFrom?: string;
         retryFrom?: string;
         groupId?: string;
         scheduled?: boolean;
         autoRetry?: boolean;
+        progress?: boolean;
     }): Promise<{
         executionId: string;
         state: "queued" | "running";
     }>;
+    adopt(executionId: string, taskId: string, sessionId: string, fromSeq?: number, taskTitle?: string): void;
     /** Re-arm pending nextRetryAt timers after a host restart. Returns number of timers scheduled. */
     schedulePendingRetries(): number;
     /** Cancel a queued or running execution; a user stop never auto-retries. */

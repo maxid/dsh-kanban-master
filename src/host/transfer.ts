@@ -1,6 +1,6 @@
 /** INT-402 JSON export/import preview, CSV export and attachment metadata guard. */
 import { createHash } from "node:crypto";
-import { parseLedgerV3 } from "../shared/ledger-v3.js";
+import { LEDGER_SCHEMA_VERSION, parseLedgerV3 } from "../shared/ledger-v3.js";
 import type { TaskLedgerV3 } from "../shared/ledger-v3.js";
 import type { LedgerStore } from "./ledger-store.js";
 import { pauseRestoredWork } from "./group-selection.js";
@@ -13,7 +13,7 @@ const isRecord = (value: unknown): value is Record<string, any> => typeof value 
 
 export interface ExportEnvelope { format: typeof EXPORT_FORMAT; exportedAt: string; attachmentsIncluded: false; attachmentsOmitted: number; ledger: TaskLedgerV3 }
 export interface ParsedImport { ok: boolean; ledger?: TaskLedgerV3; error?: string; attachmentsOmitted?: number; warnings?: string[] }
-export interface ImportPreview { ok: boolean; mode: "merge" | "replace"; error?: string; incomingTasks?: number; added?: string[]; updated?: string[]; unchanged?: string[]; attachmentsOmitted?: number; warnings?: string[] }
+export interface ImportPreview { ok: boolean; mode: "merge" | "replace"; error?: string; incomingTasks?: number; removedCount?: number; added?: string[]; updated?: string[]; unchanged?: string[]; attachmentsOmitted?: number; warnings?: string[] }
 export interface ImportResult { ok: true; mode: "merge" | "replace"; revision: number; added: string[]; updated: string[]; unchanged: string[]; backup: string | null }
 
 export function validateAttachmentMetadata(value: unknown): { errors: string[]; count: number } {
@@ -47,6 +47,9 @@ export function parseImport(input: string | unknown): ParsedImport {
   try {
     const value: unknown = typeof input === "string" ? JSON.parse(input) : input;
     const wrapped = isRecord(value) && value.format === EXPORT_FORMAT;
+    if (!wrapped && (!isRecord(value) || "format" in value || value.schemaVersion !== LEDGER_SCHEMA_VERSION)) {
+      return { ok: false, error: "仅支持 Kanban Master 导出的 JSON 或本插件的 v3 台账备份。" };
+    }
     if (wrapped && value.attachmentsIncluded === true) return { ok: false, error: "attachments are not carried inside JSON; export metadata only" };
     const ledgerInput = wrapped ? value.ledger : value;
     const ledger = parseLedgerV3(ledgerInput);
@@ -75,7 +78,8 @@ export function previewImport(current: TaskLedgerV3, input: string | unknown, mo
     else if (JSON.stringify(existing) === JSON.stringify(incoming)) unchanged.push(incoming.id);
     else updated.push(incoming.id);
   }
-  return { ok: true, mode, incomingTasks: parsed.ledger.tasks.length, added, updated, unchanged, attachmentsOmitted: parsed.attachmentsOmitted, ...(parsed.warnings ? { warnings: parsed.warnings } : {}) };
+  const removedCount = mode === "replace" ? byId.size - updated.length - unchanged.length : 0;
+  return { ok: true, mode, incomingTasks: parsed.ledger.tasks.length, removedCount, added, updated, unchanged, attachmentsOmitted: parsed.attachmentsOmitted, ...(parsed.warnings ? { warnings: parsed.warnings } : {}) };
 }
 
 /** Apply previewed import through LedgerStore's serial write lane. Invalid input throws before any write. */

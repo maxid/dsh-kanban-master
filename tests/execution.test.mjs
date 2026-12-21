@@ -55,6 +55,31 @@ async function setup(t) {
   return { service, backend, engine, create };
 }
 
+test("starting a backlog card promotes it atomically and never resumes the planning session", async (t) => {
+  const { service, backend, engine } = await setup(t);
+  service.executionEngine = engine;
+  const { data: task } = await service.dispatch("task.create", {
+    title: "Planned", status: "backlog", workspaceId: "ws-a", blocked: true,
+  }, { actorKind: "agent", sessionId: "archived-source" });
+  const start = (ifVersion) => service.dispatch("execution.start", { id: task.id, ifVersion, promoteBacklog: true });
+  await assert.rejects(start(task.version), /阻塞/);
+  assert.equal((await service.getTask(task.id)).data.status, "backlog");
+  const { data: updated } = await service.dispatch("task.update", { id: task.id, ifVersion: task.version, patch: { blocked: false } });
+  await assert.rejects(start(task.version), /version conflict/);
+  assert.equal(backend.requests.length, 0);
+  await start(updated.version);
+  await until(() => service.snapshot().tasks[0].status === "in_progress");
+  assert.equal(backend.requests.length, 1);
+  assert.equal(backend.requests[0].resumeSessionId, undefined);
+  const running = (await service.getTask(task.id)).data;
+  assert.equal(running.createdBy.sessionId, "archived-source");
+  assert.equal(running.claimedBy, "exec-session-1");
+  await assert.rejects(start(running.version));
+  backend.handles[0].resolve({ ok: true });
+  await engine.waitForIdle();
+  assert.equal((await service.getTask(task.id)).data.status, "in_review");
+});
+
 test("a successful run persists a complete execution record and enters in_review (not done)", async (t) => {
   const { service, backend, engine, create } = await setup(t);
   const task = await create();
@@ -170,7 +195,7 @@ test("startup reconciliation interrupts orphaned runs, clears their claim, and r
   assert.equal(row.outcome, "interrupted");
   assert.equal(interrupted.claimedBy, undefined);
   assert.equal(interrupted.waitingForHuman, true);
-  assert.match(interrupted.waitingReason, /interrupted/);
+  assert.match(interrupted.waitingReason, /中断/);
   await engine2.waitForIdle();
 
   const resumed = await engine2.resume(first.executionId);

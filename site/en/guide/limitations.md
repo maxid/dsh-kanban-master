@@ -1,6 +1,6 @@
 # Known limitations
 
-This is a source preview. Try model access, file permissions and manual review in a test workspace before using it for daily work.
+This is a technical preview. Try model access, file permissions and manual review in a test workspace before using it for daily work.
 
 ## Before a run
 
@@ -8,9 +8,8 @@ This is a source preview. Try model access, file permissions and manual review i
 - Parallel runs still queue when tasks share a non-isolated directory. Check the Git workspace if isolation fails.
 - Schedule shows the next known recurrence. The scheduler does not run while the host is off. Check for missed windows after restarting.
 
-## Before migrating
+## Data and interface
 
-- Old and new boards do not stay in sync. Import and restore do not replay historical runs. Review paused groups and unfinished work after restoring.
-- Approvals, quick chat, binary attachments and complete English coverage are not at parity with the original plugins. Use CSV for inspection and JSON for backup.
-
-See [migration](./migration) and [rollback precautions](./rollback).
+- [Import](./transfer) accepts only Kanban Master JSON exports and native v3 ledger backups. CSV is for inspection only. JSON excludes attachment files.
+- [Restoring a backup](./backups) does not replay earlier runs. Check paused batches, unfinished work and schedules.
+- Approvals, quick chat and English interface coverage are incomplete.

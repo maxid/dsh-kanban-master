@@ -4,11 +4,25 @@ A successful agent run moves the card to In review. Only a human can accept the 
 
 ## Run one task
 
-Open a Todo card. Check its prompt, workspace, model, permissions and prerequisites before selecting Run now. To run later, set a one-time or recurring schedule and check the next run in Schedule. A due date alone does not start a run.
+Check the prompt, workspace, permissions and prerequisites. Drag a Backlog or Todo card to In progress or select **Run now** in its details. **This starts a separate session and uses model quota.** Archiving the source session does not prevent the task from starting. To plan without running, move the card to Todo.
+
+New sessions use the task title. Resuming preserves existing titles. In manual mode, queued cards move to In progress once the session starts. To run later, set a one-time or recurring schedule and check the next run in Schedule. A due date alone does not start a run.
+
+Leave the task model blank to use the model in Maintenance → Unified settings. If both are blank, the task follows the current DSH default. Each run reads the default again and records the model used in the task's execution history.
 
 <img src="/state-machine.svg" alt="Backlog, Todo, In progress, In review and finally Done after acceptance" width="1200" height="520">
 
-## Run a batch
+## Keep In progress running
+
+Select the workspace at the top of the board. Change In progress from Manual to Auto serial or Auto parallel and confirm the list. The setting persists for that workspace. Even if the list is empty, subsequent drops enter the lane immediately and show their queue status. The board can close while the DSH host keeps running.
+
+- **Auto serial:** the next run can start when the previous run ends. Unmet dependencies still apply.
+- **Auto parallel:** the global limit in Maintenance defaults to three. Read-only tasks can overlap, as can tasks in separate Git worktrees. Writes to a shared directory are serialized. Failed isolation never falls back to writing in place.
+- **Manual:** pauses the automatic queue without interrupting active sessions. To cancel a particular run, open its card and select Stop.
+
+The runner skips observed sessions, blocked or claimed cards, manual stops and human holds. After a restart it checks leases and DSH's own recovery queue before reconnecting to live sessions. An interrupted run can resume automatically up to three times before requiring human input. Imports and backup restores do not replay these runs.
+
+## Run a batch of Todo cards
 
 Select a workspace on the board and preview a serial or parallel run. Scheduled, blocked, running and reserved tasks, as well as those waiting for human input, are excluded.
 
@@ -26,6 +40,8 @@ Open Maintenance to see what is holding up the group. Pausing or canceling dispa
 ## Failures and review
 
 Check the session and error message before retrying. A temporary error may already have a retry scheduled. If human input is required, resolve the issue first.
+
+If the original session was deleted, resuming creates a new session with the checklist, last report and remaining steps. For a task already waiting because of a missing model, verify the DSH default and select **Continue & reset budget** on the card.
 
 <img src="/reliability-timeline.svg" alt="A transient error may trigger a delayed retry within budget" width="1200" height="520" loading="lazy">
 

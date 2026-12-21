@@ -301,6 +301,8 @@ test("the host entry registers auth:required prefixes, taskCenter service, ten t
         });
       } else if (deps[0] === "workspaceRegistry") {
         callback({ workspaceRegistry: undefined });
+      } else if (deps[0] === "agentDefaultModel") {
+        callback({ agentDefaultModel: undefined });
       } else if (deps[0] === "agents") {
         callback({ effect: (inner) => { inner(); } }); // no agents: engine stays unwired (graceful)
       } else {
@@ -344,7 +346,7 @@ test("GET state exposes the live DSH workspace list supplied by the plugin wirin
   assert.equal(list.workspaces.length, 2);
 });
 
-test("export provides JSON+CSV and import preview/apply accepts both v3 export and raw legacy taskboard ledger", async (t) => {
+test("import preview/apply round-trip Kanban Master JSON and reject other formats without writes", async (t) => {
   const { service } = await makeService(t);
   const base = await startServer(t, service);
   const created = await (await command(base, "task.create", { title: "Export me", status: "backlog" })).json();
@@ -356,13 +358,32 @@ test("export provides JSON+CSV and import preview/apply accepts both v3 export a
   const csv = await (await fetch(base + "/kanban-master/api/export?format=csv", { headers: owner })).text();
   assert.match(csv, /id,title,status/); assert.match(csv, /Export me/);
 
-  const legacy = { schemaVersion: 1, revision: 3, tasks: [{ id: "t-legacy", title: "Legacy from taskboard", status: "todo", urgency: "normal", workspaceId: "ws-1", description: "old", priority: "P1", blocked: false, tags: [], comments: [], executions: [] }] };
-  const previewResp = await fetch(base + "/kanban-master/api/import/preview", { method: "POST", headers: owner, body: JSON.stringify({ input: JSON.stringify(legacy), mode: "merge" }) });
-  const preview = await previewResp.json(); assert.equal(preview.preview.ok, true); assert.deepEqual(preview.preview.added, ["t-legacy"]);
-  const apply = await fetch(base + "/kanban-master/api/import/apply", { method: "POST", headers: owner, body: JSON.stringify({ input: JSON.stringify(legacy), mode: "merge" }) });
+  const post = (action, input, mode) => fetch(`${base}/kanban-master/api/import/${action}`, {
+    method: "POST", headers: owner, body: JSON.stringify({ input, mode }),
+  });
+  const before = structuredClone(service.snapshot());
+  for (const foreign of [
+    JSON.stringify({ schemaVersion: 1, revision: 3, tasks: [] }),
+    { version: 2, tasks: [] },
+    { ...envelope.ledger, format: "other-board/export@1" },
+    csv,
+  ]) {
+    const { preview } = await (await post("preview", foreign, "replace")).json();
+    assert.equal(preview.ok, false);
+    assert.equal((await post("apply", foreign, "replace")).status, 400);
+    assert.deepEqual(service.snapshot(), before);
+  }
+  const raw = await (await post("preview", envelope.ledger, "merge")).json();
+  assert.deepEqual(raw.preview.unchanged, [created.data.id]);
+  envelope.ledger.tasks[0].id = "t-imported";
+  const input = JSON.stringify(envelope);
+  const { preview } = await (await post("preview", input, "merge")).json();
+  assert.equal(preview.ok, true);
+  assert.deepEqual(preview.added, ["t-imported"]);
+  const apply = await post("apply", input, "merge");
   assert.equal(apply.status, 200);
   const after = await (await fetch(base + "/kanban-master/api/state", { headers: owner })).json();
-  assert.equal(after.ledger.tasks.some((task) => task.id === "t-legacy"), true);
+  assert.equal(after.ledger.tasks.some((task) => task.id === "t-imported"), true);
   assert.equal(after.ledger.tasks.some((task) => task.id === created.data.id), true, "merge preserves existing task");
 });
 

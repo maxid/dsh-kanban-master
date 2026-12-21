@@ -1,6 +1,6 @@
 # Security and data boundaries
 
-The ledger can contain session excerpts, prompts, workspace paths and reports. Protect it, exports and migration backups as you would your source code.
+The ledger can contain session excerpts, prompts, workspace paths and reports. Protect it, exports and local backups as you would your source code.
 
 ## When does the plugin use a model?
 

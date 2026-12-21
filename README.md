@@ -4,6 +4,16 @@ DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、agent 
 
 > **0.1.0 技术预览（npm 未发布）**。当前源码支持个人工作区的会话扫描、建卡、依赖与定时、单任务和已确认执行组、退回重做与人工验收。真实模型的成功路径仍需用本机 DSH 验收；审批、快聊、附件、完整中英翻译等尚未与两个来源插件对齐。
 
+## 安装
+
+在 DeepSeek Harness 打开「插件 → ＋ 添加插件」，粘贴下面的地址，确认来源和安装位置后点击「安装」：
+
+```text
+github:maxid/dsh-kanban-master
+```
+
+确认插件已启用，刷新页面后从侧栏打开「任务看板」。需要修改或验证本地代码时，请改用[源码安装](./site/guide/installation.md)。
+
 ## 本地验收
 
 使用 `link:` 插件时，先 `npm run build`，再重载 DSH 插件和看板页面。首次试用建议选择独立测试工作区：
@@ -17,17 +27,17 @@ DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、agent 
 
 - **观察**：从 DSH 会话自动提取任务目标、证据、产出与进度（来自 Super Kanban）；
 - **执行**：任务可被 agent 认领/执行，支持模型、preset、权限、调度、worktree 隔离与依赖（来自 dsh-taskboard）；
-- **可靠编排**：Run/Attempt/Lease/Checkpoint、重试退避、断点续跑、宿主重启恢复，以及串行/并行执行组；
+- **自动执行**：在看板顶部按工作区选择「进行中 → 自动串行 / 自动并行」，核对后持续调度。新会话以任务标题命名，模型留空时继承看板或 DSH 默认模型。中断最多自动恢复 3 次，切回手动可暂停队列。只想执行一批待办时使用「批量待办」；
 - **人工验收**：`done` 仅由人确认；DoD 清单、执行报告、评论与审计；
 - **多入口**：全页、右侧栏、悬浮、会话页头与审批；中英双语；
-- **文档站**：中英双语安装与迁移指南、[九个视图的操作示例](./site/guide/screenshots.md)和开发参考。
+- **文档站**：[导入与导出](./site/guide/transfer.md)、[备份与恢复](./site/guide/backups.md)、[九个视图的操作示例](./site/guide/screenshots.md)和开发参考。
 
 ## 设计与任务
 
 - [整合设计说明书 v0.2](./docs/design/2026-12-20-super-kanban-taskboard-integration-design.md)
 - [整合任务规范清单 v0.2](./docs/design/2026-12-20-super-kanban-taskboard-task-specs.md)
 - [过渡期共存与迁移说明（M1）](./docs/COEXISTENCE.md)
-- [双账本 → 统一 v3 迁移手册（INT-202）](./docs/MIGRATION.md)
+- [第三方账本离线转换脚本（独立于看板导入功能）](./docs/MIGRATION.md)
 - [Task Center HTTP / SSE / service 契约（INT-204）](./docs/CONTRACT.md)
 - [kanban_* 工具契约（INT-205；与 dsh-taskboard 共存时 host 用 kanban_* 前缀）](./docs/TOOLS.md)
 - [Observation 引擎说明（INT-206）](./docs/OBSERVATION.md)
@@ -45,7 +55,7 @@ DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、agent 
 - [错误分类、重试退避、轮次上限（INT-313，部分）](./docs/RETRY-POLICY.md)
 - [执行组：串行 / 并行编排（INT-314，部分）](./docs/EXECUTION-GROUPS.md)
 - [M3 可靠性故障注入与恢复演练（INT-315，部分）](./docs/M3-RELIABILITY-DRILL.md)
-- [模板、附件、导入导出（INT-402，部分）](./docs/TRANSFER.md)
+- [导入导出与附件元数据](./docs/TRANSFER.md)
 - [VitePress 文档站与部署说明（DOC-01/02/04）](./site/README.md)
 - [真实 DSH Agent ExecutionBackend（INT-316）](./docs/DSH-EXECUTION-BACKEND.md)
 - [外部同步兼容（INT-401，部分）](./docs/EXTERNAL-SYNC.md)
@@ -100,7 +110,7 @@ npm run bench:ledger   # 1,000 任务账本基准
 ## 回滚方式
 
 - 先停止执行并导出本插件的独立台账，再从对应 DSH profile 移除 `dsh-kanban-master` 插件，重新加载窗口。移除插件不等于删除台账；
-- 旧的 `dsh-taskboard` 与 `dsh-super-kanban` 数据/插件不受影响（本仓库未改动它们）；
+- 第三方插件 `dsh-taskboard` 与 `dsh-super-kanban` 及其数据不受影响；
 - 需要彻底回到基线：删除本 checkout 或 `git revert` 对应提交；若已安装链接，先按上一步卸载。
 
 > 导入或恢复后，进行中的执行组暂停，未完成的执行和待办中的定时配置需人工核对。普通重启仍会对账并继续已确认的调度。

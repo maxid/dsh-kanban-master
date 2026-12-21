@@ -7,6 +7,8 @@ import { setImmediate } from "node:timers/promises";
 import { ExecutionEngine } from "../lib/host/execution.js";
 import { createGroup, readExecutionGroups } from "../lib/host/execution-group.js";
 import { startGroupRunner } from "../lib/host/group-runner.js";
+import { pauseRestoredWork } from "../lib/host/group-selection.js";
+import { RunSupervisor } from "../lib/host/run-supervisor.js";
 import { LedgerStore } from "../lib/host/ledger-store.js";
 import { TaskCenterService } from "../lib/host/task-center.js";
 
@@ -24,9 +26,9 @@ async function setup(t, options = {}) {
       collect: async () => undefined,
     },
     backend: {
-      async start({ task, executionId }) {
+      async start({ task, executionId, resumeSessionId, prompt }) {
         const { promise, resolve } = Promise.withResolvers();
-        runs.push({ taskId: task.id, executionId, finish: resolve });
+        runs.push({ taskId: task.id, executionId, finish: resolve, resumeSessionId, prompt });
         return { sessionId: `test-${executionId}`, completion: promise };
       },
     },
@@ -57,6 +59,120 @@ async function setup(t, options = {}) {
   }
   return { service, engine, start, runs, task, group, add, seed, until };
 }
+
+async function setPolicy(service, policy, workspaceId = "ws") {
+  const confirmed = (await service.dispatch("progress.preview", { workspaceId })).data;
+  await service.dispatch("progress.update", { workspaceId, policy, confirmed });
+}
+
+test("progress serial: confirmed current cards, future drops, pause and manual stop", async (t) => {
+  const { service, engine, start, runs, task, add, until } = await setup(t);
+  const a = await add("A"), b = await add("B"), c = await add("C");
+  start();
+  await service.dispatch("task.move", { id: a, ifVersion: task(a).version, to: "in_progress" });
+  assert.equal(runs.length, 0);
+  await assert.rejects(service.dispatch("progress.update", { policy: "serial", workspaceId: "ws", confirmed: [] }), /重新核对/);
+  await setPolicy(service, "serial");
+  await until(() => task(a).executions.at(-1)?.outcome === "running");
+  await service.dispatch("execution.start", { id: b, ifVersion: task(b).version });
+  assert.equal(task(b).status, "in_progress");
+  assert.equal(task(b).executions[0].outcome, "queued");
+  assert.equal(runs.length, 1);
+  await setPolicy(service, "manual");
+  runs[0].finish({ ok: true });
+  await until(() => task(a).status === "in_review");
+  assert.equal(runs.length, 1);
+  await service.dispatch("task.update", { id: b, ifVersion: task(b).version, patch: { waitingForHuman: true } });
+  await setPolicy(service, "serial");
+  assert.equal(task(b).executions[0].outcome, "queued");
+  assert.equal(engine.activeCount, 0);
+  await service.dispatch("task.update", { id: b, ifVersion: task(b).version, patch: { waitingForHuman: false } });
+  await until(() => task(b).executions.at(-1)?.outcome === "running");
+  await engine.stop(runs[1].executionId);
+  assert.equal(task(b).status, "todo");
+  assert.equal(task(c).executions.length, 0);
+  assert.deepEqual(runs.map((run) => run.taskId), [a, b]);
+});
+
+test("progress parallel: global limit, same-directory writes serialize, isolated work fills free slots", async (t) => {
+  const { service, engine, start, runs, task, add, until } = await setup(t, { maxConcurrent: 2 });
+  const a = await add("A"), b = await add("B"), c = await add("C", { isolation: "worktree" }), d = await add("D", { isolation: "worktree" });
+  await setPolicy(service, "parallel");
+  start();
+  for (const id of [a, b, c, d]) await engine.startTask(id);
+  await until(() => task(c).executions[0]?.outcome === "running");
+  assert.deepEqual(runs.map((run) => run.taskId), [a, c]);
+  runs[0].finish({ ok: true });
+  await until(() => task(b).executions[0]?.outcome === "running");
+  assert.equal(engine.activeCount, 2);
+  runs[1].finish({ ok: true });
+  await until(() => task(d).executions[0]?.outcome === "running");
+  runs[2].finish({ ok: true }); runs[3].finish({ ok: true });
+  await engine.waitForIdle();
+  assert.deepEqual(runs.map((run) => run.taskId), [a, c, b, d]);
+});
+
+test("progress recovery respects the old host lease, DSH restoration and a persistent three-resume cap", async (t) => {
+  const { service, engine, start, runs, task, add, until } = await setup(t);
+  const id = await add("Recovery", { checklist: ["remaining work"] });
+  await setPolicy(service, "serial");
+  let now = 10, restoring = true;
+  engine.supervisor = new RunSupervisor({ service, engine, now: () => now,
+    restoringSessions: async () => new Set(restoring ? ["lost"] : []) });
+  await service.store.mutate("seed", (draft) => {
+    const row = draft.tasks[0];
+    row.status = "in_progress"; row.claimedBy = "lost";
+    row.executions.push({ id: "old", outcome: "running", sessionId: "lost", lease: { ownerInstance: "old", expiresAt: 20 } });
+  });
+  start();
+  await engine.reconcile();
+  now = 30;
+  await engine.reconcile();
+  assert.equal(task(id).executions.length, 1);
+  restoring = false;
+  await engine.reconcile();
+  for (let i = 1; i <= 3; i++) {
+    await until(() => task(id).executions[i]?.outcome === "running");
+    assert.equal(task(id).executions[i].recoveryCount, i);
+    assert.equal(runs[i - 1].resumeSessionId, task(id).executions[i - 1].sessionId);
+    assert.match(runs[i - 1].prompt, /remaining work/);
+    await engine.reconcile();
+    runs[i - 1].finish({ ok: false, error: "agent disposed" });
+  }
+  await until(() => task(id).waitingForHuman);
+  await engine.waitForIdle();
+  assert.equal(runs.length, 3);
+  assert.match(task(id).waitingReason, /3 次/);
+});
+
+test("progress skips observed, restored, blocked, failed, claimed, dependent and human-held work", async (t) => {
+  const { service, start, add, runs, task, engine, until } = await setup(t);
+  const parent = await add("dependency");
+  for (const patch of [{ origin: "session" }, { blocked: true }, { waitingForHuman: true }, { blockedBy: [parent] }, { workspaceId: "other" }, {}, {}, {}]) await add("skip", patch);
+  await service.store.mutate("seed", (draft) => {
+    for (const row of draft.tasks.slice(1)) row.status = "in_progress";
+    draft.tasks[6].executions.push({ id: "stopped", outcome: "canceled" });
+    draft.tasks[7].executions.push({ id: "failed", outcome: "failed" });
+    draft.tasks[8].claimedBy = "someone";
+  });
+  await setPolicy(service, "serial");
+  start();
+  await setImmediate();
+  assert.equal(runs.length, 0);
+  assert.equal((await service.dispatch("progress.preview", { workspaceId: "ws" })).data.length, 0);
+  await service.store.mutate("restore", (draft) => {
+    pauseRestoredWork(draft);
+    assert.equal(draft.settings.progressPolicies, undefined);
+    delete draft.tasks[8].claimedBy;
+  });
+  await setPolicy(service, "serial");
+  const fresh = await add("direct");
+  await service.dispatch("task.move", { id: fresh, to: "in_progress", ifVersion: task(fresh).version });
+  await until(() => task(fresh).executions[0]?.outcome === "running");
+  assert.deepEqual(runs.map((run) => run.taskId), [fresh]);
+  runs[0].finish({ ok: true });
+  await engine.waitForIdle();
+});
 
 test("startup only drives opted-in groups; pause, cancel and dispose prevent further dispatch", async (t) => {
   const { service, engine, start, runs, task, add, seed, until } = await setup(t);

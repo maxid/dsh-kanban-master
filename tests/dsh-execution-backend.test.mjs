@@ -119,6 +119,42 @@ test("host defaults supply model and mounted preset; pinned model overrides repl
   await second.completion;
 });
 
+test("fresh and resumed agents get the current default before dispatch even if agentOptions were ignored", async () => {
+  const fake = fakeAgents();
+  let current;
+  let model = "first";
+  const seen = [];
+  fake.agent.model = { current: () => current, select: (next) => { current = next; } };
+  fake.agent.followup = () => seen.push(current);
+  const backend = createDshExecutionBackend({
+    agents: fake.agents,
+    getService: (key) => key === "agentDefaultModel" ? { currentSelection: () => ({ provider: "host", model }) } : undefined,
+  });
+  for (const resumeSessionId of [undefined, "sess-fake-1"]) {
+    const handle = await backend.start(startRequest({ task: task({ model: null }), resumeSessionId }));
+    assert.deepEqual(seen.at(-1), { provider: "host", model });
+    fake.resolveIdle();
+    await handle.completion;
+    model = "second";
+  }
+  assert.equal(seen.length, 2);
+});
+
+test("no usable model prevents dispatch instead of creating a failed turn; valid resumed selection still works", async () => {
+  const fake = fakeAgents();
+  const backend = createDshExecutionBackend({
+    agents: fake.agents, getService: (key) => key === "agentDefaultModel" ? { currentSelection: () => ({ provider: " ", model: "" }) } : undefined,
+  });
+  await assert.rejects(backend.start(startRequest({ task: task({ model: null }) })), /DSH.*默认模型.*统一设置/);
+  assert.equal(fake.calls.followup.length, 0);
+  assert.equal(fake.calls.create.length, 0);
+  fake.agent.model = { current: () => ({ provider: "host", model: "recorded" }) };
+  const handle = await backend.start(startRequest({ task: task({ model: null }), resumeSessionId: "sess-old" }));
+  assert.equal(fake.calls.followup.length, 1);
+  fake.resolveIdle();
+  await handle.completion;
+});
+
 test("resume ignores historical turn ends and cannot run in a previous worktree", async () => {
   const fake = fakeAgents();
   const reads = [];
@@ -149,19 +185,69 @@ test("permission setup errors abort before dispatch and release the owned handle
   assert.equal(fake.calls.dispose, 1);
 });
 
+test("title the live session before Goal dispatch; keep custom titles, skip archived sessions and tolerate missing titles", async () => {
+  for (const mode of ["new", "archived", "renamed", "untitled", "unavailable"]) {
+    const fake = fakeAgents();
+    const session = { id: fake.agent.id };
+    const calls = [];
+    fake.agent.whenIdle = async () => {};
+    const services = {
+      sessions: { get: (id) => id === session.id ? session : undefined },
+      sessionTitle: {
+        get: () => mode === "renamed" ? { title: "自定义" } : undefined,
+        rename(live, title) {
+          assert.equal(live, session);
+          calls.push(title);
+          if (mode === "unavailable") throw new Error("title service stopped");
+        },
+      },
+    };
+    let goal;
+    const backend = createDshExecutionBackend({
+      agents: fake.agents, getService: (key) => services[key], isArchived: () => mode === "archived",
+      goals: { get: () => goal, create() { calls.push("goal"); return goal = { id: "g", phase: "complete" }; } },
+    });
+    const handle = await backend.start(startRequest({
+      resumeSessionId: mode === "new" ? undefined : "previous",
+      beforeSubmit: async () => calls.push("record"),
+    }));
+    assert.deepEqual(await handle.completion, { ok: true });
+    assert.deepEqual(calls, [...(mode === "renamed" ? [] : [task().title]), "record", "goal"]);
+    assert.equal(fake.calls.create.length, ["new", "archived"].includes(mode) ? 1 : 0);
+    assert.equal(fake.calls.followup.length, 0);
+  }
+});
+
+test("adoption follows the live Goal without submitting work and fills a missing title", async () => {
+  const fake = fakeAgents();
+  const titles = [];
+  const services = {
+    sessions: { get: () => fake.agent.session },
+    sessionTitle: { get: () => undefined, rename: (_, title) => titles.push(title) },
+  };
+  const goal = { id: "live", phase: "active", activation: "armed" };
+  const backend = createDshExecutionBackend({ agents: fake.agents, getService: (name) => services[name],
+    goals: { get: () => goal, create: () => assert.fail("must never start a second goal") } });
+  const handle = backend.adopt(fake.agent.id, 0, "已有任务");
+  assert.deepEqual(titles, ["已有任务"]);
+  goal.phase = "complete";
+  fake.resolveIdle();
+  assert.deepEqual(await handle.completion, { ok: true });
+  assert.equal(fake.calls.create.length + fake.calls.resume.length + fake.calls.followup.length, 0);
+});
+
 test("fake-agents Engine end-to-end: execution.start → in_review → done, and error outcome waits for human", async (t) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "kanban-dsh-agent-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const service = new TaskCenterService({ store: new LedgerStore({ filePath: path.join(home, "ledger.json") }) });
   await service.init();
   const fake = fakeAgents();
+  fake.agent.whenIdle = async () => {};
   const backend = createDshExecutionBackend({ agents: fake.agents });
   const engine = new ExecutionEngine({ service, backend, maxConcurrent: 1 });
   service.executionEngine = engine;
-  const created = (await service.dispatch("task.create", { title: "real wire fixture", status: "todo" })).data;
+  const created = (await service.dispatch("task.create", { title: "real wire fixture", status: "todo", model: task().model })).data;
   const started = await service.dispatch("execution.start", { id: created.id, ifVersion: created.version });
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  fake.resolveIdle();
   await engine.waitForIdle();
   let current = (await service.getTask(created.id)).data;
   assert.equal(current.status, "in_review");
@@ -170,13 +256,13 @@ test("fake-agents Engine end-to-end: execution.start → in_review → done, and
   assert.equal(accepted.data.status, "done");
 
   const fakeError = fakeAgents(); fakeError.setEvents([{ type: "turn/end", data: { reason: { kind: "error", error: { code: "rate_limit", message: "429 too many" } } } }]);
+  fakeError.agent.whenIdle = async () => {};
   const failureService = new TaskCenterService({ store: new LedgerStore({ filePath: path.join(home, "ledger2.json") }) }); await failureService.init();
   const failureEngine = new ExecutionEngine({ service: failureService, backend: createDshExecutionBackend({ agents: fakeError.agents }), maxConcurrent: 1 });
   failureService.executionEngine = failureEngine;
-  const failing = (await failureService.dispatch("task.create", { title: "error fixture", status: "todo" })).data;
+  const failing = (await failureService.dispatch("task.create", { title: "error fixture", status: "todo", model: task().model })).data;
   await failureService.dispatch("execution.start", { id: failing.id, ifVersion: failing.version });
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  fakeError.resolveIdle(); await failureEngine.waitForIdle();
+  await failureEngine.waitForIdle();
   const failed = (await failureService.getTask(failing.id)).data;
   assert.equal(failed.status, "in_progress");
   assert.equal(failed.waitingForHuman, true);
@@ -318,10 +404,14 @@ test("host entry passes workspace cwd, applies permission and starts the schedul
   const fake = fakeAgents();
   const applied = [];
   const attached = [];
+  const titles = [];
+  fake.agent.whenIdle = async () => {};
+  let injectDefault;
   let service;
   mod.apply({
     logger: { info() {}, warn() {} }, provide: (_name, value) => { service = value; }, effect: () => {},
     inject: (deps, callback) => {
+      if (deps[0] === "agentDefaultModel") injectDefault = callback;
       if (deps[0] === "workspaceRegistry") {
         callback({
           workspaceRegistry: { get: (id) => (id === "ws-real" ? {
@@ -336,6 +426,7 @@ test("host entry passes workspace cwd, applies permission and starts the schedul
           effect: (inner) => { inner(); },
           get: (name) => {
             if (name === "permissionPresets") return { set: (session, permission) => applied.push({ session, permission }) };
+            if (name === "sessionTitle") return { rename: (session, title) => titles.push([session.id, title]) };
             if (name === "sessions") return { get: (id) => (id === "sess-fake-1" ? { id } : undefined) };
             return undefined;
           },
@@ -351,15 +442,29 @@ test("host entry passes workspace cwd, applies permission and starts the schedul
     model: { provider: "fixture-model-provider", model: "fixture-model" },
   })).data;
   await service.executionEngine.startTask(task.id);
-  const deadline = Date.now() + 3000;
-  while (Date.now() < deadline && fake.calls.create.length === 0) await new Promise((resolve) => setTimeout(resolve, 2));
+  await service.executionEngine.waitForIdle();
   assert.equal(fake.calls.create.length, 1);
   assert.equal(fake.calls.create[0].meta.cwd, "/synthetic/workspace-root");
   assert.equal(fake.calls.create[0].agentOptions.provider, "fixture-model-provider");
   assert.equal(applied.length, 1);
   assert.equal(applied[0].session.id, "sess-fake-1");
   assert.equal(applied[0].permission, "read-only");
-  fake.resolveIdle();
-  await service.executionEngine.waitForIdle();
+  assert.deepEqual(titles, [["sess-fake-1", task.title]]);
   assert.deepEqual(attached, ["sess-fake-1"]);
+  const inherit = (await service.dispatch("task.create", { title: "follow DSH", status: "todo", workspaceId: "ws-real" })).data;
+  await service.executionEngine.startTask(inherit.id);
+  await service.executionEngine.waitForIdle();
+  const waiting = (await service.getTask(inherit.id)).data;
+  assert.match(waiting.waitingReason, /DSH 默认模型/);
+  assert.equal(waiting.executions.at(-1).errorCategory, "config_permission");
+  assert.equal(fake.calls.create.length, 1, "no model-less agent was created");
+  const defaults = { provider: "dsh", model: "default" };
+  injectDefault({ agentDefaultModel: { currentSelection: () => defaults } });
+  await service.dispatch("task.retry_continue", { id: inherit.id, ifVersion: waiting.version });
+  await service.executionEngine.waitForIdle();
+  assert.deepEqual(fake.calls.create.at(-1).agentOptions, defaults);
+  const retried = (await service.getTask(inherit.id)).data;
+  assert.equal(retried.status, "in_review");
+  assert.equal(retried.waitingForHuman, false);
+  assert.deepEqual(retried.executions.at(-1).model, defaults);
 });

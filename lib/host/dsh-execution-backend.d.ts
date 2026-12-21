@@ -1,11 +1,23 @@
 import type { ExecutionBackend, ExecutionCompletion, ExecutionStartRequest } from "./execution.js";
-import type { TaskModelRef } from "../shared/task-v3.js";
+import { type TaskModelRef } from "../shared/task-v3.js";
 export interface DshAgentLike {
     id: string;
     status?: "idle" | "running";
     model?: {
-        select(model: TaskModelRef): void;
+        current?(): TaskModelRef | undefined;
+        select?(model: TaskModelRef): void;
     };
+    inject?(message: {
+        id: string;
+        role: "user";
+        content: {
+            type: "text";
+            text: string;
+        }[];
+        source: {
+            kind: "dsh-kanban-master";
+        };
+    }): void;
     followup(message: {
         id: string;
         role: "user";
@@ -78,6 +90,7 @@ export interface DshExecutionBackendOptions {
     /** Apply the permission before dispatch. A rejected policy must not start work. */
     applyPermission?: (sessionId: string, permission: string) => void | Promise<void>;
     attachSession?: (task: ExecutionStartRequest["task"], sessionId: string) => Promise<void>;
+    isArchived?: (sessionId: string) => boolean;
 }
 /** A completed turn is not a completed goal: the driver may still be between rounds. */
 export declare function waitForGoalCompletion(agent: DshAgentLike, goals: DshGoalsLike, options?: {

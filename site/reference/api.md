@@ -24,6 +24,14 @@
 
 - **任务**：`task.create`、`task.update`、`task.move`、`task.accept`、`task.reject`、`task.delete`、`task.restore`。修改已有卡片时按命令要求传入其 `ifVersion`。版本冲突时先重新读取。
 - **运行**：`execution.start`、`execution.stop`、`execution.retry`、`execution.resume`。执行组使用 `group.create`、`group.update` 和 `group.cancel`。规划不等于派发，详见[确认范围](../guide/execution)。
+- **进行中自动执行**：用 `progress.preview` 预览工作区，再用 `progress.update` 传入 `workspaceId`、`policy`（`serial` / `parallel`）和有序的 `confirmed`（`id`、`version` 数组）。`manual` 暂停自动队列。
 - **扫描和设置**：`observation.scan.start`、`observation.scan.cancel`、`settings.get`、[`settings.update`](./settings)。
 
-旧接口 `/super-kanban/api/state` 和 `/dsh-taskboard/state` 仅提供只读兼容，非 GET 请求返回 405。
+兼容接口 `/super-kanban/api/state` 和 `/dsh-taskboard/state` 只读，非 GET 请求返回 405。
+
+## 导入、导出与备份
+
+- `GET /kanban-master/api/export?format=json` 下载 Kanban Master 台账。`format=csv` 只用于导出任务摘要。
+- `POST /kanban-master/api/import/preview` 接收 `{input, mode}`。`input` 是本插件导出的 JSON 或 v3 台账备份，`mode` 为 `merge` 或 `replace`。检查 `preview.ok` 和 `preview.removedCount`，不能仅凭 HTTP 200 判断文件有效。
+- `POST /kanban-master/api/import/apply` 使用同一请求体，重新校验后写入。不支持的格式返回 400。
+- 通过 `/kanban-master/api/command` 调用 `backup.list` 获取备份列表，`backup.restore` 使用 `{file}` [恢复整个台账](../guide/backups)。

@@ -353,6 +353,9 @@ window.__ModuleLoader__.load({
     .km-tab[aria-selected="true"] { color:var(--km-teal); }
     .km-groupbar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:12px; margin-bottom:6px; color:var(--km-muted); }
     .km-groupbar .km-btn { color:var(--km-ink); }
+    .km-groupbar label { display:inline-flex; align-items:center; gap:6px; }
+    .km-groupbar label[data-auto=true] .km-select { color:var(--km-teal); border-color:currentColor; }
+    .km-groupbar .km-batch { display:inline-flex; align-items:center; gap:6px; }
     .km-column { border-top:2px solid var(--lane,#9299a6); }
     .km-progress-stack { min-width:0; min-height:0; display:grid; grid-template-rows:repeat(2,minmax(0,1fr)); gap:10px; scroll-snap-align:start; }
     .km-progress-stack[data-empty=true] { grid-template-rows:minmax(0,1fr) auto; }
@@ -501,6 +504,8 @@ window.__ModuleLoader__.load({
     function taskSessionIds(task) {
       const ids = [];
       const add = (id) => { if (typeof id === "string" && id.length > 0 && !ids.includes(id)) ids.push(id); };
+      // A continuation can replace a deleted source session.
+      add(task.executions?.at(-1)?.sessionId);
       add(task.primarySessionId);
       for (const session of task.sessions || []) add(session && session.id);
       for (const execution of [...(task.executions || [])].reverse()) add(execution && execution.sessionId);
@@ -595,7 +600,9 @@ window.__ModuleLoader__.load({
       const blockedChip = blocked ? h("span", { className: "km-chip km-red", key: "blocked", title: reason }, statusLabel(task.status)) : null;
       const waitingChip = task.waitingForHuman && status !== "done" ? h("span", { className: "km-chip km-gold", key: "wait", title: task.waitingReason || "等待人工处理" }, "待人工") : null;
       const checklistChip = checklist.length > 0 && (status === "backlog" || status === "todo" || status === "in_progress") ? h("span", { className: "km-chip km-teal", key: "check" }, `☑ ${checked}/${checklist.length}`) : null;
-      const sessionChip = sessionId ? h("button", { type: "button", className: "km-chip km-session-link", key: "session-link", title: `打开会话 ${sessionId}`, "aria-label": `打开任务关联会话 ${displayId(sessionId)}`, onClick: (event) => { event.stopPropagation(); if (onOpenSession) onOpenSession(sessionId); } }, `会话: ${displayId(sessionId)}`) : null;
+      const sessionLabel = task.claimedBy || task.executions?.at(-1)?.sessionId ? "执行" : "来源";
+      const sessionChip = sessionId ? h("button", { type: "button", className: "km-chip km-session-link", key: "session-link", title: `打开${sessionLabel}会话 ${sessionId}`, "aria-label": `打开任务关联会话 ${displayId(sessionId)}`, onClick: (event) => { event.stopPropagation(); if (onOpenSession) onOpenSession(sessionId); } }, `${sessionLabel}: ${displayId(sessionId)}`) : null;
+      const queuedChip = task.executions?.at(-1)?.outcome === "queued" ? h("span", { key: "queued", className: "km-chip km-teal" }, "排队中") : null;
       const timeNode = h("span", { className: "km-card-time", key: "time", title: `更新时间 ${fmtTime(task.updatedAt)}` }, fmtShortTime(task.updatedAt));
       const reviewMode = status === "in_review" || status === "done";
       const chips = reviewMode
@@ -608,7 +615,7 @@ window.__ModuleLoader__.load({
           sessionChip,
           timeNode,
         ].filter(Boolean)
-        : [priorityChip, blockedChip, waitingChip, checklistChip, sessionChip, timeNode].filter(Boolean);
+        : [priorityChip, blockedChip, queuedChip, waitingChip, checklistChip, sessionChip, timeNode].filter(Boolean);
       const submitReject = () => {
         const reason = rejectNote.trim();
         if (!reason || !onReject) return;
@@ -970,7 +977,7 @@ window.__ModuleLoader__.load({
         return () => document.removeEventListener("pointerdown", onPointerDown);
       }, [onClose]);
       if (!task) return null;
-      const transitions = (TRANSITIONS[task.status] || []).filter((to) => to !== "done");
+      const transitions = (TRANSITIONS[task.status] || []).filter((to) => to !== "done" && !(task.status === "todo" && to === "in_progress"));
       const blocked = (task.blockedBy || []).map((id) => tasks.find((candidate) => candidate.id === id) || { id, title: id, status: "missing" });
       const checklist = task.checklist || [];
       const unchecked = checklist.filter((item) => !item.checked).length;
@@ -990,6 +997,9 @@ window.__ModuleLoader__.load({
       const latestReport = [...executions].reverse().find((execution) => execution && execution.report)?.report;
       const relatedSessionIds = taskSessionIds(task);
       const primarySessionId = relatedSessionIds[0];
+      const sourceSessionId = task.primarySessionId || task.createdBy?.sessionId || sessions[0]?.id;
+      const sourceSessions = sessions.slice();
+      if (sourceSessionId && !sourceSessions.some((entry) => entry.id === sourceSessionId)) sourceSessions.unshift({ id: sourceSessionId });
       const timeline = [
         ...comments.map((comment, index) => ({ key: comment.id || `c-${index}`, at: Number(comment.createdAt) || 0, who: comment.author && comment.author.kind === "agent" ? `agent ${displayId(comment.author.sessionId)}` : "user", text: comment.body || "", kind: "comment" })),
         ...history.map((entry, index) => ({ key: `h-${index}`, at: typeof entry.at === "number" ? entry.at : Date.parse(entry.at || "") || 0, who: entry.by || "system", text: `${entry.kind || "history"}${entry.from || entry.to ? ` ${entry.from || ""}→${entry.to || ""}` : ""}${entry.note ? ` · ${entry.note}` : ""}`, kind: "history" })),
@@ -1034,17 +1044,17 @@ window.__ModuleLoader__.load({
               : h("button", { type: "button", className: "km-btn", "data-action": "task-delete", disabled: busy || !!active, onClick: () => onTrash && onTrash(task, "delete") }, "移入回收站"),
             (() => {
               const latest = executions[executions.length - 1];
-              if (readOnly || (!active && !["todo", "in_progress", "in_review"].includes(task.status))) return null;
-              const canStart = !isBlocked(task) && !task.claimedBy && !active && (task.status === "todo" || (task.status === "in_progress" && !latest));
+              if (readOnly || (!active && !["backlog", "todo", "in_progress", "in_review"].includes(task.status))) return null;
+              const canStart = !isBlocked(task) && !task.claimedBy && !active && (["backlog", "todo"].includes(task.status) || (task.status === "in_progress" && !latest));
               const canStop = active !== undefined;
-              const failed = !active && !isBlocked(task) && !task.claimedBy && ["failed", "interrupted", "canceled"].includes(latest?.outcome);
+              const failed = task.status !== "backlog" && !active && !isBlocked(task) && !task.claimedBy && ["failed", "interrupted", "canceled"].includes(latest?.outcome);
               const canContinue = failed && task.waitingForHuman;
               const canRetry = failed && !canContinue;
-              const canResume = !isBlocked(task) && !active && latest?.outcome === "succeeded" && (!task.claimedBy || task.claimedBy === latest.sessionId);
+              const canResume = task.status !== "backlog" && !isBlocked(task) && !active && latest?.outcome === "succeeded" && (!task.claimedBy || task.claimedBy === latest.sessionId);
               const canRelease = !active && task.status === "in_progress" && !!task.claimedBy;
               if (!canStart && !canStop && !canContinue && !canRetry && !canResume && !canRelease) return null;
               return h("span", { className: "km-actions", "data-section": "execution-actions" },
-                canStart && !failed ? h("button", { type: "button", className: "km-btn km-btn-primary km-action-primary", "data-action": "execution-start", disabled: busy, onClick: () => onExecution(task, "start") }, tr("立即执行")) : null,
+                canStart && !failed ? h("button", { type: "button", className: "km-btn km-btn-primary km-action-primary", "data-action": "execution-start", title: "在独立的新会话中执行此任务", disabled: busy, onClick: () => onExecution(task, "start") }, tr("立即执行")) : null,
                 canStop ? h("button", { type: "button", className: "km-btn", "data-action": "execution-stop", disabled: busy, onClick: () => onExecution(task, "stop", active.id) }, "停止") : null,
                 canContinue ? h("button", { type: "button", className: "km-btn km-btn-primary km-action-primary", "data-action": "retry-continue", disabled: busy, onClick: () => onRetryContinue(task) }, "继续并重置预算") : null,
                 canRetry ? h("button", { type: "button", className: "km-btn km-btn-primary km-action-primary", "data-action": "execution-retry", disabled: busy, onClick: () => onExecution(task, "retry", latest.id) }, "重试") : null,
@@ -1072,8 +1082,8 @@ window.__ModuleLoader__.load({
           section("overview", "目标与来源会话",
             h(React.Fragment, null,
               goal && goal.text ? h("p", null, `${goal.text}（${goal.status || "active"}${goal.source ? ` · ${goal.source}` : ""}）`) : null,
-              h("p", null, "主会话：", primarySessionId ? h("button", { type: "button", className: "km-link", "aria-label": `打开主会话 ${primarySessionId}`, onClick: () => onOpenSession(primarySessionId) }, primarySessionId) : "—"),
-              sessions.length ? list(sessions, (entry) => h("li", { key: entry.id }, h("button", { type: "button", className: "km-link", "aria-label": `打开会话 ${entry.id}`, onClick: () => onOpenSession(entry.id) }, entry.id), `${entry.title ? ` · ${entry.title}` : ""}${entry.seqEnd !== undefined ? ` · seq ${entry.seqEnd}` : ""}`)) : null,
+              executions.at(-1)?.sessionId ? h("p", null, "执行会话：", h("button", { type: "button", className: "km-link", "aria-label": `打开主会话 ${primarySessionId}`, onClick: () => onOpenSession(primarySessionId) }, primarySessionId)) : null,
+              sourceSessions.length ? list(sourceSessions, (entry) => h("li", { key: entry.id }, "来源会话：", h("button", { type: "button", className: "km-link", "aria-label": `打开来源会话 ${entry.id}`, onClick: () => onOpenSession(entry.id) }, entry.id), `${entry.title ? ` · ${entry.title}` : ""}${entry.seqEnd !== undefined ? ` · seq ${entry.seqEnd}` : ""}`)) : null,
               h("p", null, `创建：${fmtTime(task.createdAt)} · 更新：${fmtTime(task.updatedAt)}`))),
           section("description", tr("描述"), task.description ? h("p", { className: "km-desc", "data-field": "description" }, task.description) : null),
           section("prompt", tr("执行提示"), task.prompt ? h("p", { className: "km-prompt", "data-field": "prompt" }, task.prompt) : null),
@@ -1121,6 +1131,8 @@ window.__ModuleLoader__.load({
               task.execution ? h("p", null, `调度：${task.execution.mode || "claim"}${task.execution.cron ? ` · cron ${task.execution.cron}` : ""}${task.execution.runAt ? ` · runAt ${fmtTime(task.execution.runAt)}` : ""}${task.execution.nextRunAt ? ` · 下次 ${fmtTime(task.execution.nextRunAt)}` : ""}${task.execution.lastSkipReason ? ` · 跳过原因 ${task.execution.lastSkipReason}` : ""}`) : null) : h("p", null, "未配置执行参数。")),
           section("executions", "执行记录",
             executions.length ? list(executions, (execution) => h("li", { key: execution.id }, `${execution.id} · ${execution.outcome}${execution.attempt !== undefined ? ` · attempt ${execution.attempt}` : ""}${execution.sessionId ? ` · ${displayId(execution.sessionId)}` : ""}${execution.startedAt ? ` · 开始 ${fmtTime(execution.startedAt)}` : ""}${execution.endedAt ? ` · 结束 ${fmtTime(execution.endedAt)}` : ""}${execution.errorMessage ? ` · ${execution.errorMessage}` : ""}`,
+              execution.model?.model && execution.startedAt ? h("span", null, ` · 模型 ${execution.model.provider}/${execution.model.model}`) : null,
+              execution.resumeSessionId && execution.sessionId && execution.resumeSessionId !== execution.sessionId ? h("span", null, " · 已在新会话续跑") : null,
               execution.worktree?.degraded ? h("strong", { className: "km-red" }, ` · 未隔离：${execution.worktree.degraded}`) : null,
               execution.sessionId ? h("button", { type: "button", className: "km-inline km-link", "data-action": "open-execution-session", "aria-label": `打开执行会话 ${execution.sessionId}`, onClick: () => onOpenSession(execution.sessionId) }, "打开会话") : null)) : h("p", null, "尚无执行记录。")),
           section("diff-worktree", "分支 / worktree",
@@ -1141,7 +1153,7 @@ window.__ModuleLoader__.load({
               task.dueDate ? h("p", null, `截止：${task.dueDate}`) : null,
               task.projectId ? h("p", null, `项目：${task.projectId}`) : null,
               task.origin ? h("p", null, `来源：${task.origin} · 创建者：${task.createdBy && task.createdBy.kind ? task.createdBy.kind : "—"} · 更新者：${task.updatedBy && task.updatedBy.kind ? task.updatedBy.kind : "—"}`) : null,
-              task.legacyRefs && task.legacyRefs.length ? h("p", null, `旧账本：${task.legacyRefs.map((ref) => `${ref.system}:${ref.id}`).join("、")}`) : null) : h("p", null, "无附加关系。")),
+              task.legacyRefs && task.legacyRefs.length ? h("p", null, `来源记录：${task.legacyRefs.map((ref) => `${ref.system}:${ref.id}`).join("、")}`) : null) : h("p", null, "无附加关系。")),
             )))
           );
     }
@@ -1165,7 +1177,7 @@ window.__ModuleLoader__.load({
         h("span", null, `${label} `), h("select", { "aria-label": label, name: key, value: form[key], className: "km-select", onChange: (event) => update(key, event.target.value) }, options.map(([value, text]) => h("option", { key: value, value }, text))));
       return h("section", { "data-section": "settings", "aria-label": "统一设置" },
         h("h3", null, "统一设置"),
-        h("p", null, "执行模型留空时跟随 DSH。扫描默认使用本地规则；开启 AI 研判后，会将会话摘要发送给所选模型。预算为每次扫描最多调用次数。"),
+        h("p", null, "任务未指定模型时使用这里的模型，留空则跟随 DSH 默认模型。扫描默认使用本地规则；开启 AI 研判后，会将会话摘要发送给所选模型。预算为每次扫描最多调用次数。"),
         h("div", { className: "km-settings-grid" },
         field("模型", "model", "text", { maxLength: 200, placeholder: "provider/model" }),
         field("最大并发", "maxConcurrent", "number", { min: 1, max: 16 }),
@@ -1458,7 +1470,7 @@ window.__ModuleLoader__.load({
 
     function TransferPanel({ busy, onChanged, onNotify }) {
       const [text, setText] = useState("");
-      const [fileName, setFileName] = useState("");
+      const fileInput = useRef(null);
       const [mode, setMode] = useState("merge");
       const [preview, setPreview] = useState(null);
       const [working, setWorking] = useState(false);
@@ -1469,29 +1481,59 @@ window.__ModuleLoader__.load({
         if (!response.ok || payload.ok === false) throw new Error(payload.message || payload.error || `请求失败（${response.status}）`);
         return payload;
       };
-      const chooseFile = async (event) => { const file = event.target.files && event.target.files[0]; if (!file) return; setFileName(file.name); setText(await file.text()); setPreview(null); setError(""); };
+      const resetInput = (value) => {
+        if (fileInput.current) fileInput.current.value = "";
+        setText(value);
+        setPreview(null);
+        setError("");
+      };
+      const chooseFile = async (event) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        setWorking(true);
+        setPreview(null);
+        setError("");
+        setText("");
+        try { setText(await file.text()); }
+        catch { setError("无法读取文件，请重新选择或粘贴 JSON。"); }
+        finally { setWorking(false); }
+      };
       const previewNow = async () => { if (!text.trim() || working) return; setWorking(true); setError(""); try { const payload = await post("/kanban-master/api/import/preview", { input: text, mode }); setPreview(payload.preview); } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); setPreview(null); } finally { setWorking(false); } };
-      const applyNow = async () => { if (working || !preview || !preview.ok) return; setWorking(true); setError(""); try { const payload = await post("/kanban-master/api/import/apply", { input: text, mode }); setPreview(null); setText(""); setFileName(""); onNotify(`已导入：新增 ${payload.result.added.length}，更新 ${payload.result.updated.length}，未变 ${payload.result.unchanged.length}。`); await onChanged(); } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); } finally { setWorking(false); } };
-      const dirty = Boolean(preview);
+      const applyNow = async () => {
+        if (working || busy || !preview?.ok) return;
+        setWorking(true);
+        setError("");
+        try {
+          const { result } = await post("/kanban-master/api/import/apply", { input: text, mode });
+          resetInput("");
+          onNotify(`已导入：新增 ${result.added.length}，更新 ${result.updated.length}，未变 ${result.unchanged.length}。`);
+          await onChanged();
+        } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+        finally { setWorking(false); }
+      };
       return h("section", { "data-section": "transfer", "aria-label": "导入导出" },
         h("h3", null, "导入 / 导出"),
-        h("p", null, "导出当前台账 JSON 或 CSV。导入支持统一导出 JSON，也支持旧 dsh-taskboard 的 schemaVersion 1 账本；合并不会删除现有任务。"),
+        h("p", null, "仅支持导入 Kanban Master 导出的 JSON 或本插件的 v3 台账备份。CSV 只用于查看，不能导入。"),
         h("div", { className: "km-actions" },
           h("a", { className: "km-btn", style: { textDecoration: "none" }, href: "/kanban-master/api/export?format=json", download: "dsh-kanban-master-export.json" }, "导出 JSON"),
           h("a", { className: "km-btn", style: { textDecoration: "none" }, href: "/kanban-master/api/export?format=csv", download: "dsh-kanban-master-export.csv" }, "导出 CSV")),
         h("div", { className: "km-actions", style: { marginTop: "10px", alignItems: "center" } },
-          h("input", { type: "file", accept: ".json,application/json", "aria-label": "选择导入文件", onChange: chooseFile }),
-          h("select", { className: "km-select", "aria-label": "导入模式", value: mode, onChange: (e) => { setMode(e.target.value); setPreview(null); } }, h("option", { value: "merge" }, "合并导入（保留现有任务）"), h("option", { value: "replace" }, "替换整个台账"))),
-        fileName ? h("p", null, `已选择：${fileName}`) : null,
-        h("textarea", { className: "km-select", "aria-label": "导入 JSON 内容", placeholder: "也可以把导出的 JSON 粘贴到这里…", value: text, onChange: (e) => { setText(e.target.value); setPreview(null); } }),
+          h("input", { ref: fileInput, type: "file", accept: ".json,application/json", "aria-label": "选择导入文件", disabled: working, onChange: chooseFile }),
+          h("select", { className: "km-select", "aria-label": "导入模式", value: mode, disabled: working, onChange: (e) => { setMode(e.target.value); setPreview(null); setError(""); } }, h("option", { value: "merge" }, "合并任务"), h("option", { value: "replace" }, "替换整个台账"))),
+        mode === "replace"
+          ? h("p", { className: "km-red" }, "替换会覆盖当前设置，并移除文件中没有的任务。请先导出 JSON 备份。")
+          : h("p", null, "合并会覆盖同 ID 的任务，保留其他任务和当前设置。"),
+        h("textarea", { className: "km-select", "aria-label": "导入 JSON 内容", placeholder: "也可以把导出的 JSON 粘贴到这里…", disabled: working, value: text, onChange: (e) => resetInput(e.target.value) }),
         h("div", { className: "km-actions", style: { marginTop: "8px" } },
           h("button", { type: "button", className: "km-btn", disabled: working || busy || !text.trim(), onClick: () => void previewNow() }, "预览导入"),
-          h("button", { type: "button", className: "km-btn km-btn-primary", disabled: working || busy || !dirty, onClick: () => void applyNow() }, "确认导入")),
+          h("button", { type: "button", className: "km-btn km-btn-primary", disabled: working || busy || !preview?.ok, onClick: () => void applyNow() }, "确认导入")),
         error ? h("div", { className: "km-import-preview km-red", role: "alert" }, error) : null,
-        preview ? h("div", { className: "km-import-preview", role: "status" }, preview.ok ? `合并模式：待导入 ${preview.incomingTasks} 张 · 新增 ${preview.added.length} · 更新 ${preview.updated.length} · 未变 ${preview.unchanged.length}${preview.attachmentsOmitted ? ` · 附件元数据 ${preview.attachmentsOmitted}` : ""}` : `无法导入：${preview.error || "未知错误"}`) : null);
+        preview ? h("div", { className: "km-import-preview", role: "status" }, preview.ok
+          ? `${mode === "replace" ? "替换" : "合并"}模式：待导入 ${preview.incomingTasks} 张 · 新增 ${preview.added.length} · 更新 ${preview.updated.length} · 未变 ${preview.unchanged.length}${mode === "replace" ? ` · 移除 ${preview.removedCount}` : ""}${preview.attachmentsOmitted ? ` · 附件元数据 ${preview.attachmentsOmitted}` : ""}`
+          : `无法导入：${preview.error || "未知错误"}`) : null);
     }
 
-    function BackupsPanel({ busy, onChanged, onNotify }) {
+    function BackupsPanel({ revision, busy, onChanged, onNotify }) {
       const [backups, setBackups] = useState([]);
       const [error, setError] = useState("");
       const [working, setWorking] = useState(false);
@@ -1502,14 +1544,13 @@ window.__ModuleLoader__.load({
           setError("");
         } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
       };
-      useEffect(() => { void loadBackups(); }, []);
+      useEffect(() => { void loadBackups(); }, [revision]);
       const restore = async (file) => {
         if (working || busy) return;
         setWorking(true);
         try {
           await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "backup.restore", payload: { file } }) });
           onNotify(`已恢复备份：${String(file).split("/").pop()}`);
-          await loadBackups();
           await onChanged();
         } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
         finally { setWorking(false); }
@@ -1537,7 +1578,7 @@ window.__ModuleLoader__.load({
       const [focusId, setFocusId] = useState(() => new URLSearchParams(window.location.search).get("task"));
       const [toast, setToast] = useState("");
       const [busy, setBusy] = useState(false);
-      const [dragging, setDragging] = useState(null);
+      const dragging = useRef(null);
       const [dropTarget, setDropTarget] = useState(null);
       const [groupWorkspaceId, setGroupWorkspaceId] = useState("");
       const [collapsedGroups, setCollapsedGroups] = useState(() => new Set(Array.isArray(initialUi.collapsedGroups) ? initialUi.collapsedGroups.filter((value) => typeof value === "string") : []));
@@ -1559,7 +1600,7 @@ window.__ModuleLoader__.load({
           const payload = await requestJson("/kanban-master/api/state");
           setState((current) => current.revision > payload.revision ? current : {
             loading: false, error: null, ledger: payload.ledger, revision: payload.revision,
-            scanRunning: payload.scanRunning, groupPlans: payload.groupPlans || [], dependencyBlocks: payload.dependencyBlocks,
+            executionRuntime: payload.executionRuntime, scanRunning: payload.scanRunning, groupPlans: payload.groupPlans || [], dependencyBlocks: payload.dependencyBlocks,
             workspaces: Array.isArray(payload.workspaces) ? payload.workspaces : [],
           });
         } catch (error) {
@@ -1650,17 +1691,22 @@ window.__ModuleLoader__.load({
         catch (error) { setToast(`取消扫描失败：${error.message}`); }
         finally { await load(true); }
       };
-      const previewGroup = async (policy) => {
+      const staleRuntime = state.ledger && !(state.executionRuntime?.protocol >= 2);
+      const reloadHint = "DSH 仍在使用旧版执行服务，请完全退出并重新打开 DSH，再刷新看板。";
+      const progressPolicy = state.ledger?.settings?.progressPolicies?.[effectiveGroupWorkspaceId] || "manual";
+      const previewGroup = async (policy, progress = false) => {
         if (busy) return;
+        if (staleRuntime) { setToast(reloadHint); return; }
         const targetWorkspace = effectiveGroupWorkspaceId;
         if (!targetWorkspace) { setToast("请先选择要执行的工作区。"); return; }
+        if (progress && policy === "manual") return groupAction("progress.update", { workspaceId: targetWorkspace, policy });
         setBusy(true);
         try {
           const label = workspaceName(targetWorkspace) || displayId(targetWorkspace);
-          const title = `${label} · ${policy === "serial" ? "串行" : "并行"}执行`;
-          const { data } = await command("group.preview", { workspaceId: targetWorkspace });
-          if (!data.length) { setToast("没有可执行的待办任务，请检查依赖、定时配置、认领和阻塞状态。"); return; }
-          setPreview({ title, policy, workspaceId: targetWorkspace, rows: data });
+          const title = `${label} · ${progress ? "进行中自动" : ""}${policy === "serial" ? "串行" : "并行"}执行`;
+          const { data } = await command(progress ? "progress.preview" : "group.preview", { workspaceId: targetWorkspace });
+          if (!progress && !data.length) { setToast("没有可执行的待办任务，请检查依赖、定时配置、认领和阻塞状态。"); return; }
+          setPreview({ title, policy, progress, workspaceId: targetWorkspace, rows: data });
         } catch (error) { setToast(`读取执行列表失败：${error.message}`); }
         finally { setBusy(false); }
       };
@@ -1669,9 +1715,10 @@ window.__ModuleLoader__.load({
         setBusy(true);
         try {
           await command(op, payload);
-          setToast(op === "group.create" ? "执行组已启动，可在「维护」查看或暂停。" : "执行组已更新。");
+          setToast(op === "progress.update" ? (payload.policy === "manual" ? "已暂停自动调度，正在运行的会话继续，排队任务保留。" : "已开启进行中自动执行和中断恢复。")
+            : op === "group.create" ? "执行组已启动，可在「维护」查看或暂停。" : "执行组已更新。");
           await load(true);
-        } catch (error) { setToast(`执行组操作失败：${error.message}`); }
+        } catch (error) { setToast(`调度操作失败：${error.message}`); }
         finally { setBusy(false); setPreview(null); }
       };
       tasksRef.current = tasks;
@@ -1705,6 +1752,9 @@ window.__ModuleLoader__.load({
       };
       const moveTask = async (task, to) => {
         if (busy) return;
+        if (to === "in_progress" && ["backlog", "todo"].includes(task.status)) {
+          return executionAction(task, "start");
+        }
         if (to === "done" && task.status === "in_review") {
           if (task.checklist?.some((item) => !item.checked)) { openTask(task.id); setToast("清单尚未勾完，请在详情中核对后验收。"); return; }
           return acceptTask(task, false);
@@ -1765,18 +1815,20 @@ window.__ModuleLoader__.load({
       };
       const executionAction = async (task, action, executionId) => {
         if (busy) return;
+        if (staleRuntime && action !== "stop") { setToast(reloadHint); return; }
         setBusy(true);
         try {
-          const payload = action === "start" ? { id: task.id, ifVersion: task.version } : { executionId };
+          const payload = action === "start" ? { id: task.id, ifVersion: task.version, ...(task.status === "backlog" && { promoteBacklog: true }) } : { executionId };
           const { data } = await command(`execution.${action}`, payload);
           if (action === "stop" && !data.stopped) throw new Error("该执行已经结束。");
-          setToast({ start: "已加入执行队列。", stop: "已停止执行。", retry: "已重试执行。", resume: "已请求续跑。" }[action] || "执行操作已提交。");
+          setToast({ start: "已加入执行队列，将在新会话中运行。", stop: "已停止执行。", retry: "已重试执行。", resume: "已请求续跑。" }[action] || "执行操作已提交。");
           await load(true);
         } catch (error) { setToast(`执行操作未完成：${error instanceof Error ? error.message : String(error)}`); }
         finally { setBusy(false); }
       };
       const retryContinue = async (task) => {
         if (busy) return;
+        if (staleRuntime) { setToast(reloadHint); return; }
         setBusy(true);
         try {
           await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.retry_continue", payload: { id: task.id, ifVersion: task.version } }) });
@@ -1863,8 +1915,8 @@ window.__ModuleLoader__.load({
         } catch (error) { setToast(`释放未完成：${error instanceof Error ? error.message : String(error)}`); }
         finally { setBusy(false); }
       };
-      const onDragStart = (event, task) => { setDragging(task.id); try { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.effectAllowed = "move"; } catch { /* ignore */ } };
-      const endDrag = () => { setDropTarget(null); setDragging(null); };
+      const onDragStart = (event, task) => { dragging.current = task; try { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.effectAllowed = "move"; } catch { /* ignore */ } };
+      const endDrag = () => { setDropTarget(null); dragging.current = null; };
       const setBlock = async (task, blocked) => {
         if (await updateTask(task, { blocked })) {
           setToast(blocked ? "已标记阻塞，任务状态不变。" : task.waitingOn?.length ? "已解除手动阻塞，仍需等待前置任务。" : `已解除阻塞，任务回到${statusLabel(task.status)}。`);
@@ -1872,10 +1924,12 @@ window.__ModuleLoader__.load({
       };
       const onDrop = async (event, lane) => {
         event.preventDefault();
+        const source = dragging.current;
         endDrag();
-        const id = dragging || event.dataTransfer.getData("text/plain");
-        const task = filtered.find((candidate) => candidate.id === id);
+        if (!source) return;
+        const task = filtered.find((candidate) => candidate.id === source.id);
         if (!task || busy) return;
+        if (task.version !== source.version || task.status !== source.status) { setToast("任务已变更，请核对后重新拖动。"); return; }
         if (lane === "blocked") {
           if (task.status === "done") { setToast("已完成的任务不能标记阻塞。"); return; }
           if (!isBlocked(task)) await setBlock(task, true);
@@ -1909,12 +1963,16 @@ window.__ModuleLoader__.load({
       else if (view === "board") {
         const blockedRows = filtered.filter(isBlocked);
         const groupBar = h("div", { className: "km-groupbar", "data-section": "workspace-group-actions" },
-            h("span", null, "按工作区执行："),
+            h("span", null, "执行工作区"),
             h("select", { className: "km-select", "aria-label": "执行组工作区", value: effectiveGroupWorkspaceId, disabled: busy || !!workspaceFilter || workspaceOptions.length === 0, onChange: (event) => setGroupWorkspaceId(event.target.value) },
               workspaceOptions.length === 0 ? h("option", { value: "" }, "暂无工作区") : workspaceOptions.map((option) => h("option", { key: option.id, value: option.id }, option.label))),
-            h("button", { type: "button", className: "km-btn", disabled: busy || !effectiveGroupWorkspaceId, "data-action": "group-serial", onClick: () => void previewGroup("serial") }, "串行执行"),
-            h("button", { type: "button", className: "km-btn", disabled: busy || !effectiveGroupWorkspaceId, "data-action": "group-parallel", onClick: () => void previewGroup("parallel") }, "并行执行"),
-            h("span", { className: "km-inline" }, "仅工作区可执行待办，确认后启动"));
+            h("label", { "data-auto": progressPolicy !== "manual" }, "进行中",
+              h("select", { className: "km-select", "aria-label": "进行中自动执行", value: progressPolicy, disabled: busy || !effectiveGroupWorkspaceId || !!staleRuntime, onChange: (event) => void previewGroup(event.target.value, true) },
+                h("option", { value: "manual" }, "手动执行"), h("option", { value: "serial" }, "自动串行"), h("option", { value: "parallel" }, "自动并行"))),
+            h("span", { className: "km-batch" }, "批量待办",
+              h("button", { type: "button", className: "km-btn", disabled: busy || !effectiveGroupWorkspaceId, "data-action": "group-serial", onClick: () => void previewGroup("serial") }, "串行执行"),
+              h("button", { type: "button", className: "km-btn", disabled: busy || !effectiveGroupWorkspaceId, "data-action": "group-parallel", onClick: () => void previewGroup("parallel") }, "并行执行")),
+            staleRuntime ? h("span", { role: "alert" }, reloadHint) : null);
         const renderLane = (status) => {
             const blockedLane = status === "blocked";
             const rows = blockedLane ? blockedRows : filtered.filter((task) => task.status === status && !isBlocked(task));
@@ -1946,13 +2004,15 @@ window.__ModuleLoader__.load({
             return h("section", { key: status, className: `${laneClass}${dropTarget === status ? " km-drop" : ""}`, "data-lane": status, "data-status": blockedLane ? undefined : status,
               onDragOver: (event) => { event.preventDefault(); if (dropTarget !== status) setDropTarget(status); }, onDragLeave: () => { if (dropTarget === status) setDropTarget(null); },
               onDrop: (event) => void onDrop(event, status) },
-              h("div", { className: "km-colhead", title: blockedLane ? "拖入卡片可标记阻塞，不改变原状态，也不会停止正在运行的会话。" : undefined },
+              h("div", { className: "km-colhead", title: blockedLane ? "拖入卡片可标记阻塞，不改变原状态，也不会停止正在运行的会话。" : status === "in_progress" ? "将待规划或待办任务拖到这里，启动独立的新会话。" : undefined },
                 h("h2", null, blockedLane ? tr("已阻塞") : statusLabel(status)), h("span", { className: "km-count" }, String(rows.length)),
                 blockedLane ? h("button", { className: "km-coladd", type: "button", "aria-label": blockedOnly ? "返回全部泳道" : "展开阻塞泳道", onClick: () => setBlockedOnly(!blockedOnly) },
                   h("svg", { width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
                     h("path", { d: blockedOnly ? "M2 6h4V2M14 10h-4v4" : "M6 2H2v4m8 8h4v-4" }))) : null,
                 status === "done" ? h("button", { type: "button", className: "km-coladd", "data-action": "toggle-done-collapsed", "aria-label": doneCollapsed ? "展开已完成列" : "折叠已完成列", onClick: () => setDoneCollapsed((value) => !value) }, doneCollapsed ? "▸" : "▾") : null,
                 (status === "backlog" || status === "todo") ? h("button", { type: "button", className: "km-coladd", "data-action": "new-task-column", "aria-label": `在${statusLabel(status)}中新建任务`, onClick: () => setCreateStatus(status) }, "＋") : null),
+              status === "in_progress" && dropTarget === status && ["backlog", "todo"].includes(dragging.current?.status) && !isBlocked(dragging.current)
+                ? h("div", { className: "km-colnote" }, "松开后将在新会话中执行") : null,
               collapsed
                 ? h("div", { className: "km-empty", "data-section": "done-collapsed" }, `已完成列已折叠 · 共 ${rows.length} 张`)
                 : blockedLane && !rows.length ? (blockedOnly ? empty(tr("没有匹配的阻塞任务。")) : null)
@@ -2055,7 +2115,7 @@ window.__ModuleLoader__.load({
           })(),
           h(SettingsPanel, { ledger: state.ledger, busy, onSave: saveSettings }),
           h(TransferPanel, { busy, onChanged: () => load(true), onNotify: setToast }),
-          h(BackupsPanel, { busy, onChanged: () => load(true), onNotify: setToast }))));
+          h(BackupsPanel, { revision: state.revision, busy, onChanged: () => load(true), onNotify: setToast }))));
       }
 
       return h("div", { className: `km-root${embedded ? " km-embedded" : ""}`, "data-super-kanban": "page", "data-view": view, "data-theme": state.ledger?.settings?.unified?.theme || "auto" },
@@ -2073,16 +2133,18 @@ window.__ModuleLoader__.load({
         editTask ? h(EditTaskDialog, { task: editTask, tasks, busy, onClose: () => setEditTask(null), onSave: updateTask }) : null,
         createStatus !== null ? h(NewTaskDialog, { workspaces, tasks, defaults: state.ledger?.settings?.unified, initialWorkspace: workspaceFilter, initialStatus: createStatus, initialDueDate: createDueDate, busy, onClose: () => { setCreateStatus(null); setCreateDueDate(""); }, onCreate: createTask }) : null,
         preview ? h("div", { className: "km-scrim km-modal-scrim" },
-          h("section", { className: "km-modal", role: "dialog", "aria-modal": "true", "aria-label": "核对执行组", onKeyDown: (event) => { if (event.key === "Escape" && !busy) setPreview(null); } },
+          h("section", { className: "km-modal", role: "dialog", "aria-modal": "true", "aria-label": preview.progress ? "核对自动执行" : "核对执行组", onKeyDown: (event) => { if (event.key === "Escape" && !busy) setPreview(null); } },
             h("h2", null, `${preview.title}（${preview.rows.length}）`),
-            h("p", null, "确认后将启动 DSH 会话并使用模型额度。按依赖排序，跳过定时、已认领和阻塞任务。同工作区未隔离任务不会并发写入。"),
+            h("p", null, preview.progress
+              ? `此工作区会持续执行下列任务及以后移入「进行中」的任务，消耗模型额度。${preview.policy === "parallel" ? `最多并发 ${state.ledger?.settings?.unified?.maxConcurrent ?? 3} 个，同目录写入会排队；可使用独立 worktree。` : "前一个任务结束后启动下一个。"}会话中断最多自动恢复 3 次。跳过阻塞、待人工、定时及已认领任务。切回手动可暂停队列。`
+              : "确认后将启动 DSH 会话并使用模型额度。按依赖排序，跳过定时、已认领和阻塞任务。同工作区未隔离任务不会并发写入。"),
             h("ol", null, preview.rows.map((row) => h("li", { key: row.id }, `${row.title} · ${permissionText(row.permission)} · ${row.isolation === "worktree" ? "Git worktree" : "不隔离"}`))),
             h("div", { className: "km-actions" },
               h("button", { type: "button", className: "km-btn", autoFocus: true, disabled: busy, onClick: () => setPreview(null) }, "取消"),
-              h("button", { type: "button", className: "km-btn km-btn-primary", disabled: busy, onClick: () => groupAction("group.create", {
+              h("button", { type: "button", className: "km-btn km-btn-primary", disabled: busy, onClick: () => groupAction(preview.progress ? "progress.update" : "group.create", {
                 title: preview.title, policy: preview.policy, workspaceId: preview.workspaceId, run: true,
                 confirmed: preview.rows.map(({ id, version }) => ({ id, version })),
-              }) }, "确认执行")))) : null,
+              }) }, preview.progress ? "开启自动执行" : "确认执行")))) : null,
         toast ? h("div", { className: "km-toast", role: "status" }, toast) : null);
     }
 

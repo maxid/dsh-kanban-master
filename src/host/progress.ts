@@ -1,0 +1,71 @@
+import type { TaskLedgerV3 } from "../shared/ledger-v3.js";
+import type { TaskV3 } from "../shared/task-v3.js";
+import { gateBlock } from "../shared/gates.js";
+import { readExecutionGroups, type GroupPolicy } from "./execution-group.js";
+
+export const MAX_PROGRESS_RECOVERIES = 3;
+
+export function progressPolicy(ledger: TaskLedgerV3, workspaceId: string): GroupPolicy | undefined {
+  const policies = ledger.settings?.progressPolicies;
+  if (!policies || typeof policies !== "object" || !Object.hasOwn(policies, workspaceId)) return undefined;
+  const policy = (policies as Record<string, unknown>)[workspaceId];
+  return policy === "serial" || policy === "parallel" ? policy : undefined;
+}
+
+/** A completed, failed or explicitly stopped card is not an invitation to run it again. */
+export function progressCandidate(ledger: TaskLedgerV3, task: TaskV3): boolean {
+  if (task.status !== "in_progress" || task.trashedAt !== undefined || task.blocked || task.claimedBy
+    || task.waitingForHuman || task.execution?.mode === "scheduled" || task.lockedFields.includes("status")) return false;
+  const last = task.executions.at(-1);
+  // Observations describe work in another session, not a request to create another one.
+  if (!last && (task.origin !== "manual" || task.updatedBy?.kind === "agent")) return false;
+  if (last && (last.outcome !== "interrupted" || typeof last.nextRetryAt === "number"
+    || Number(last.recoveryCount ?? 0) >= MAX_PROGRESS_RECOVERIES)) return false;
+  if (task.executions.some((run) => run.outcome === "running" || run.outcome === "queued")) return false;
+  if (last?.groupId) {
+    const group = readExecutionGroups(ledger).find((row) => row.id === last.groupId);
+    if (!group || group.startedAt === undefined || group.paused || group.cancelledAt !== undefined
+      || group.finishedAt !== undefined || !group.taskIds.includes(task.id)) return false;
+  }
+  return gateBlock(ledger.tasks, task, "manual", ledger.settings).allowed;
+}
+
+export function progressCandidates(ledger: TaskLedgerV3, workspaceId?: string): TaskV3[] {
+  return ledger.tasks.filter((task) =>
+    (workspaceId === undefined ? !!progressPolicy(ledger, task.workspaceId) : task.workspaceId === workspaceId)
+    && progressCandidate(ledger, task))
+    .sort((a, b) => a.updatedAt - b.updatedAt);
+}
+
+export function progressPreview(ledger: TaskLedgerV3, workspaceId: string): TaskV3[] {
+  const queued = ledger.tasks.filter((task) => {
+    if (task.workspaceId !== workspaceId) return false;
+    const last = task.executions.at(-1);
+    return last?.progress === true && last.outcome === "queued";
+  }).sort((a, b) => Number(a.executions.at(-1)?.queuedAt) - Number(b.executions.at(-1)?.queuedAt));
+  return [...queued, ...progressCandidates(ledger, workspaceId)];
+}
+
+/** Never clear a human hold, even on a machine restart. */
+export function markInterruption(ledger: TaskLedgerV3, task: TaskV3, defer = false): void {
+  if (task.waitingForHuman || task.lockedFields.includes("waitingForHuman")) return;
+  const exhausted = Number(task.executions.at(-1)?.recoveryCount ?? 0) >= MAX_PROGRESS_RECOVERIES;
+  if (!defer && !exhausted && task.status === "in_progress" && task.execution?.mode !== "scheduled"
+    && progressPolicy(ledger, task.workspaceId)) return;
+  task.waitingForHuman = true;
+  task.waitingReason = exhausted ? "中断后已自动恢复 3 次，请检查会话后手动继续。"
+    : "执行会话中断，请核对原会话后重试或继续。";
+}
+
+/** Count starting sessions too: the backend may not yet have published its session ID. */
+export function progressSlotAvailable(ledger: TaskLedgerV3, task: TaskV3, occupied: TaskV3[]): boolean {
+  const policy = progressPolicy(ledger, task.workspaceId);
+  if (!policy) return false;
+  return !occupied.some((other) => {
+    if (other.workspaceId !== task.workspaceId) return false;
+    if (policy === "serial") return true;
+    if (other.claimedBy && !other.executions.some((run) => run.outcome === "running")) return true;
+    if (task.isolation === "worktree" || other.isolation === "worktree") return false;
+    return task.permission !== "read-only" || other.permission !== "read-only";
+  });
+}

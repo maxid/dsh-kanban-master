@@ -3,10 +3,12 @@
 `src/host/dsh-execution-backend.ts` 实现 `ExecutionBackend`，直接使用 DSH 的 `ctx.agents`（来自 `@deepseek-ai/dsh-agent`）：
 
 - `src/index.ts` 注入 `agents` 后装配执行引擎、租约、重试、定时器及执行组。无 `agents` 时不能派发。启动对账后恢复队列、重试计时和已确认的执行组。
-- 任务指定模型优先，其次是统一设置中的 `provider/model` 和 DSH 的 `agentDefaultModel`。恢复会话时，显式指定模型可覆盖原记录。
+- 任务指定模型优先，其次是统一设置中的 `provider/model` 和 DSH 的 `agentDefaultModel.currentSelection()`。每次派发重新读取，并在 Goal 或 followup 前设置和核对模型。执行记录保存本次模型，不改任务默认值。没有可用配置时只允许沿用续跑会话已记录的模型，不创建缺失模型的新会话。
 - 从 `agentPresets.resolve` 获取 preset，创建和恢复时通过 `setup` 实际挂载。向 Goal 或 followup 传递提示之前，宿主通过 `permissionPresets.set` 设置会话权限，失败则终止。
-- 普通会话使用工作区根目录并尝试 `attachSession`。成功准备的隔离任务使用 worktree 作为 cwd；DSH 要求注册根目录与 cwd 一致，这类会话应从任务详情按 ID 打开。组内隔离准备失败时不回退到原目录；单任务保留原有非 Git 降级行为。
-- 续跑时检查已有会话的 cwd 和 preset；不兼容或不可恢复时用交接提示新建会话。完成、启动异常和取消都释放所持有的句柄。
+- 取得 `sessions.get(agent.id)` 的活动会话，使用 `sessionTitle.rename` 写入任务标题。续跑仅补齐空标题；标题服务不可用时仍可执行。启动 Goal 或发送首条消息前先落账会话、模型和认领信息，再检查取消状态。
+- `progressPolicies` 按工作区启用持续调度。宿主重启后，仍有有效租约或正在由 `sessionAutoResume` 恢复、等待用户决策的任务暂不接管，之后每 10 秒复查。对存活的会话重新监听结果；已中断的任务通过检查点自动续跑，最多 3 次，手动停止不续跑。
+- 普通会话使用工作区根目录并尝试 `attachSession`。成功准备的隔离任务使用 worktree 作为 cwd；DSH 要求注册根目录与 cwd 一致，这类会话应从任务详情按 ID 打开。执行组或自动执行工作区的隔离准备失败时不回退到原目录；手动模式单任务保留原有非 Git 降级行为。
+- 从待规划或待办拖到进行中、立即执行和重试均新建会话。`primarySessionId`、`createdBy.sessionId` 只用来追溯来源。续跑时检查上次执行会话的 cwd 和 preset；不兼容或不可恢复时用交接提示新建会话。完成、启动异常和取消都释放所持有的句柄。
 
 ## 测试
 

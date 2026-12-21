@@ -1,6 +1,6 @@
 # Agent tools
 
-The DSH host registers these tools under `kanban_` to keep them distinct from the old `taskboard_` tools. Read the card before editing so a recent user change is not overwritten.
+Kanban Master registers tools with the `kanban_` prefix in DSH sessions. Read the card before editing so a recent user change is not overwritten.
 
 ## Typical sequence
 

@@ -14,9 +14,13 @@ export interface RetryDecision {
   waitingForHuman?: boolean; waitingReason?: string; suggestion?: string;
 }
 
+export const MISSING_MODEL_MESSAGE = "未获取到 DSH 默认模型。请在 DSH 选择默认模型，或在「维护 → 统一设置」填写 provider/model 后重试。";
+const missingModel = /has no provider\/model|未获取到 DSH 默认模型/i;
+
 export function classifyError(input: unknown): ErrorCategory {
   const text = typeof input === "string" ? input : `${(input as any)?.message ?? ""} ${(input as any)?.code ?? ""} ${(input as any)?.status ?? ""}`;
   if (/user\s*cancel|cancelled by user|aborted by user|explicit cancel|用户取消|已取消|stop requested/i.test(text)) return "user_cancel";
+  if (missingModel.test(text) || /NO_ADAPTER|no adapter registered for provider/i.test(text)) return "config_permission";
   if (/permission denied|unauthori[sz]ed|forbidden|\b401\b|\b403\b|auth(?:entication)? failed|invalid api key|preset.*(?:invalid|corrupt|missing)|model.*(?:not found|unavailable)|workspace.*missing|配置|权限/i.test(text)) return "config_permission";
   if (/no[ -]?progress|no progress|无进展|same error|repeated.*error|identical.*(?:error|failure)/i.test(text)) return "no_progress";
   if (/context (?:length|window|overflow)|context_length_exceeded|context.*exceed|max[ -]?tokens|maxGoalRounds|goal round|step limit|too many steps|上下文|轮次/i.test(text)) return "context";
@@ -44,6 +48,7 @@ export function planRetry(task: TaskV3, error: unknown, options: { policy?: Part
   const budgets = readRetryBudgets(task);
   const human = (reason: string, suggestion: string): RetryDecision => ({ category, action: "wait_human", waitingForHuman: true, waitingReason: reason, suggestion });
   if (category === "user_cancel") return { category, action: "stop", waitingForHuman: false };
+  if (missingModel.test(String(error))) return human(MISSING_MODEL_MESSAGE, "选择模型后重试。");
   if (category === "config_permission") return human(`配置/权限错误：${String(error).slice(0, 300)}`, "修复模型/preset/workspace/认证配置后再继续。");
   if (category === "transient" || category === "infrastructure") {
     if (budgets.transientRetries >= policy.maxTransientRetries) return human(`瞬态重试已用尽（${budgets.transientRetries}/${policy.maxTransientRetries}）：${String(error).slice(0, 300)}`, "等待服务恢复后选择「立即继续」或重置重试预算。");

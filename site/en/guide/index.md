@@ -4,9 +4,9 @@ Turn a request from a DeepSeek Harness session into a task, send it to an agent,
 
 ## Choose a starting point
 
-- **New to the plugin?** [Install from source](./installation) and [try a read-only task](./getting-started) in a test workspace.
+- **New to the plugin?** In DSH, open Plugins → Add plugin and enter `github:maxid/dsh-kanban-master` to [install the plugin](./installation). Then [try a read-only task](./getting-started).
 - **Already using DSH?** Open Projects, scan one workspace and review the backlog. Learn [what a scan changes](./concepts).
-- **Using Taskboard or Super Kanban?** [Preview the migration](./migration) and check the counts and dependencies before writing changes.
+- **Already have Kanban Master data?** [Import a JSON file](./transfer) or [restore a local backup](./backups).
 
 ## Daily review
 

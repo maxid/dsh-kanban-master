@@ -19,7 +19,8 @@
 
 ## 交互
 
-- 卡片可拖拽（HTML5 DnD）到五列之一：发 `POST /kanban-master/api/command` `task.move`，带 id+ifVersion；成功后重载 state，失败在底部 toast 显示服务端 message（如 `cannot move task from todo to done`）。拖到非法列不会改变数据，错误可读。
+- 看板顶部先选工作区。「进行中」默认手动，可核对后启用持续自动串行或并行，切回手动保留自动队列；「批量待办」只处理当次确认的待办名单。新会话以任务标题命名，续跑保留已有标题。
+- 拖动待规划或待办卡片到「进行中」走 `execution.start`，与「立即执行」一样创建独立会话。卡片优先打开最新执行会话，详情单列来源会话。拖到「已阻塞」只改阻塞标记，普通移列使用 `task.move`，验收走 `task.accept`。
 - 点击卡片/标题打开右侧详情抽屉：标题、状态/优先级/version/workspace、waitingForHuman/blocked/trashed、描述/prompt、blockedBy 前置、checklist 勾选状态（☑/☐）、评论、executions/报告摘要、evidence quote，以及合法状态迁移按钮（发 task.move）。Esc/关闭/遮罩可关闭（关闭按钮在测试中覆盖）。
 - 当前 UI 初始加载与每次命令后重新 `GET /state`；未在客户端接入 SSE 增量（下阶段可加）。没有乐观更新，冲突直接显示错误。
 
@@ -77,7 +78,7 @@
 
 - **新建任务**：header「＋ 新建任务」按钮 + 待规划/待办列头 ＋ 按钮 → 模态 `NewTaskDialog`；字段标题/描述/工作区（真实 DSH workspaces）/初始状态（默认待规划 backlog，可选待办）/优先级/验收标准/验收清单（每行一项）。创建走 `task.create`，成功后 reload，SSE 亦可更新。
 - **详情布局**：不再右侧长抽屉；改为居中的 1100px 圆角模态。独立两栏：主栏 目标/验收/评论与历史/添加评论；右侧摘要 执行配置/执行记录/分支worktree/产出/子任务/关系（背景 inset）。长内容 `.km-drawer { max-height:calc(100vh - 40px); overflow-y:auto; scrollbar-width:thin; }` + `::-webkit-scrollbar` 10px 可见滚动条；长详情测试验证 `scrollHeight > clientHeight` 且可滚动。
-- **导入导出**：维护 tab 新 `TransferPanel`：导出 JSON/CSV 链接（/kanban-master/api/export）、文件选择或粘贴 JSON、导入模式 merge/replace、预览计数、确认导入。新增 HTTP：`GET /kanban-master/api/export?format=json|csv`；`POST /kanban-master/api/import/preview`、`/import/apply`，body `{input, mode}`。支持本插件 export 信封、v3 ledger、**旧 dsh-taskboard schemaVersion=1 原始账本**（服务端用 planMigration 转换后经 parseImport 预览）。
+- **导入导出**：「维护」可导出 JSON/CSV，导入仅支持 Kanban Master 导出的 JSON 或本插件的 v3 台账备份。替换预览显示会移除的任务数。修改文件、文本或模式后必须重新预览，详见[导入导出](./TRANSFER.md)。
 - **旧 dsh-taskboard 导入（本机实际执行）**：plugin_manager 暂禁 dsh-kanban-master → 离线用 `planMigration({version:2,tasks:[]}, ~/.dsh/dsh-taskboard.json)` 得 90 个 task → `previewImport` merge 全 added → `applyImport`（备份 0000000015）→ rev16 共 92 任务（旧90+新2）；重新启用插件。未导入超级看板 10 任务。旧 `dsh-taskboard.json` 未改。
 - 测试：`tests/ui-browser.test.mjs` 新增 新建规划任务(dialog) / 导入导出(下载JSON+CSV、legacy file、预览→确认) / detail内滚动；`tests/task-center-api.test.mjs` 新增 export+import；`npm test` 149 tests / 148 pass / 1 skip。
 - 限制：CUA 最后检查 sessionLocked=true，无法在本机 DSH 窗口实点新按钮（已用独立 Chrome+同一个 client.js fixture 验证、保存新截图 site/public/screenshots）。旧 taskboard 的 workspaceId 是否全部是当前 DSH 已有 workspace 未逐条确认；导入只从 taskboard 文件，未导 super-kanban。
