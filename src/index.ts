@@ -12,7 +12,12 @@ import { TaskCenterService } from "./host/task-center.js";
 import { createTaskCenterRoutes } from "./host/task-center-http.js";
 import type { OwnerAdmissionConnection } from "./host/owner-auth.js";
 import { createObservationRunner } from "./host/observation.js";
+import { createObservationLlm } from "./host/observation-llm.js";
+import { readUnifiedSettings } from "./shared/settings.js";
 import { ExecutionEngine } from "./host/execution.js";
+import { SchedulerService } from "./host/scheduler.js";
+import { createGitIsolation } from "./host/git-execution.js";
+import type { TaskV3 } from "./shared/task-v3.js";
 import { DEFAULT_RETRY_POLICY } from "./host/retry-policy.js";
 import { RunSupervisor } from "./host/run-supervisor.js";
 import { createDshExecutionBackend, type DshAgentsLike, type DshGoalsLike } from "./host/dsh-execution-backend.js";
@@ -59,6 +64,7 @@ interface InjectContext {
   systemPrompt?: SystemPromptFace;
   agents?: DshAgentsLike;
   effect?: (callback: () => (() => void) | void, label?: string) => unknown;
+  get?: (name: string) => unknown;
 }
 
 /** Minimal structural host-context face used by the entry. */
@@ -67,6 +73,7 @@ interface HostContext {
   effect?: (callback: () => (() => void) | void, label?: string) => unknown;
   inject?: (dependencies: string[], callback: (context: InjectContext) => void) => unknown;
   provide?: (name: string, value: unknown) => unknown;
+  get?: (name: string) => unknown;
 }
 
 /**
@@ -77,7 +84,43 @@ export function apply(ctx: HostContext): void {
   const dshHome = resolveDshHome();
   const store = new LedgerStore({ filePath: defaultLedgerPath(dshHome) });
   const service = new TaskCenterService({ store });
-  service.observationRunner = createObservationRunner(service, { dshHome });
+  const readSettings = () => {
+    try { return readUnifiedSettings(service.snapshot() as unknown as { settings?: Record<string, unknown> }); }
+    catch { return undefined; }
+  };
+  const observationLlm = createObservationLlm({
+    llm: () => {
+      try { return ctx.get?.("llm") as never; } catch { return undefined; }
+    },
+    model: () => readSettings()?.model,
+  });
+  service.observationRunner = createObservationRunner(service, {
+    dshHome,
+    llm: observationLlm,
+    aiEnabled: () => { const settings = readSettings(); return settings !== undefined && settings.aiBudget > 0 && Boolean(settings.model); },
+    maxAiCalls: () => readSettings()?.aiBudget ?? 10,
+  });
+
+  // Host-side incremental observation scan: skipped when settings.scanEnabled is false.
+  const scanIntervalMs = Number(process.env.DSH_KANBAN_MASTER_SCAN_INTERVAL_MS) > 0
+    ? Number(process.env.DSH_KANBAN_MASTER_SCAN_INTERVAL_MS) : 5 * 60_000;
+  const runAutoScan = (): void => {
+    void (async () => {
+      try {
+        await service.ready();
+        const settings = readSettings();
+        if (settings === undefined || !settings.scanEnabled) return;
+        const runner = service.observationRunner;
+        if (runner === undefined || runner.running) return;
+        await runner.start("incremental");
+      } catch { /* auto scan is best effort */ }
+    })();
+  };
+  const scanInterval = setInterval(runAutoScan, Math.max(10, scanIntervalMs));
+  (scanInterval as unknown as { unref?: () => void }).unref?.();
+  const scanInitial = setTimeout(runAutoScan, Math.max(10, Math.min(15_000, scanIntervalMs)));
+  (scanInitial as unknown as { unref?: () => void }).unref?.();
+  ctx.effect?.(() => () => { clearInterval(scanInterval); clearTimeout(scanInitial); }, "dsh-kanban-master: observation auto scan");
 
   // Stable Cordis service for other plugins: reads/subscriptions and dispatch.
   try { ctx.provide?.("taskCenter", service); } catch { ctx.logger?.warn?.("[dsh-kanban-master] taskCenter service unavailable"); }
@@ -85,6 +128,15 @@ export function apply(ctx: HostContext): void {
   ctx.effect?.(() => () => { void service.close(); }, "dsh-kanban-master: service lifetime");
 
   let activeWorkspaces: WorkspaceFace | undefined;
+  const workspacePathForTask = (task: TaskV3): string | undefined => {
+    try {
+      const workspacePath = activeWorkspaces?.get(task.workspaceId)?.path;
+      if (typeof workspacePath === "string" && workspacePath.length > 0) return workspacePath;
+    } catch { /* workspace registry is optional */ }
+    return task.workspacePath;
+  };
+  service.workspacePathForTask = workspacePathForTask;
+  service.gitIsolation = createGitIsolation();
   ctx.inject?.(["workspaceRegistry"], (wsCtx) => {
     try { activeWorkspaces = workspaceFace(wsCtx.workspaceRegistry); } catch { activeWorkspaces = undefined; }
   });
@@ -120,13 +172,33 @@ export function apply(ctx: HostContext): void {
           try { return (agentCtx as unknown as { get?: (name: string) => unknown }).get?.("goals") as DshGoalsLike | undefined; }
           catch { return undefined; }
         },
+        cwdForTask: (task) => workspacePathForTask(task as TaskV3),
+        applyPermission: (sessionId, permission) => {
+          try {
+            const get = (agentCtx as unknown as { get?: (name: string) => any }).get;
+            const permissionPresets = get?.("permissionPresets");
+            const sessions = get?.("sessions");
+            const session = sessions?.get?.(sessionId);
+            if (session !== undefined && typeof permissionPresets?.set === "function") permissionPresets.set(session, permission);
+          } catch { /* permission application is best effort */ }
+        },
       });
-      const engine = new ExecutionEngine({ service, backend, maxConcurrent: 3, retryPolicy: DEFAULT_RETRY_POLICY });
+      const engine = new ExecutionEngine({
+        service, backend, maxConcurrent: 3, retryPolicy: DEFAULT_RETRY_POLICY,
+        workspacePathForTask, gitIsolation: service.gitIsolation,
+      });
       const supervisor = new RunSupervisor({ service, engine, backend });
       engine.supervisor = supervisor;
       service.executionEngine = engine;
+      const scheduler = new SchedulerService({ service, dispatch: (taskId) => engine.startTask(taskId) });
+      service.scheduler = scheduler;
+      scheduler.start();
       if (typeof agentCtx.effect === "function") {
-        agentCtx.effect(() => () => { if (service.executionEngine === engine) delete service.executionEngine; }, "dsh-kanban-master: execution engine");
+        agentCtx.effect(() => () => {
+          scheduler.dispose();
+          if (service.scheduler === scheduler) delete service.scheduler;
+          if (service.executionEngine === engine) delete service.executionEngine;
+        }, "dsh-kanban-master: execution engine");
       }
       void supervisor.reconcile().then(async () => { try { await engine.reconcile(); } catch { /* queued runs can be retried after host restart */ } try { engine.schedulePendingRetries(); } catch { /* best effort */ } }).catch(() => { /* host recovery is best effort */ });
     } catch { ctx.logger?.warn?.("[dsh-kanban-master] execution engine wiring failed"); }

@@ -30,3 +30,9 @@
 ## 测试
 
 `tests/git-isolation.test.mjs` 4 项用真实 git 1) 命名/路径校验 2) fresh/reuse worktree、collect、diff、--no-ff merge 3) 脏 main 拒绝、冲突 abort 并保留 main 内容、脏 worktree 清理拒绝与清理成功 4) 非 git 降级。`npm test` 72/72。
+
+## 执行接线（2026-12-21）
+
+- `src/host/git-execution.ts` 提供 `createGitIsolation()`：隔离任务（`isolation: worktree`）派发前经 `prepareMirror` 准备单仓/多仓 worktree（续跑/重试复用已准备的 worktree），把 worktree 路径与分支追加到执行 prompt，并写入 task.branch/branches/repos；非 git 工作区降级为原地执行（记录 `execution.worktree.degraded`）。
+- 结算成功时经 `collectMirror` 收集每仓 commit/dirty 证据写入 `execution.worktree.evidence`。
+- 命令 `git.merge` / `git.cleanup` 与详情抽屉「合并分支 / 清理 worktree」按钮；执行引擎在 index 中注入 `workspacePathForTask` 与 `gitIsolation`。

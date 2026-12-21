@@ -42,7 +42,8 @@ window.__ModuleLoader__.load({
     function writeUiState(value) { try { localStorage.setItem(UI_STATE_KEY, JSON.stringify(value)); } catch { /* storage unavailable */ } }
     function readViewFromUrl() { try { return new URLSearchParams(window.location.search).get("view"); } catch { return null; } }
     const CSS = `
-    .km-root { --km-ink:var(--dsw-alias-label-primary,#1f2328); --km-paper:var(--dsw-alias-bg-base,#ffffff); --km-panel:var(--dsw-alias-bg-layer-1,#ffffff); --km-rule:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-red:var(--dsw-alias-state-error-primary,#e5484d); --km-teal:var(--dsw-alias-brand-primary,#4d6bfe); --km-gold:var(--dsw-alias-state-warn-primary,#d9822b); --km-muted:var(--dsw-alias-label-secondary,#6b7280); --km-border:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-border-strong:var(--dsw-alias-border-l2,rgba(128,128,128,.4)); --km-inset:var(--dsw-bg-inset,rgba(128,128,128,.07)); --km-hover:var(--dsw-bg-hover,rgba(128,128,128,.12)); --km-faint:color-mix(in srgb,var(--km-muted) 72%, transparent);
+    .km-root { --km-ink:var(--dsw-alias-label-primary,#1f2328); --km-paper:var(--dsw-alias-bg-base,#ffffff); --km-panel:var(--dsw-alias-bg-layer-1,#ffffff); --km-rule:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-red:var(--dsw-alias-state-error-primary,#e5484d); --km-teal:var(--dsw-alias-brand-primary,#4d6bfe); --km-gold:var(--dsw-alias-state-warn-primary,#d9822b); --km-muted:var(--dsw-alias-label-secondary,#6b7280); --km-border:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-border-strong:var(--dsw-alias-border-l2,rgba(128,128,128,.4)); --km-inset:var(--dsw-bg-inset,rgba(128,128,128,.07)); --km-hover:var(--dsw-bg-hover,rgba(128,128,128,.12));
+      --km-p0:#e5484d; --km-p1:#f0880a; --km-p2:#2f7bff; --km-p3:#1f9d61; --km-faint:color-mix(in srgb,var(--km-muted) 72%, transparent);
       height:100%; min-height:0; max-height:100%; box-sizing:border-box; padding:10px 16px 8px; color:var(--km-ink); background:var(--km-paper); font-family:inherit; font-size:13px; line-height:1.45; display:flex; flex-direction:column; overflow:hidden; }
     .km-root * { box-sizing:border-box; }
     .km-head { border-bottom:1px solid var(--km-rule); padding-bottom:12px; margin-bottom:12px; display:flex; flex-wrap:wrap; align-items:flex-end; gap:14px; justify-content:space-between; }
@@ -72,17 +73,33 @@ window.__ModuleLoader__.load({
     .km-count { font-size:11px; color:var(--km-muted); font-variant-numeric:tabular-nums; }
     .km-card { background:var(--km-panel); border:1px solid var(--km-border); border-radius:9px; padding:9px 10px 8px 12px; margin:0 0 8px; cursor:pointer; }
     .km-card:hover { border-color:var(--km-border-strong); background:var(--km-hover); }
-    .km-card[data-priority="P0"] { border-left:3px solid var(--km-red); }
-    .km-card[data-priority="P1"] { border-left:3px solid var(--km-gold); }
+    .km-card[data-priority="P0"] { border-left:3px solid var(--km-p0); }
+    .km-card[data-priority="P1"] { border-left:3px solid var(--km-p1); }
+    .km-card[data-priority="P2"] { border-left:3px solid var(--km-p2); }
+    .km-card[data-priority="P3"] { border-left:3px solid var(--km-p3); }
     .km-card[data-blocked="true"] { background:color-mix(in srgb,var(--km-red) 7%, var(--km-panel)); }
     .km-card h3 { margin:0 0 5px; font-size:13.5px; line-height:1.35; font-weight:600; color:var(--km-ink); }
-    .km-card-desc { margin:0 0 6px; font-size:12px; line-height:1.4; color:var(--km-muted); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    .km-card-line { margin:0 0 4px; font-size:11.5px; line-height:1.4; color:var(--km-ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .km-card-line-faint { color:var(--km-muted); }
+    .km-card-line.km-warn { color:var(--km-gold); font-weight:600; }
+    .km-card-line.km-ok { color:var(--km-teal); }
     .km-card-meta { display:flex; flex-wrap:wrap; gap:4px 6px; align-items:center; font-size:11px; line-height:1.35; color:var(--km-muted); }
-    .km-card-id { color:var(--km-faint); }
+    .km-card-time { margin-left:auto; color:var(--km-faint); font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .km-card-actions { display:flex; gap:6px; margin-top:6px; }
+    .km-card-actions .km-btn { flex:1 1 0; padding:3px 8px; font-size:11.5px; }
     .km-chip { display:inline-flex; align-items:center; border:1px solid transparent; padding:1px 7px; border-radius:999px; white-space:nowrap; background:var(--km-inset); color:var(--km-muted); }
     .km-chip.km-red { color:var(--km-red); background:color-mix(in srgb,var(--km-red) 12%,transparent); }
     .km-chip.km-teal { color:var(--km-teal); background:color-mix(in srgb,var(--km-teal) 12%,transparent); }
     .km-chip.km-gold { color:var(--km-gold); background:color-mix(in srgb,var(--km-gold) 13%,transparent); }
+    .km-chip.km-ok { color:var(--km-p3); background:color-mix(in srgb,var(--km-p3) 13%,transparent); }
+    .km-chip.km-prio-P0 { color:var(--km-p0); background:color-mix(in srgb,var(--km-p0) 14%,transparent); border-color:color-mix(in srgb,var(--km-p0) 40%,transparent); font-weight:600; }
+    .km-chip.km-prio-P1 { color:var(--km-p1); background:color-mix(in srgb,var(--km-p1) 15%,transparent); border-color:color-mix(in srgb,var(--km-p1) 40%,transparent); font-weight:600; }
+    .km-chip.km-prio-P2 { color:var(--km-p2); background:color-mix(in srgb,var(--km-p2) 13%,transparent); border-color:color-mix(in srgb,var(--km-p2) 38%,transparent); font-weight:600; }
+    .km-chip.km-prio-P3 { color:var(--km-p3); background:color-mix(in srgb,var(--km-p3) 14%,transparent); border-color:color-mix(in srgb,var(--km-p3) 38%,transparent); font-weight:600; }
+    .km-prio-text.km-prio-P0 { color:var(--km-p0); font-weight:600; }
+    .km-prio-text.km-prio-P1 { color:var(--km-p1); font-weight:600; }
+    .km-prio-text.km-prio-P2 { color:var(--km-p2); font-weight:600; }
+    .km-prio-text.km-prio-P3 { color:var(--km-p3); font-weight:600; }
     .km-empty { border:1px dashed var(--km-border); border-radius:8px; padding:14px; color:var(--km-muted); font-size:12px; }
     .km-shelf { margin-top:14px; border-top:1px solid var(--km-rule); padding-top:8px; display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; font-size:11px; color:var(--km-muted); }
     .km-other { margin-top:14px; }
@@ -164,7 +181,7 @@ window.__ModuleLoader__.load({
     @media (max-width: 860px) { .km-detail-columns { grid-template-columns:minmax(0,1fr); gap:0; } .km-form-grid { grid-template-columns:minmax(0,1fr); } }
     @media (max-width: 760px) { .km-root { padding:16px 12px 45px; } .km-board { grid-template-columns:repeat(5, minmax(82vw, 1fr)); scroll-snap-type:x mandatory; } .km-column { scroll-snap-align:start; } .km-tabs { gap:0 12px; } .km-tabs .km-tab { font-size:12px; } .km-drawer { width:100%; padding:16px; } .km-detail-columns { grid-template-columns:minmax(0,1fr); gap:0; } .km-form-grid { grid-template-columns:minmax(0,1fr); } .km-scrim { padding:10px 8px; } }
     @media (prefers-reduced-motion: reduce) { .km-card, .km-card:hover { transition:none; transform:none; } }
-    @media (prefers-color-scheme: dark) { .km-root { --km-ink:var(--dsw-alias-label-primary,#e6e8eb); --km-paper:var(--dsw-alias-bg-base,#17181b); --km-panel:var(--dsw-alias-bg-layer-1,#23252b); --km-rule:var(--dsw-alias-border-l1,#3b3d45); --km-muted:var(--dsw-alias-label-secondary,#9aa0a6); --km-border:var(--dsw-alias-border-l1,#3b3d45); --km-border-strong:var(--dsw-alias-border-l2,#50535d); --km-inset:var(--dsw-bg-inset,rgba(128,128,128,.12)); --km-hover:var(--dsw-bg-hover,rgba(128,128,128,.18)); color-scheme:dark; } }
+    @media (prefers-color-scheme: dark) { .km-root { --km-ink:var(--dsw-alias-label-primary,#e6e8eb); --km-paper:var(--dsw-alias-bg-base,#17181b); --km-panel:var(--dsw-alias-bg-layer-1,#23252b); --km-rule:var(--dsw-alias-border-l1,#3b3d45); --km-muted:var(--dsw-alias-label-secondary,#9aa0a6); --km-border:var(--dsw-alias-border-l1,#3b3d45); --km-border-strong:var(--dsw-alias-border-l2,#50535d); --km-inset:var(--dsw-bg-inset,rgba(128,128,128,.12)); --km-hover:var(--dsw-bg-hover,rgba(128,128,128,.18)); color-scheme:dark; --km-p0:#ff6b6f; --km-p1:#ffa63d; --km-p2:#6b9bff; --km-p3:#45c98a; } }
     /* INT-324 compact full-height board */
     .km-head { border-bottom:0; padding-bottom:0; margin-bottom:4px; align-items:center; gap:8px 12px; }
     .km-head-title { display:flex; align-items:baseline; gap:8px; min-width:0; }
@@ -230,40 +247,97 @@ window.__ModuleLoader__.load({
       return body;
     }
 
-    function TaskCard({ task, onOpen, onDragStart, selected, onSelect, workspaceLabel, onOpenSession }) {
-      const checklist = task.checklist || [];
-      const checked = checklist.filter((item) => item.checked).length;
-      const chips = [
-        h("span", { className: `km-chip${task.priority === "P0" ? " km-red" : task.priority === "P1" ? " km-gold" : task.priority === "P2" ? " km-teal" : ""}`, key: "priority" }, priorityLabel(task.priority)),
-        task.blocked ? h("span", { className: "km-chip km-red", key: "blocked" }, "blocked") : null,
-        task.waitingForHuman ? h("span", { className: "km-chip km-gold", key: "wait" }, "待人工") : null,
-        checklist.length ? h("span", { className: "km-chip km-teal", key: "check" }, `☑ ${checked}/${checklist.length}`) : null,
-        workspaceLabel ? h("span", { className: "km-chip", key: "workspace" }, workspaceLabel) : null,
-        taskSessionIds(task)[0] ? h("button", { type: "button", className: "km-chip km-session-link", key: "session-link", title: `打开会话 ${taskSessionIds(task)[0]}`, "aria-label": `打开任务关联会话 ${displayId(taskSessionIds(task)[0])}`, onClick: (event) => { event.stopPropagation(); onOpenSession(taskSessionIds(task)[0]); } }, "打开会话") : null,
-        task.claimedBy ? h("span", { className: "km-chip", key: "claim" }, `认领 ${displayId(task.claimedBy)}`) : null,
-      ].filter(Boolean);
+    function permissionText(value) {
+      return ({ "read-only": "只读", "workspace-write": "工作区写入", "danger-full-access": "完全访问" }[value] || value || "");
+    }
+    function fmtShortTime(value) {
+      if (value === undefined || value === null) return "";
+      const date = new Date(Number(value));
+      if (Number.isNaN(date.getTime())) return "";
+      const pad = (number) => String(number).padStart(2, "0");
+      return `${date.getMonth() + 1}/${date.getDate()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    }
+    function gitChangeSummary(task) {
+      const executions = Array.isArray(task.executions) ? task.executions.slice().reverse() : [];
+      for (const execution of executions) {
+        const evidence = execution && execution.worktree && Array.isArray(execution.worktree.evidence) ? execution.worktree.evidence : null;
+        if (evidence && evidence.length > 0) {
+          let files = 0, commits = 0, dirty = 0;
+          for (const entry of evidence) {
+            const facts = entry && entry.facts ? entry.facts : {};
+            files += Number(facts.changedFiles) || 0;
+            commits += Number(facts.commitsTotal) || 0;
+            dirty += Number(facts.dirtyFilesTotal) || 0;
+          }
+          if (files === 0 && commits === 0) return { text: "未登记（可能无文件改动）", registered: false };
+          const parts = [];
+          if (files > 0) parts.push(`${files} 个文件`);
+          if (commits > 0) parts.push(`${commits} 个提交`);
+          if (dirty > 0) parts.push(`${dirty} 个未提交`);
+          return { text: parts.join(" · "), registered: true };
+        }
+        const report = execution && execution.report;
+        if (report && Array.isArray(report.changedFiles) && report.changedFiles.length > 0) {
+          return { text: `${report.changedFiles.length} 个文件`, registered: true, detail: report.changedFiles.join(", ") };
+        }
+      }
+      return { text: "未登记（可能无文件改动）", registered: false };
+    }
+    function TaskCard({ task, onOpen, onDragStart, onOpenSession, onAccept }) {
+      const status = task.status;
+      const checklist = Array.isArray(task.checklist) ? task.checklist : [];
+      const checked = checklist.filter((item) => item && item.checked).length;
+      const unchecked = checklist.length - checked;
+      const sessionId = task.claimedBy || taskSessionIds(task)[0];
+      const priorityChip = h("span", { className: `km-chip km-prio-${task.priority || "P3"}`, key: "priority", "data-priority-chip": task.priority || "" }, priorityLabel(task.priority));
+      const blockedChip = task.blocked ? h("span", { className: "km-chip km-red", key: "blocked", title: "存在未满足的依赖" }, "blocked") : null;
+      const waitingChip = task.waitingForHuman && status !== "done" ? h("span", { className: "km-chip km-gold", key: "wait", title: task.waitingReason || "等待人工处理" }, "待人工") : null;
+      const checklistChip = checklist.length > 0 && (status === "backlog" || status === "todo" || status === "in_progress") ? h("span", { className: "km-chip km-teal", key: "check" }, `☑ ${checked}/${checklist.length}`) : null;
+      const sessionChip = sessionId ? h("button", { type: "button", className: "km-chip km-session-link", key: "session-link", title: `打开会话 ${sessionId}`, "aria-label": `打开任务关联会话 ${displayId(sessionId)}`, onClick: (event) => { event.stopPropagation(); if (onOpenSession) onOpenSession(sessionId); } }, `会话: ${displayId(sessionId)}`) : null;
+      const timeNode = h("span", { className: "km-card-time", key: "time", title: `更新时间 ${fmtTime(task.updatedAt)}` }, fmtShortTime(task.updatedAt));
+      const reviewMode = status === "in_review" || status === "done";
+      const chips = reviewMode
+        ? [
+          priorityChip,
+          status === "done" ? h("span", { className: "km-chip km-ok", key: "done" }, "已完成") : null,
+          task.model && task.model.model ? h("span", { className: "km-chip", key: "model", title: `模型 ${task.model.provider || ""}/${task.model.model}` }, `${task.model.model}${task.model.reasoningEffort ? `(${task.model.reasoningEffort})` : ""}`) : null,
+          task.permission ? h("span", { className: "km-chip", key: "permission", title: `执行权限 ${task.permission}` }, permissionText(task.permission)) : null,
+          sessionChip,
+          timeNode,
+        ].filter(Boolean)
+        : [priorityChip, blockedChip, waitingChip, checklistChip, sessionChip, timeNode].filter(Boolean);
+      const lines = [];
+      if (reviewMode) {
+        const git = gitChangeSummary(task);
+        lines.push(h("p", { className: `km-card-line${git.registered ? "" : " km-card-line-faint"}`, key: "git", "data-card-line": "git", title: git.detail || git.text }, `改动文件（Git）：${git.text}`));
+        if (checklist.length > 0) {
+          lines.push(h("p", { className: `km-card-line ${unchecked > 0 ? "km-warn" : "km-ok"}`, key: "acceptance", "data-card-line": "acceptance", "data-state": unchecked > 0 ? "warn" : "ok", title: unchecked > 0 ? `还有 ${unchecked} 项未勾选` : "验收清单已全部勾选" }, `验收核对：Checklist ${checked}/${checklist.length}`));
+        }
+      }
+      const actions = status === "in_review" ? h("div", { className: "km-card-actions" },
+        h("button", { type: "button", className: "km-btn km-btn-primary km-card-action", "data-action": "card-accept", onClick: (event) => { event.stopPropagation(); if (unchecked > 0 || !onAccept) onOpen(task.id); else void onAccept(task, false); } }, "✓ 完成"),
+        h("button", { type: "button", className: "km-btn km-card-action", "data-action": "card-reject", onClick: (event) => { event.stopPropagation(); onOpen(task.id); } }, "✗ 退回")) : null;
       return h("article", {
-        className: "km-card", "data-task-id": task.id, "data-priority": task.priority, "data-blocked": task.blocked ? "true" : "false",
+        className: "km-card", "data-task-id": task.id, "data-priority": task.priority, "data-status": status, "data-blocked": task.blocked ? "true" : "false",
         draggable: true, onDragStart: (event) => onDragStart(event, task),
         onClick: (event) => { if (event.target.closest("button,a,input")) return; onOpen(task.id); },
       },
         h("h3", null, h("button", { type: "button", className: "km-card-open", onClick: () => onOpen(task.id), style: { all: "unset", cursor: "pointer" } }, task.title || "未命名任务")),
-        task.description && String(task.description).trim() ? h("p", { className: "km-card-desc", title: String(task.description) }, String(task.description).trim()) : null,
-        h("div", { className: "km-card-meta" },
-          h("input", { type: "checkbox", className: "km-card-select", "aria-label": `选择任务 ${task.title || task.id}`, checked: selected === true, onChange: () => onSelect && onSelect(task.id) }),
-          h("span", { className: "km-card-id" }, displayId(task.id)), chips));
+        lines,
+        h("div", { className: "km-card-meta" }, chips),
+        actions);
     }
 
     function TaskRow({ task, onOpen, extra }) {
       return h("li", { className: "km-row", "data-task-id": task.id, onClick: () => onOpen(task.id) },
         h("span", { className: "km-row-title" }, task.title || "未命名任务"),
         h("small", null, statusLabel(task.status)),
-        h("small", null, priorityLabel(task.priority)),
+        h("small", { className: `km-prio-text km-prio-${task.priority || "P3"}` }, priorityLabel(task.priority)),
         extra || null,
         h("small", null, `v${task.version}`));
     }
 
-    function DetailDrawer({ task, tasks, busy, onClose, onMove, onChecklist, onComment, onAccept, onReject, onExecution, onRelease, onRetryContinue, onOpenSession }) {
+    function DetailDrawer({ task, tasks, busy, onClose, onMove, onChecklist, onComment, onAccept, onReject, onExecution, onRelease, onRetryContinue, onOpenSession, onGitAction, onEdit, onTrash }) {
       const [note, setNote] = useState("");
       const [sending, setSending] = useState(false);
       const [confirmUnchecked, setConfirmUnchecked] = useState(false);
@@ -306,7 +380,7 @@ window.__ModuleLoader__.load({
       const chip = (key, text, tone) => h("span", { key, className: `km-chip${tone ? ` ${tone}` : ""}` }, text);
       const metaChips = [
         chip("status", statusLabel(task.status), task.status === "in_review" ? "km-gold" : undefined),
-        chip("priority", priorityLabel(task.priority), task.priority === "P0" ? "km-red" : task.priority === "P1" ? "km-gold" : task.priority === "P2" ? "km-teal" : undefined),
+        chip("priority", priorityLabel(task.priority), `km-prio-${task.priority || "P3"}`),
         chip("version", `v${task.version}`),
         task.workspaceId ? chip("workspace", task.workspaceId) : null,
         primarySessionId ? h("button", { type: "button", className: "km-chip km-session-link", "data-action": "open-session", title: `打开会话 ${primarySessionId}`, "aria-label": `打开关联会话 ${primarySessionId}`, onClick: () => onOpenSession(primarySessionId) }, "打开会话") : null,
@@ -331,12 +405,17 @@ window.__ModuleLoader__.load({
           } },
           h("div", { className: "km-drawer-top" },
             h("div", null, h("div", { className: "km-kicker" }, `TASK · ${task.id}`), h("h2", null, task.title || "未命名任务")),
-            h("button", { type: "button", className: "km-btn km-drawer-close", ref: closeRef, onClick: onClose, "aria-label": "关闭任务详情" }, "关闭")),
+            h("div", { className: "km-actions" },
+              h("button", { type: "button", className: "km-btn", "data-action": "edit-task", disabled: busy, onClick: () => onEdit && onEdit(task) }, "编辑任务"),
+              h("button", { type: "button", className: "km-btn km-drawer-close", ref: closeRef, onClick: onClose, "aria-label": "关闭任务详情" }, "关闭"))),
           h("div", { className: "km-detail-meta" }, metaChips),
           h("div", { className: "km-actions", style: { marginTop: "14px" } },
             transitions.map((to) => h("button", { key: to, type: "button", className: "km-btn km-move", disabled: busy || task.trashedAt !== undefined,
               onClick: () => onMove(task, to) }, `移至 ${statusLabel(to)}`)),
             task.trashedAt !== undefined ? h("span", { className: "km-inline" }, "该任务在回收站，只读查看。") : null,
+            task.trashedAt !== undefined
+              ? h("button", { type: "button", className: "km-btn km-btn-primary", "data-action": "task-restore", disabled: busy, onClick: () => onTrash && onTrash(task, "restore") }, "恢复任务")
+              : h("button", { type: "button", className: "km-btn", "data-action": "task-delete", disabled: busy, onClick: () => onTrash && onTrash(task, "delete") }, "移入回收站"),
             (() => {
               const latest = executions[executions.length - 1];
               const active = [...executions].reverse().find((execution) => execution && (execution.outcome === "running" || execution.outcome === "queued"));
@@ -417,7 +496,10 @@ window.__ModuleLoader__.load({
               execution.sessionId ? h("button", { type: "button", className: "km-inline km-link", "data-action": "open-execution-session", "aria-label": `打开执行会话 ${execution.sessionId}`, onClick: () => onOpenSession(execution.sessionId) }, "打开会话") : null)) : h("p", null, "尚无执行记录。")),
           section("diff-worktree", "分支 / worktree",
             (task.branch || task.branches) ? h(React.Fragment, null, task.branch ? h("p", null, `分支：${task.branch}`) : null,
-              task.branches ? h("ul", null, Object.entries(task.branches).map(([repo, branch]) => h("li", { key: repo }, `${repo === "." ? "根仓" : repo}：${branch}`))) : null) : h("p", null, "尚未记录 worktree / diff 摘要。")),
+              task.branches ? h("ul", null, Object.entries(task.branches).map(([repo, branch]) => h("li", { key: repo }, `${repo === "." ? "根仓" : repo}：${branch}`))) : null,
+              h("div", { className: "km-actions", "data-section": "git-actions", style: { marginTop: "8px" } },
+                h("button", { type: "button", className: "km-btn", "data-action": "git-merge", disabled: busy, onClick: () => onGitAction && onGitAction(task, "merge") }, "合并分支"),
+                h("button", { type: "button", className: "km-btn", "data-action": "git-cleanup", disabled: busy, onClick: () => onGitAction && onGitAction(task, "cleanup") }, "清理 worktree"))) : h("p", null, "尚未记录 worktree / diff 摘要。")),
           section("evidence", "证据", evidence.length ? list(evidence.slice(0, 8), (item, index) => h("li", { key: item.id || index }, `“${String(item.quote || item.text || "").slice(0, 200)}”${item.seq !== undefined ? ` · seq ${item.seq}` : ""}`)) : null),
           section("issues", "问题", issues.length ? list(issues.slice(0, 8), (item, index) => h("li", { key: item.id || index }, String(item.text || ""))) : null),
           section("next", "下一步", nextSteps.length ? list(nextSteps, (step, index) => h("li", { key: index }, step)) : null),
@@ -439,9 +521,9 @@ window.__ModuleLoader__.load({
       const unified = ledger && ledger.settings && ledger.settings.unified ? ledger.settings.unified : {};
       const make = (source) => ({
         locale: source.locale || "zh", theme: source.theme || "auto", model: source.model || "",
-        maxConcurrent: source.maxConcurrent ?? 1, defaultPermission: source.defaultPermission || "workspace-write",
+        maxConcurrent: source.maxConcurrent ?? 3, defaultPermission: source.defaultPermission || "workspace-write",
         defaultIsolation: source.defaultIsolation || "none", scanEnabled: source.scanEnabled !== false,
-        aiBudget: source.aiBudget ?? 10, dataPath: source.dataPath || "",
+        aiBudget: source.aiBudget ?? 10, dataPath: source.dataPath || "", doneColumnLimit: source.doneColumnLimit ?? 50,
       });
       const [form, setForm] = useState(() => make(unified));
       const serialized = JSON.stringify(unified);
@@ -461,6 +543,7 @@ window.__ModuleLoader__.load({
         select("默认隔离", "defaultIsolation", [["none", "none"], ["worktree", "worktree"]]),
         field("扫描启用", "scanEnabled", "checkbox"),
         field("AI 预算", "aiBudget", "number", { min: 0, max: 100 }),
+        field("完成列显示上限", "doneColumnLimit", "number", { min: 10, max: 500 }),
         field("数据存储位置", "dataPath", "text", { maxLength: 500 }),
         select("语言", "locale", [["zh", "简体中文"], ["en", "English"]]),
         select("主题", "theme", [["auto", "auto"], ["light", "light"], ["dark", "dark"]]),
@@ -493,6 +576,11 @@ window.__ModuleLoader__.load({
       const [status, setStatus] = useState(initialStatus === "todo" ? "todo" : "backlog");
       const [priority, setPriority] = useState("P2");
       const [workspaceId, setWorkspaceId] = useState(workspaces[0] ? workspaces[0].id : "inbox");
+      const [modelInput, setModelInput] = useState("");
+      const [promptText, setPromptText] = useState("");
+      const [presetId, setPresetId] = useState("");
+      const [permission, setPermission] = useState("workspace-write");
+      const [isolation, setIsolation] = useState("none");
       const [submitting, setSubmitting] = useState(false);
       const [error, setError] = useState("");
       useEffect(() => { const onKey = (event) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } }; window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey); }, [onClose]);
@@ -501,9 +589,21 @@ window.__ModuleLoader__.load({
         event.preventDefault();
         if (submitting || busy) return;
         if (!title.trim()) { setError("请填写任务标题。"); return; }
+        let model;
+        if (modelInput.trim()) {
+          const slash = modelInput.indexOf("/");
+          const provider = slash > 0 ? modelInput.slice(0, slash).trim() : "";
+          const modelName = slash > 0 ? modelInput.slice(slash + 1).trim() : "";
+          if (!provider || !modelName) { setError("模型格式应为 provider/model。"); return; }
+          model = { provider, model: modelName };
+        }
         setSubmitting(true); setError("");
         const checklist = checklistText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(0, 30);
         const ok = await onCreate({ title: title.trim(), description: description.trim(), workspaceId, status, priority,
+          ...(promptText.trim() ? { prompt: promptText.trim() } : {}),
+          ...(model ? { model } : {}),
+          ...(presetId.trim() ? { presetId: presetId.trim() } : {}),
+          permission, isolation,
           ...(criteria.trim() ? { acceptanceCriteria: criteria.trim() } : {}), ...(checklist.length ? { checklist } : {}) });
         setSubmitting(false);
         if (ok) onClose(); else setError("创建失败，请查看页面提示。");
@@ -520,10 +620,79 @@ window.__ModuleLoader__.load({
             h("label", { className: "km-field" }, "初始状态", h("select", { name: "status", "aria-label": "初始状态", value: status, onChange: (e) => setStatus(e.target.value) }, h("option", { value: "backlog" }, "待规划"), h("option", { value: "todo" }, "待办"))),
             h("label", { className: "km-field" }, "优先级", h("select", { name: "priority", "aria-label": "任务优先级", value: priority, onChange: (e) => setPriority(e.target.value) }, ["P0", "P1", "P2", "P3"].map((p) => h("option", { key: p, value: p }, priorityLabel(p))))),
             h("label", { className: "km-field" }, "验收标准", h("textarea", { name: "acceptanceCriteria", "aria-label": "验收标准", value: criteria, onChange: (e) => setCriteria(e.target.value) })),
+            h("label", { className: "km-field km-field-wide" }, "执行提示", h("textarea", { name: "prompt", "aria-label": "执行提示", value: promptText, onChange: (e) => setPromptText(e.target.value), maxLength: 8000, placeholder: "交给执行会话的任务指令（留空使用描述或标题）" })),
+            h("label", { className: "km-field" }, "任务模型", h("input", { name: "model", "aria-label": "任务模型", value: modelInput, onChange: (e) => setModelInput(e.target.value), maxLength: 200, placeholder: "provider/model（留空跟随设置）" })),
+            h("label", { className: "km-field" }, "执行模式（preset）", h("input", { name: "presetId", "aria-label": "执行模式（preset）", value: presetId, onChange: (e) => setPresetId(e.target.value), maxLength: 100 })),
+            h("label", { className: "km-field" }, "执行权限", h("select", { name: "permission", "aria-label": "执行权限", value: permission, onChange: (e) => setPermission(e.target.value) }, h("option", { value: "read-only" }, "只读"), h("option", { value: "workspace-write" }, "工作区写入"), h("option", { value: "danger-full-access" }, "完全访问"))),
+            h("label", { className: "km-field" }, "隔离方式", h("select", { name: "isolation", "aria-label": "隔离方式", value: isolation, onChange: (e) => setIsolation(e.target.value) }, h("option", { value: "none" }, "不隔离"), h("option", { value: "worktree" }, "Git worktree"))),
             h("label", { className: "km-field km-field-wide" }, "验收清单（每行一项）", h("textarea", { name: "checklist", "aria-label": "验收清单", value: checklistText, onChange: (e) => setChecklistText(e.target.value), placeholder: "例如：看板出现新任务" }))),
           error ? h("div", { role: "alert", style: { color: "var(--km-red)", marginTop: "10px", fontSize: "12px" } }, error) : null,
           h("div", { className: "km-actions", style: { marginTop: "14px" } },
             h("button", { type: "submit", className: "km-btn km-btn-primary", "data-action": "submit-new-task", disabled: busy || submitting || !title.trim() }, submitting ? "创建中…" : "创建任务"))));
+    }
+
+    function EditTaskDialog({ task, busy, onClose, onSave }) {
+      const [title, setTitle] = useState(task.title || "");
+      const [description, setDescription] = useState(task.description || "");
+      const [promptText, setPromptText] = useState(task.prompt || "");
+      const [priority, setPriority] = useState(task.priority || "P2");
+      const [criteria, setCriteria] = useState(task.acceptanceCriteria || "");
+      const [modelInput, setModelInput] = useState(task.model ? `${task.model.provider}/${task.model.model}` : "");
+      const [presetId, setPresetId] = useState(task.presetId || "");
+      const [permission, setPermission] = useState(task.permission || "workspace-write");
+      const [isolation, setIsolation] = useState(task.isolation || "none");
+      const [cron, setCron] = useState((task.execution && task.execution.cron) || "");
+      const [runAt, setRunAt] = useState(task.execution && task.execution.runAt !== undefined ? String(task.execution.runAt) : "");
+      const [periodic, setPeriodic] = useState((task.execution && task.execution.periodicCompletion) || "spawn");
+      const [submitting, setSubmitting] = useState(false);
+      const [error, setError] = useState("");
+      useEffect(() => { const onKey = (event) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } }; window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey); }, [onClose]);
+      const submit = async (event) => {
+        event.preventDefault();
+        if (submitting || busy) return;
+        if (!title.trim()) { setError("请填写任务标题。"); return; }
+        let model = null;
+        if (modelInput.trim()) {
+          const slash = modelInput.indexOf("/");
+          const provider = slash > 0 ? modelInput.slice(0, slash).trim() : "";
+          const modelName = slash > 0 ? modelInput.slice(slash + 1).trim() : "";
+          if (!provider || !modelName) { setError("模型格式应为 provider/model。"); return; }
+          model = { provider, model: modelName };
+        }
+        let execution = { mode: "claim" };
+        if (cron.trim() || runAt.trim()) {
+          execution = { mode: "scheduled", periodicCompletion: periodic, ...(cron.trim() ? { cron: cron.trim() } : {}), ...(runAt.trim() ? { runAt: runAt.trim() } : {}) };
+        }
+        setSubmitting(true); setError("");
+        const ok = await onSave(task, {
+          title: title.trim(), description: description.trim(), prompt: promptText.trim(),
+          priority, acceptanceCriteria: criteria.trim(), model, presetId: presetId.trim(),
+          permission, isolation, execution,
+        });
+        setSubmitting(false);
+        if (ok) onClose(); else setError("保存失败，请查看页面提示。");
+      };
+      return h("div", { className: "km-scrim km-modal-scrim", onMouseDown: (event) => { if (event.target === event.currentTarget) onClose(); } },
+        h("form", { className: "km-modal", role: "dialog", "aria-modal": "true", "aria-label": "编辑任务", onSubmit: submit },
+          h("div", { className: "km-drawer-top" },
+            h("div", null, h("div", { className: "km-kicker" }, "EDIT TASK"), h("h2", null, "编辑任务")),
+            h("button", { type: "button", className: "km-btn", "aria-label": "关闭编辑任务", onClick: onClose }, "取消")),
+          h("div", { className: "km-form-grid" },
+            h("label", { className: "km-field km-field-wide" }, "标题", h("input", { name: "title", "aria-label": "任务标题", value: title, onChange: (e) => setTitle(e.target.value), maxLength: 300, required: true, autoFocus: true })),
+            h("label", { className: "km-field km-field-wide" }, "描述", h("textarea", { name: "description", "aria-label": "任务描述", value: description, onChange: (e) => setDescription(e.target.value), maxLength: 8000 })),
+            h("label", { className: "km-field km-field-wide" }, "执行提示", h("textarea", { name: "prompt", "aria-label": "执行提示", value: promptText, onChange: (e) => setPromptText(e.target.value), maxLength: 8000 })),
+            h("label", { className: "km-field" }, "优先级", h("select", { name: "priority", "aria-label": "任务优先级", value: priority, onChange: (e) => setPriority(e.target.value) }, ["P0", "P1", "P2", "P3"].map((p) => h("option", { key: p, value: p }, priorityLabel(p))))),
+            h("label", { className: "km-field" }, "任务模型", h("input", { name: "model", "aria-label": "任务模型", value: modelInput, onChange: (e) => setModelInput(e.target.value), maxLength: 200, placeholder: "provider/model（留空跟随设置）" })),
+            h("label", { className: "km-field" }, "执行模式（preset）", h("input", { name: "presetId", "aria-label": "执行模式（preset）", value: presetId, onChange: (e) => setPresetId(e.target.value), maxLength: 100 })),
+            h("label", { className: "km-field" }, "执行权限", h("select", { name: "permission", "aria-label": "执行权限", value: permission, onChange: (e) => setPermission(e.target.value) }, h("option", { value: "read-only" }, "只读"), h("option", { value: "workspace-write" }, "工作区写入"), h("option", { value: "danger-full-access" }, "完全访问"))),
+            h("label", { className: "km-field" }, "隔离方式", h("select", { name: "isolation", "aria-label": "隔离方式", value: isolation, onChange: (e) => setIsolation(e.target.value) }, h("option", { value: "none" }, "不隔离"), h("option", { value: "worktree" }, "Git worktree"))),
+            h("label", { className: "km-field" }, "Cron 表达式", h("input", { name: "cron", "aria-label": "编辑 cron", value: cron, onChange: (e) => setCron(e.target.value), maxLength: 120, placeholder: "*/5 * * * *（留空表示非定时）" })),
+            h("label", { className: "km-field" }, "一次性运行时间（runAt）", h("input", { name: "runAt", "aria-label": "编辑 runAt", value: runAt, onChange: (e) => setRunAt(e.target.value), maxLength: 120, placeholder: "时间戳或日期字符串" })),
+            h("label", { className: "km-field" }, "周期完成策略", h("select", { name: "periodicCompletion", "aria-label": "周期完成策略", value: periodic, onChange: (e) => setPeriodic(e.target.value) }, h("option", { value: "spawn" }, "保留本卡并新建下一轮"), h("option", { value: "rearm" }, "回到待办等待下一轮"))),
+            h("label", { className: "km-field km-field-wide" }, "验收标准", h("textarea", { name: "acceptanceCriteria", "aria-label": "验收标准", value: criteria, onChange: (e) => setCriteria(e.target.value) }))),
+          error ? h("div", { role: "alert", style: { color: "var(--km-red)", marginTop: "10px", fontSize: "12px" } }, error) : null,
+          h("div", { className: "km-actions", style: { marginTop: "14px" } },
+            h("button", { type: "submit", className: "km-btn km-btn-primary", "data-action": "submit-edit-task", disabled: busy || submitting || !title.trim() }, submitting ? "保存中…" : "保存任务"))));
     }
 
     function TransferPanel({ busy, onChanged, onNotify }) {
@@ -561,6 +730,39 @@ window.__ModuleLoader__.load({
         preview ? h("div", { className: "km-import-preview", role: "status" }, preview.ok ? `合并模式：待导入 ${preview.incomingTasks} 张 · 新增 ${preview.added.length} · 更新 ${preview.updated.length} · 未变 ${preview.unchanged.length}${preview.attachmentsOmitted ? ` · 附件元数据 ${preview.attachmentsOmitted}` : ""}` : `无法导入：${preview.error || "未知错误"}`) : null);
     }
 
+    function BackupsPanel({ busy, onChanged, onNotify }) {
+      const [backups, setBackups] = useState([]);
+      const [error, setError] = useState("");
+      const [working, setWorking] = useState(false);
+      const loadBackups = async () => {
+        try {
+          const payload = await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "backup.list", payload: {} }) });
+          setBackups((payload.data && payload.data.backups) || []);
+          setError("");
+        } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+      };
+      useEffect(() => { void loadBackups(); }, []);
+      const restore = async (file) => {
+        if (working || busy) return;
+        setWorking(true);
+        try {
+          await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "backup.restore", payload: { file } }) });
+          onNotify(`已恢复备份：${String(file).split("/").pop()}`);
+          await loadBackups();
+          await onChanged();
+        } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+        finally { setWorking(false); }
+      };
+      const recent = backups.slice().reverse().slice(0, 10);
+      return h("section", { "data-section": "backups", "aria-label": "备份与恢复", style: { marginTop: "20px", borderTop: "1px solid var(--km-rule)", paddingTop: "12px" } },
+        h("h3", null, `备份与恢复（${backups.length}）`),
+        h("p", null, "每次账本变更前都会自动生成备份；恢复会把账本回滚到该备份并重新递增 revision。"),
+        recent.length === 0 ? h("p", null, "还没有可用备份。") : h("ul", { className: "km-list" }, recent.map((file) => h("li", { key: file, className: "km-row" },
+          h("span", { className: "km-inline" }, String(file).split("/").pop()),
+          h("button", { type: "button", className: "km-btn", "data-action": "backup-restore", disabled: working || busy, onClick: () => void restore(file) }, "恢复")))),
+        error ? h("div", { role: "alert", className: "km-red" }, error) : null);
+    }
+
     function BoardPage({ embedded = false } = {}) {
       const initialUi = useMemo(() => readUiState(), []);
       const queryView = readViewFromUrl();
@@ -576,9 +778,12 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState(false);
       const [dragging, setDragging] = useState(null);
       const [dropTarget, setDropTarget] = useState(null);
-      const [selectedIds, setSelectedIds] = useState([]);
+      const [groupWorkspaceId, setGroupWorkspaceId] = useState("");
       const [collapsedGroups, setCollapsedGroups] = useState(() => new Set(Array.isArray(initialUi.collapsedGroups) ? initialUi.collapsedGroups.filter((value) => typeof value === "string") : []));
       const [createStatus, setCreateStatus] = useState(null);
+      const [editId, setEditId] = useState(null);
+      const [showAllDone, setShowAllDone] = useState(false);
+      const [doneCollapsed, setDoneCollapsed] = useState(() => initialUi.doneCollapsed === true);
       const pageSize = 24;
 
       const load = useCallback(async (quiet = false) => {
@@ -622,6 +827,14 @@ window.__ModuleLoader__.load({
         return [...ids].map((id) => { const row = byId.get(String(id)); return { id: String(id), title: row && row.title ? row.title : "", path: row && row.path ? row.path : "" }; });
       }, [state.workspaces, tasks]);
       const workspaceName = useCallback((id) => { const row = workspaces.find((item) => item.id === id); return row ? (row.title || row.path || displayId(id)) : (id ? displayId(id) : ""); }, [workspaces]);
+      const workspaceOptions = useMemo(() => {
+        const map = new Map();
+        for (const ws of workspaces) map.set(ws.id, ws.title || ws.path || displayId(ws.id));
+        for (const task of tasks) if (task.workspaceId && !map.has(task.workspaceId)) map.set(task.workspaceId, workspaceName(task.workspaceId) || displayId(task.workspaceId));
+        return [...map.entries()].map(([id, label]) => ({ id, label }));
+      }, [workspaces, tasks, workspaceName]);
+      const effectiveGroupWorkspaceId = groupWorkspaceId && workspaceOptions.some((option) => option.id === groupWorkspaceId)
+        ? groupWorkspaceId : (workspaceFilter || (workspaceOptions[0] ? workspaceOptions[0].id : ""));
       const filtered = useMemo(() => {
         const needle = query.trim().toLowerCase();
         let list = tasks.filter((task) => !task.trashedAt);
@@ -637,21 +850,23 @@ window.__ModuleLoader__.load({
       const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
       useEffect(() => { if (page > pageCount) setPage(pageCount); }, [page, pageCount]);
       useEffect(() => { setPage(1); }, [query, blockedOnly, sortBy, workspaceFilter, view]);
-      useEffect(() => { writeUiState({ view, query, blockedOnly, sortBy, workspaceFilter, page, collapsedGroups: Array.from(collapsedGroups) }); }, [view, query, blockedOnly, sortBy, workspaceFilter, page, collapsedGroups]);
+      useEffect(() => { writeUiState({ view, query, blockedOnly, sortBy, workspaceFilter, page, collapsedGroups: Array.from(collapsedGroups), doneCollapsed }); }, [view, query, blockedOnly, sortBy, workspaceFilter, page, collapsedGroups, doneCollapsed]);
       useEffect(() => {
         if (state.ledger && workspaceFilter && !workspaces.some((ws) => ws.id === workspaceFilter)) setWorkspaceFilter("");
       }, [state.ledger, workspaces, workspaceFilter]);
 
-      const toggleSelect = (id) => setSelectedIds((ids) => ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id]);
       const toggleWorkspaceGroup = (key) => setCollapsedGroups((previous) => { const next = new Set(previous); if (next.has(key)) next.delete(key); else next.add(key); return next; });
       const createGroup = async (policy) => {
-        if (busy || selectedIds.length === 0) return;
+        if (busy) return;
+        const targetWorkspace = effectiveGroupWorkspaceId;
+        if (!targetWorkspace) { setToast("请先选择要执行的工作区。"); return; }
         setBusy(true);
         try {
-          const title = `${policy === "serial" ? "串行" : "并行"}执行组 ${new Date().toLocaleString()}`;
-          await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "group.create", payload: { title, policy, taskIds: selectedIds } }) });
-          setToast(`已创建${policy === "serial" ? "串行" : "并行"}执行组（${selectedIds.length} 项）。组规划尚未自动调度。`);
-          setSelectedIds([]);
+          const label = workspaceName(targetWorkspace) || displayId(targetWorkspace);
+          const title = `${label} · ${policy === "serial" ? "串行" : "并行"}执行`;
+          const payload = await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "group.create", payload: { title, policy, workspaceId: targetWorkspace } }) });
+          const count = payload.data && Array.isArray(payload.data.taskIds) ? payload.data.taskIds.length : 0;
+          setToast(`已为工作区「${label}」创建${policy === "serial" ? "串行" : "并行"}执行组（${count} 张任务）。组规划尚未自动调度。`);
           await load(true);
         } catch (error) { setToast(`执行组创建失败：${error instanceof Error ? error.message : String(error)}`); }
         finally { setBusy(false); }
@@ -732,6 +947,45 @@ window.__ModuleLoader__.load({
         } catch (error) { setToast(`继续执行未完成：${error instanceof Error ? error.message : String(error)}`); }
         finally { setBusy(false); }
       };
+      const gitAction = async (task, action) => {
+        if (busy) return;
+        setBusy(true);
+        try {
+          const payload = await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: `git.${action}`, payload: { id: task.id } }) });
+          if (action === "merge") {
+            const merged = (payload.data && payload.data.merged) || [];
+            const failed = (payload.data && payload.data.failed) || [];
+            const conflicted = (payload.data && payload.data.conflicted) || [];
+            setToast(`合并结果：成功 ${merged.length} · 冲突 ${conflicted.length} · 失败 ${failed.length}`);
+          } else {
+            const removed = (payload.data && payload.data.removed) || [];
+            setToast(`已清理 ${removed.length} 个 worktree。`);
+          }
+          await load(true);
+        } catch (error) { setToast(`Git 操作未完成：${error instanceof Error ? error.message : String(error)}`); }
+        finally { setBusy(false); }
+      };
+      const updateTask = async (task, patch) => {
+        if (busy) return false;
+        setBusy(true);
+        try {
+          await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.update", payload: { id: task.id, ifVersion: task.version, patch } }) });
+          setToast("已保存任务。");
+          await load(true);
+          return true;
+        } catch (error) { setToast(`保存失败：${error instanceof Error ? error.message : String(error)}`); return false; }
+        finally { setBusy(false); }
+      };
+      const trashAction = async (task, action) => {
+        if (busy) return;
+        setBusy(true);
+        try {
+          await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: action === "restore" ? "task.restore" : "task.delete", payload: { id: task.id, ifVersion: task.version } }) });
+          setToast(action === "restore" ? "已从回收站恢复任务。" : "已移入回收站。");
+          await load(true);
+        } catch (error) { setToast(`操作未完成：${error instanceof Error ? error.message : String(error)}`); }
+        finally { setBusy(false); }
+      };
       const createTask = async (draft) => {
         if (busy) return false;
         setBusy(true);
@@ -779,17 +1033,26 @@ window.__ModuleLoader__.load({
       else if (tasks.length === 0 && view === "board") body = h("div", { className: "km-empty" }, h("p", null, "还没有任务。"), h("button", { type: "button", className: "km-btn km-btn-primary", "data-action": "new-task-empty", onClick: () => setCreateStatus("backlog") }, "＋ 新建任务"));
       else if (view === "board") {
         body = h(React.Fragment, null,
-          selectedIds.length > 0 ? h("div", { className: "km-groupbar", "data-section": "group-actions", style: { display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center", marginBottom: "6px", flex: "0 0 auto", fontFamily: "ui-monospace,monospace", fontSize: "12px" } },
-            h("span", null, `已选 ${selectedIds.length} 项（勾选卡片可建组）`),
-            h("button", { type: "button", className: "km-btn", disabled: busy, "data-action": "group-serial", onClick: () => void createGroup("serial") }, "串行执行"),
-            h("button", { type: "button", className: "km-btn", disabled: busy, "data-action": "group-parallel", onClick: () => void createGroup("parallel") }, "并行执行"),
-            h("button", { type: "button", className: "km-btn", disabled: busy, onClick: () => setSelectedIds([]) }, "清除选择")) : null,
+          h("div", { className: "km-groupbar", "data-section": "workspace-group-actions", style: { display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center", marginBottom: "6px", flex: "0 0 auto", fontFamily: "ui-monospace,monospace", fontSize: "12px" } },
+            h("span", null, "按工作区执行："),
+            h("select", { className: "km-select", "aria-label": "执行组工作区", value: effectiveGroupWorkspaceId, disabled: busy || workspaceOptions.length === 0, onChange: (event) => setGroupWorkspaceId(event.target.value) },
+              workspaceOptions.length === 0 ? h("option", { value: "" }, "暂无工作区") : workspaceOptions.map((option) => h("option", { key: option.id, value: option.id }, option.label))),
+            h("button", { type: "button", className: "km-btn", disabled: busy || !effectiveGroupWorkspaceId, "data-action": "group-serial", onClick: () => void createGroup("serial") }, "串行执行"),
+            h("button", { type: "button", className: "km-btn", disabled: busy || !effectiveGroupWorkspaceId, "data-action": "group-parallel", onClick: () => void createGroup("parallel") }, "并行执行"),
+            h("span", { className: "km-inline" }, "对所选工作区的全部未归档任务生效")),
           h("div", { className: "km-board", "aria-label": "任务看板" }, STATUSES.map((status) => {
             const rows = filtered.filter((task) => task.status === status);
-            const cardFor = (task) => h(TaskCard, { key: task.id, task, onOpen: openTask, onDragStart, selected: selectedIds.includes(task.id), onSelect: toggleSelect, workspaceLabel: workspaceName(task.workspaceId), onOpenSession: jumpToSession });
-            const groupedCards = () => {
+            const doneLimitRaw = state.ledger && state.ledger.settings && state.ledger.settings.unified ? state.ledger.settings.unified.doneColumnLimit : undefined;
+            const doneLimit = Number.isInteger(doneLimitRaw) && doneLimitRaw >= 10 && doneLimitRaw <= 500 ? doneLimitRaw : 50;
+            const collapsed = status === "done" && doneCollapsed;
+            const capped = status === "done" && !collapsed && !query.trim() && !showAllDone && rows.length > doneLimit;
+            const rendered = capped
+              ? rows.slice().sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0)).slice(0, doneLimit)
+              : rows;
+            const cardFor = (task) => h(TaskCard, { key: task.id, task, onOpen: openTask, onDragStart, onOpenSession: jumpToSession, onAccept: acceptTask });
+            const groupedCards = (list) => {
               const byWorkspace = new Map();
-              for (const task of rows) { const wsId = task.workspaceId || ""; if (!byWorkspace.has(wsId)) byWorkspace.set(wsId, []); byWorkspace.get(wsId).push(task); }
+              for (const task of list) { const wsId = task.workspaceId || ""; if (!byWorkspace.has(wsId)) byWorkspace.set(wsId, []); byWorkspace.get(wsId).push(task); }
               return [...byWorkspace.entries()].sort(([a], [b]) => workspaceName(a).localeCompare(workspaceName(b))).map(([wsId, items]) => {
                 const groupKey = `${status}:${wsId}`;
                 const collapsed = collapsedGroups.has(groupKey);
@@ -805,8 +1068,14 @@ window.__ModuleLoader__.load({
               onDragOver: (event) => { event.preventDefault(); if (dropTarget !== status) setDropTarget(status); }, onDragLeave: () => { if (dropTarget === status) setDropTarget(null); },
               onDrop: (event) => void onDrop(event, status) },
               h("div", { className: "km-colhead" }, h("h2", null, statusLabel(status)), h("span", { className: "km-count" }, String(rows.length)),
+                status === "done" ? h("button", { type: "button", className: "km-coladd", "data-action": "toggle-done-collapsed", "aria-label": doneCollapsed ? "展开已完成列" : "折叠已完成列", onClick: () => setDoneCollapsed((value) => !value) }, doneCollapsed ? "▸" : "▾") : null,
                 (status === "backlog" || status === "todo") ? h("button", { type: "button", className: "km-coladd", "data-action": "new-task-column", "aria-label": `在${statusLabel(status)}中新建任务`, onClick: () => setCreateStatus(status) }, "＋") : null),
-              rows.length === 0 ? h("div", { className: "km-empty" }, "这一列没有任务。") : h("div", { className: "km-cards" }, !workspaceFilter ? groupedCards() : rows.map(cardFor)));
+              collapsed
+                ? h("div", { className: "km-empty", "data-section": "done-collapsed" }, `已完成列已折叠 · 共 ${rows.length} 张`)
+                : rows.length === 0 ? h("div", { className: "km-empty" }, "这一列没有任务。")
+                  : h(React.Fragment, null,
+                    capped ? h("div", { className: "km-colnote", "data-section": "done-cap" }, `仅显示最近 ${doneLimit} / 共 ${rows.length} 张 `, h("button", { type: "button", className: "km-btn", "data-action": "show-all-done", onClick: () => setShowAllDone(true) }, "显示全部")) : null,
+                    h("div", { className: "km-cards" }, !workspaceFilter ? groupedCards(rendered) : rendered.map(cardFor))));
           })),
           (() => {
             const others = filtered.filter((task) => task.status === "canceled" || task.status === "archived");
@@ -859,11 +1128,12 @@ window.__ModuleLoader__.load({
           h("button", { type: "button", className: "km-btn", onClick: () => void load() }, "刷新台账"),
           h(SettingsPanel, { ledger: state.ledger, busy, onSave: saveSettings }),
           h(TransferPanel, { busy, onChanged: () => load(true), onNotify: setToast }),
+          h(BackupsPanel, { busy, onChanged: () => load(true), onNotify: setToast }),
           (() => {
             const groups = (state.ledger && state.ledger.settings && state.ledger.settings.executionGroups) || [];
             return h("section", { "data-section": "groups", "aria-label": "执行组", style: { marginTop: "20px", borderTop: "1px solid var(--km-rule)", paddingTop: "12px" } },
               h("h3", null, `执行组（${groups.length}）`),
-              groups.length === 0 ? h("p", null, "还没有执行组。回到看板勾选多张卡片可创建串行/并行执行组。") : h("ul", null, groups.map((group) => {
+              groups.length === 0 ? h("p", null, "还没有执行组。回到看板选择工作区后可创建串行/并行执行组。") : h("ul", null, groups.map((group) => {
                 const rows = (group.taskIds || []).map((id) => tasks.find((task) => task.id === id)).filter(Boolean);
                 const gate = group.gateOn || "in_review";
                 const reached = rows.filter((task) => task.status === gate || task.status === "done" || (task.status === "archived" && task.completionBasis === "user")).length;
@@ -883,7 +1153,8 @@ window.__ModuleLoader__.load({
           h("nav", { className: "km-tabs", role: "tablist", "aria-label": "任务视图" }, columns),
           h(Toolbar, { query, setQuery, blockedOnly, setBlockedOnly, sortBy, setSortBy, workspaceFilter, setWorkspaceFilter, workspaces })),
         state.loading ? null : body,
-        focusTask ? h(DetailDrawer, { task: focusTask, tasks, busy, onClose: () => setFocusId(null), onMove: moveTask, onChecklist: toggleChecklist, onComment: addComment, onAccept: acceptTask, onReject: rejectTask, onExecution: executionAction, onRelease: releaseClaim, onRetryContinue: retryContinue, onOpenSession: jumpToSession }) : null,
+        focusTask ? h(DetailDrawer, { task: focusTask, tasks, busy, onClose: () => setFocusId(null), onMove: moveTask, onChecklist: toggleChecklist, onComment: addComment, onAccept: acceptTask, onReject: rejectTask, onExecution: executionAction, onRelease: releaseClaim, onRetryContinue: retryContinue, onOpenSession: jumpToSession, onGitAction: gitAction, onEdit: (task) => setEditId(task.id), onTrash: trashAction }) : null,
+        (() => { const editTask = editId ? tasks.find((task) => task.id === editId) : null; return editTask ? h(EditTaskDialog, { task: editTask, busy, onClose: () => setEditId(null), onSave: updateTask }) : null; })(),
         createStatus !== null ? h(NewTaskDialog, { workspaces, initialStatus: createStatus, busy, onClose: () => setCreateStatus(null), onCreate: createTask }) : null,
         toast ? h("div", { className: "km-toast", role: "status" }, toast) : null);
     }

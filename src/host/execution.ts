@@ -8,15 +8,37 @@
  * of the host model API and can be tested deterministically.
  */
 import { randomUUID } from "node:crypto";
-import type { TaskV3 } from "../shared/task-v3.js";
+import type { TaskModelRef, TaskV3 } from "../shared/task-v3.js";
 import { transitionTask } from "../shared/task-domain.js";
+import { readUnifiedSettings } from "../shared/settings.js";
+import { gateBlock } from "../shared/gates.js";
 import { TaskCenterError, type TaskCenterService } from "./task-center.js";
 import { assertTaskVersion } from "./ledger-store.js";
 import { DEFAULT_RETRY_POLICY, applyRetryDecision, planRetry, type RetryPolicy } from "./retry-policy.js";
 import type { RunSupervisor } from "./run-supervisor.js";
 import { planResume } from "./checkpoint.js";
+import { applyPeriodicCompletion } from "./scheduler.js";
+import type { GitIsolationCoordinator } from "./git-execution.js";
 
 export interface ExecutionCompletion { ok: boolean; error?: string }
+
+/** Parse the unified settings model string ("provider/model") into a task model reference. */
+export function parseModelSetting(value: string | undefined): TaskModelRef | undefined {
+  if (typeof value !== "string") return undefined;
+  const text = value.trim();
+  const slash = text.indexOf("/");
+  if (slash <= 0 || slash >= text.length - 1) return undefined;
+  const provider = text.slice(0, slash).trim();
+  const model = text.slice(slash + 1).trim();
+  return provider.length > 0 && model.length > 0 ? { provider, model } : undefined;
+}
+
+/** A task-pinned model wins; otherwise fall back to the unified settings model. */
+export function resolveExecutionModel(task: Pick<TaskV3, "model">, settingsModel?: string): TaskModelRef | undefined {
+  const pinned = task.model;
+  if (pinned !== undefined && pinned !== null && typeof pinned.provider === "string" && typeof pinned.model === "string") return pinned;
+  return parseModelSetting(settingsModel);
+}
 
 /** The prompt seen by an execution includes the last human rejection reason. */
 export function buildExecutionPrompt(task: TaskV3): string {
@@ -54,6 +76,10 @@ export interface ExecutionEngineOptions {
   retryPolicy?: Partial<RetryPolicy>;
   /** Injectable timer (tests). Return a cancel function when possible. */
   scheduleTimer?: (callback: () => void, delayMs: number) => (() => void) | void;
+  /** Resolve the task's workspace root (worktree preparation needs it). */
+  workspacePathForTask?: (task: TaskV3) => string | undefined;
+  /** When present and a task is `isolation: "worktree"`, prepare/collect git worktree evidence. */
+  gitIsolation?: GitIsolationCoordinator;
 }
 
 interface QueueItem { executionId: string; taskId: string }
@@ -71,6 +97,8 @@ export class ExecutionEngine {
   readonly #scheduleTimer: (callback: () => void, delayMs: number) => (() => void) | void;
   readonly #pendingRetryTimers = new Map<string, () => void>();
   readonly #leaseHeartbeats = new Map<string, ReturnType<typeof setInterval>>();
+  readonly #workspacePathForTask: ((task: TaskV3) => string | undefined) | undefined;
+  readonly #gitIsolation: GitIsolationCoordinator | undefined;
   /** Optional INT-311 lease supervisor; when attached, dispatch acquires a lease and renews it. */
   supervisor?: RunSupervisor;
   #pumping = false;
@@ -81,6 +109,8 @@ export class ExecutionEngine {
     this.maxConcurrent = Math.max(1, options.maxConcurrent ?? 1);
     this.#now = options.now ?? (() => Date.now());
     this.#retryPolicy = options.retryPolicy === undefined ? undefined : { ...DEFAULT_RETRY_POLICY, ...options.retryPolicy };
+    this.#workspacePathForTask = options.workspacePathForTask;
+    this.#gitIsolation = options.gitIsolation;
     this.#scheduleTimer = options.scheduleTimer ?? ((callback, delayMs) => {
       const timer = setTimeout(callback, delayMs);
       (timer as any).unref?.();
@@ -105,6 +135,13 @@ export class ExecutionEngine {
   /** Enqueue/start one execution record. Refuses when a run is already active for the task. */
   async startTask(taskId: string, options: { ifVersion?: number; resumeFrom?: string } = {}): Promise<{ executionId: string; state: "queued" | "running" }> {
     await this.service.ready();
+    const gateSnapshot = this.service.snapshot();
+    const gateTask = gateSnapshot.tasks.find((candidate) => candidate.id === taskId);
+    if (gateTask === undefined) throw new TaskCenterError("not-found", `task ${taskId} not found`, 404);
+    const gate = gateBlock(gateSnapshot.tasks, gateTask, "manual", gateSnapshot.settings);
+    if (!gate.allowed) {
+      throw new TaskCenterError(gate.code ?? "conflict", gate.reason ?? "task is blocked by a dependency gate", 409);
+    }
     const now = this.#now();
     const outcome = await this.service.store.mutate("execution.start", (draft: any) => {
       const task = draft.tasks.find((candidate: TaskV3) => candidate.id === taskId);
@@ -130,7 +167,17 @@ export class ExecutionEngine {
     });
     this.#queue.push({ executionId: outcome.result, taskId });
     void this.#pump();
-    return { executionId: outcome.result, state: this.#active.size < this.maxConcurrent && this.#queue.length > 0 ? "queued" : "queued" };
+    return { executionId: outcome.result, state: "queued" };
+  }
+
+  /** Effective concurrency: an explicit unified settings.maxConcurrent wins over the constructor option. */
+  #concurrencyLimit(): number {
+    try {
+      const raw = (this.service.snapshot() as any)?.settings?.unified;
+      if (raw !== undefined && raw !== null && Number.isInteger(raw.maxConcurrent)
+        && raw.maxConcurrent >= 1 && raw.maxConcurrent <= 16) return raw.maxConcurrent;
+    } catch { /* ledger not loaded yet */ }
+    return this.maxConcurrent;
   }
 
   #startLeaseHeartbeat(executionId: string): void {
@@ -151,7 +198,7 @@ export class ExecutionEngine {
     if (this.#pumping) return;
     this.#pumping = true;
     try {
-      while (this.#active.size < this.maxConcurrent && this.#queue.length > 0) {
+      while (this.#active.size < this.#concurrencyLimit() && this.#queue.length > 0) {
         const item = this.#queue.shift() as QueueItem;
         const snapshot = this.service.snapshot() as any;
         const task = snapshot.tasks?.find((candidate: TaskV3) => candidate.id === item.taskId);
@@ -205,10 +252,46 @@ export class ExecutionEngine {
           if (execution !== undefined) execution.checkpoint = plan.checkpoint;
         });
       }
+      let worktreeInfo: Record<string, unknown> | undefined;
+      if (this.#gitIsolation !== undefined && task.isolation === "worktree") {
+        const workspacePath = this.#workspacePath(task);
+        if (workspacePath === undefined) {
+          worktreeInfo = { degraded: "workspace path is unavailable" };
+        } else {
+          try {
+            const hasPreparedWorktree = typeof task.branch === "string" && task.branch.length > 0
+              && Array.isArray((task as unknown as { repos?: unknown }).repos) && ((task as unknown as { repos?: unknown[] }).repos?.length ?? 0) > 0;
+            const prepared = await this.#gitIsolation.prepare(task, { workspacePath, reuse: isContinuation || hasPreparedWorktree });
+            if (prepared.note !== undefined && prepared.fields !== undefined) {
+              prompt = `${prompt}\n\n${prepared.note}`;
+              worktreeInfo = { ...prepared.fields };
+              await this.service.store.mutate("execution.worktree_prepare", (draft: any) => {
+                const target = draft.tasks.find((candidate: TaskV3) => candidate.id === taskId) as TaskV3 | undefined;
+                if (target === undefined) return;
+                target.branch = prepared.fields!.branch;
+                target.branches = prepared.fields!.branches;
+                (target as unknown as { repos?: unknown }).repos = prepared.fields!.repos;
+                target.updatedAt = this.#now();
+              });
+            } else if (prepared.degraded !== undefined) {
+              worktreeInfo = { degraded: prepared.degraded };
+            }
+          } catch (error) {
+            worktreeInfo = { degraded: error instanceof Error ? error.message.slice(0, 300) : String(error) };
+          }
+        }
+      }
       let handle: ExecutionHandle;
       try {
+        const settings = readUnifiedSettings(this.service.snapshot() as any);
+        const resolvedModel = resolveExecutionModel(task, settings.model);
+        const dispatchTask: TaskV3 = {
+          ...task,
+          ...(resolvedModel !== undefined ? { model: resolvedModel } : {}),
+          ...(task.permission === undefined ? { permission: settings.defaultPermission } : {}),
+        };
         handle = await this.backend.start({
-          task: structuredClone(task), executionId, attempt: Number(record.attempt) || 1,
+          task: structuredClone(dispatchTask), executionId, attempt: Number(record.attempt) || 1,
           continuationRound: Number(record.continuationRound) || 0,
           ...(typeof record.resumeSessionId === "string" ? { resumeSessionId: record.resumeSessionId } : {}),
           prompt,
@@ -229,6 +312,7 @@ export class ExecutionEngine {
         execution.sessionId = handle.sessionId;
         execution.startedAt = now;
         execution.lastActivityAt = now;
+        if (worktreeInfo !== undefined) execution.worktree = worktreeInfo;
         if (target.status === "todo" && !target.lockedFields.includes("status")) {
           transitionTask(target, "in_progress", "agent", now);
         }
@@ -262,8 +346,28 @@ export class ExecutionEngine {
     });
   }
 
+  #workspacePath(task: TaskV3): string | undefined {
+    try {
+      const resolved = this.#workspacePathForTask?.(task);
+      if (typeof resolved === "string" && resolved.length > 0) return resolved;
+    } catch { /* resolver is optional */ }
+    return task.workspacePath;
+  }
+
+  async #collectWorktreeEvidence(taskId: string): Promise<unknown> {
+    if (this.#gitIsolation === undefined) return undefined;
+    try {
+      const task = (this.service.snapshot() as any).tasks?.find((candidate: TaskV3) => candidate.id === taskId) as TaskV3 | undefined;
+      if (task === undefined || task.isolation !== "worktree") return undefined;
+      const workspacePath = this.#workspacePath(task);
+      if (workspacePath === undefined) return undefined;
+      return await this.#gitIsolation.collect(task, { workspacePath });
+    } catch { return undefined; }
+  }
+
   async #settle(executionId: string, taskId: string, completion: ExecutionCompletion): Promise<void> {
     let scheduled: { action: "retry" | "resume"; delayMs: number } | undefined;
+    const worktreeEvidence = completion.ok ? await this.#collectWorktreeEvidence(taskId) : undefined;
     try {
       await this.service.store.mutate("execution.settled", (draft: any) => {
         const task = draft.tasks.find((candidate: TaskV3) => candidate.id === taskId) as TaskV3 | undefined;
@@ -272,8 +376,12 @@ export class ExecutionEngine {
         execution.outcome = completion.ok ? "succeeded" : "failed";
         execution.endedAt = this.#now();
         if (!completion.ok) execution.errorMessage = (completion.error ?? "execution failed").slice(0, 1000);
+        if (worktreeEvidence !== undefined && execution.worktree !== undefined && typeof execution.worktree === "object") {
+          (execution.worktree as Record<string, unknown>).evidence = worktreeEvidence;
+        }
         if (completion.ok) {
           if (task.status === "in_progress" && !task.lockedFields.includes("status")) transitionTask(task, "in_review", "agent", this.#now());
+          applyPeriodicCompletion(draft, taskId, executionId, true, this.#now());
         } else if (this.#retryPolicy === undefined) {
           task.waitingForHuman = true;
           task.waitingReason = `Execution failed: ${execution.errorMessage}`.slice(0, 500);

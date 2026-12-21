@@ -47,12 +47,13 @@ Base: `http://<DSH host>/kanban-master/api`。响应为 JSON（除 `/events`）�
 | `op` | `payload` 字段 | data |
 | --- | --- | --- |
 | `task.create` | `title`（必填，非空）；`description?`、`prompt?`（string）；`workspaceId?`（默认 `"inbox"`）；`status?` ∈ `backlog|todo`（默认 `backlog`）；`priority?` ∈ `P0..P3`（默认 P2）；`tags?: string[]`；`origin?` ∈ Task v3 origin（默认 manual） | 新 TaskV3（`schemaVersion:3`, `version:1`, `createdBy/updatedBy:{kind:"user"}`, 空 `comments`/`executions`） |
-| `task.update` | `id`, `ifVersion`, `patch`（对象）。可更新字段：`title`, `description`, `prompt`, `priority`, `tags`, `dueDate`, `notes`, `acceptanceCriteria`, `projectId`, `blocked`, `blockedBy`, `waitingForHuman`, `waitingReason`, `lockedFields`, `origin`, `attention`, `completionBasis`。`patch.status` 不允许（用 `task.move`）。`blockedBy` 会校验同 workspace、自引用、重复、缺失、环 | 更新后的 TaskV3 |
+| `task.update` | `id`, `ifVersion`, `patch`（对象）。可更新字段：`title`, `description`, `prompt`, `priority`, `tags`, `dueDate`, `notes`, `acceptanceCriteria`, `projectId`, `blocked`, `blockedBy`, `waitingForHuman`, `waitingReason`, `lockedFields`, `origin`, `attention`, `completionBasis`, `permission`；仅 user 可改 `model`, `presetId`, `isolation`, `execution`（校验 provider/model、cron/runAt）。`patch.status` 不允许（用 `task.move`）。`blockedBy` 会校验同 workspace、自引用、重复、缺失、环 | 更新后的 TaskV3 |
 | `task.move` | `id`, `ifVersion`, `to`（Task v3 status）；可选服务调用可传 `{actorKind:"user"|"agent"|"system"}`（HTTP 端点固定视为 `user`） | 移动后的 TaskV3。状态机见 `task-v3.ts`：`backlog→todo|canceled`、`todo→in_progress|backlog|canceled`、`in_progress→in_review|todo|canceled`、`in_review→in_progress|todo|done|canceled|archived`、`done→archived|todo`、`canceled→archived|todo`、`archived→∅`。`done` 只有 `actorKind:"user"` 可以设置 |
 | `task.claim` | `id`, `ifVersion`, `workspaceId`, `sessionId` | claim 后的 TaskV3。只有同 workspace 的 `todo` 可以 claim；已有他人 claim → 409 `claim-held` |
 | `task.comment_add` | `id`, `ifVersion`, `body`（非空）；可选 `sessionId`（agent 调用时） | 更新后的 TaskV3（`comments` 追加 `{id, body, author, createdAt}`） |
 | `task.checklist` | `id`, `ifVersion`, `action`（`add`/`check`/`uncheck`）；`items?`（add，1..10 条 ≤200 字）、`itemId?`（check/uncheck）、`note?`（≤400） | 更新后的 TaskV3；勾选不会改变 status，archived 不可写 |
 | `task.delete` | `id`, `ifVersion` | 软删除后的 TaskV3：设置 `trashedAt`（不物理删除） |
+| `task.restore` | `id`, `ifVersion` | 从回收站恢复：清 `trashedAt`，version+1；未删除→400 invalid-input |
 | `task.accept` | `id`, `ifVersion`, `confirmUnchecked?` | 人验收：in_review→done；未勾清单需 confirmUnchecked:true；写 accepted/reportExecutionId 审计 |
 | `task.reject` | `id`, `ifVersion`, `reason` | 人退回：in_review→in_progress；写 review.lastRejectionReason 与 history；下一次执行 prompt 带上它 |
 | `task.release` | `id`, `ifVersion` | 释放 in_progress 的 claim → todo（清 claimedBy） |
@@ -62,11 +63,15 @@ Base: `http://<DSH host>/kanban-master/api`。响应为 JSON（除 `/events`）�
 | HTTP `GET /kanban-master/api/export?format=json|csv` | — | 下载导出（JSON 信封 / CSV） |
 | HTTP `POST /kanban-master/api/import/preview` | `input`（v3/旧 taskboard JSON 文本）, `mode`（merge/replace） | 不写入，返回 incoming/added/updated/unchanged/attachmentsOmitted |
 | HTTP `POST /kanban-master/api/import/apply` | 同上 | 应用导入（merge/replace），返回 added/updated/unchanged + backup 路径；owner-only |
-| `group.create` | `title`, `policy`, `taskIds[]`, `maxConcurrency?`, `gateOn?`, `onFailure?` | 创建 ExecutionGroup 写入 ledger.settings.executionGroups |
+| `group.create` | `title`, `policy`, `workspaceId`（推荐：快照该工作区全部未删除/未取消/未归档任务）或 `taskIds[]`，`maxConcurrency?`, `gateOn?`, `onFailure?` | 创建 ExecutionGroup 写入 ledger.settings.executionGroups；带 `workspaceId` 时记录 workspaceId |
 | `group.update` | `id`, `patch`（title/taskIds/maxConcurrency/gateOn/onFailure/paused） | 更新持久组字段 |
 | `group.cancel` | `id` | 设置 paused + cancelledAt |
 | `group.plan` | — | 返回 planGroups 当前规划（state/progress/dispatch/running/blocked） |
-| `execution.start` | `id`, `ifVersion?` | 需要 service.executionEngine；启动 ExecutionEngine 队列（未装配→501 not-configured） |
+| `execution.start` | `id`, `ifVersion?` | 需要 service.executionEngine；先检查依赖门（manual gate：`blockedBy` 未满足→409 `dependency_blocked`）；启动 ExecutionEngine 队列（未装配→501 not-configured）。模型解析 task.model → settings.unified.model；permission 默认取 settings.defaultPermission |
+| `git.merge` | `id` | 把已准备的 worktree/镜像分支按仓库合并回主工作区（--no-ff；脏树/冲突逐仓返回，不改写） |
+| `git.cleanup` | `id` | 清理已准备的 worktree/镜像（脏 worktree 拒绝）；成功后清 task.branch/branches/repos |
+| `backup.list` | — | 返回 `backupDir` 与按时间排序的 `.bak.json` 备份路径 |
+| `backup.restore` | `file`（必须在 backupDir 内的 .bak.json） | 用备份恢复账本并递增 revision；非法路径→400 |
 | `execution.stop` / `execution.retry` / `execution.resume` | `executionId` | 停止 / 重试 failed|interrupted|canceled / 续跑前一 session |
 
 ### 错误码

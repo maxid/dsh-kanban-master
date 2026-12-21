@@ -14,12 +14,14 @@ export interface UnifiedSettings {
   scanEnabled: boolean;
   aiBudget: number;
   dataPath: string;
+  /** Done column renders at most this many cards before "show all" (search ignores the cap). */
+  doneColumnLimit: number;
 }
 
 export const DEFAULT_UNIFIED_SETTINGS: UnifiedSettings = {
-  locale: "zh", theme: "auto", model: "", maxConcurrent: 1,
+  locale: "zh", theme: "auto", model: "", maxConcurrent: 3,
   defaultPermission: "workspace-write", defaultIsolation: "none",
-  scanEnabled: true, aiBudget: 10, dataPath: "",
+  scanEnabled: true, aiBudget: 10, dataPath: "", doneColumnLimit: 50,
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -42,6 +44,7 @@ export function readUnifiedSettings(ledger: { settings?: Record<string, unknown>
   pick(out, source, "scanEnabled", (value) => typeof value === "boolean");
   pick(out, source, "aiBudget", (value) => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 100);
   pick(out, source, "dataPath", (value) => typeof value === "string" && value.length <= 500);
+  pick(out, source, "doneColumnLimit", (value) => Number.isInteger(value) && (value as number) >= 10 && (value as number) <= 500);
   return out;
 }
 
@@ -61,6 +64,7 @@ export function applySettingsPatch(current: UnifiedSettings, patch: unknown): Un
   if ("scanEnabled" in patch && typeof patch.scanEnabled !== "boolean") throw new Error("scanEnabled must be a boolean");
   if ("aiBudget" in patch && (!Number.isInteger(patch.aiBudget) || (patch.aiBudget as number) < 0 || (patch.aiBudget as number) > 100)) throw new Error("aiBudget must be an integer 0..100");
   if ("dataPath" in patch && (typeof patch.dataPath !== "string" || patch.dataPath.length > 500)) throw new Error("dataPath must be a string of at most 500 chars");
+  if ("doneColumnLimit" in patch && (!Number.isInteger(patch.doneColumnLimit) || (patch.doneColumnLimit as number) < 10 || (patch.doneColumnLimit as number) > 500)) throw new Error("doneColumnLimit must be an integer 10..500");
   for (const key of Object.keys(patch)) next[key as keyof UnifiedSettings] = patch[key] as never;
   return next;
 }

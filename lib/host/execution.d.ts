@@ -1,11 +1,16 @@
-import type { TaskV3 } from "../shared/task-v3.js";
+import type { TaskModelRef, TaskV3 } from "../shared/task-v3.js";
 import { type TaskCenterService } from "./task-center.js";
 import { type RetryPolicy } from "./retry-policy.js";
 import type { RunSupervisor } from "./run-supervisor.js";
+import type { GitIsolationCoordinator } from "./git-execution.js";
 export interface ExecutionCompletion {
     ok: boolean;
     error?: string;
 }
+/** Parse the unified settings model string ("provider/model") into a task model reference. */
+export declare function parseModelSetting(value: string | undefined): TaskModelRef | undefined;
+/** A task-pinned model wins; otherwise fall back to the unified settings model. */
+export declare function resolveExecutionModel(task: Pick<TaskV3, "model">, settingsModel?: string): TaskModelRef | undefined;
 /** The prompt seen by an execution includes the last human rejection reason. */
 export declare function buildExecutionPrompt(task: TaskV3): string;
 export interface ExecutionStartRequest {
@@ -35,6 +40,10 @@ export interface ExecutionEngineOptions {
     retryPolicy?: Partial<RetryPolicy>;
     /** Injectable timer (tests). Return a cancel function when possible. */
     scheduleTimer?: (callback: () => void, delayMs: number) => (() => void) | void;
+    /** Resolve the task's workspace root (worktree preparation needs it). */
+    workspacePathForTask?: (task: TaskV3) => string | undefined;
+    /** When present and a task is `isolation: "worktree"`, prepare/collect git worktree evidence. */
+    gitIsolation?: GitIsolationCoordinator;
 }
 export declare class ExecutionEngine {
     #private;

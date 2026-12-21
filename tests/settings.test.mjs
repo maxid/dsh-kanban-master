@@ -61,3 +61,13 @@ test("concurrent settings.update calls are serialized and never lose a patch", a
   assert.equal(settings.locale, "en");
   assert.equal(settings.model, "provider/model");
 });
+
+test("unified settings include a bounded doneColumnLimit for the done column", async (t) => {
+  assert.equal(DEFAULT_UNIFIED_SETTINGS.doneColumnLimit, 50);
+  assert.throws(() => applySettingsPatch(DEFAULT_UNIFIED_SETTINGS, { doneColumnLimit: 5 }), /doneColumnLimit/);
+  assert.throws(() => applySettingsPatch(DEFAULT_UNIFIED_SETTINGS, { doneColumnLimit: 501 }), /doneColumnLimit/);
+  const { service } = await setup(t);
+  const updated = await service.dispatch("settings.update", { patch: { doneColumnLimit: 10 } });
+  assert.equal(updated.data.doneColumnLimit, 10);
+  assert.equal((await service.dispatch("settings.get", {})).data.settings.doneColumnLimit, 10);
+});

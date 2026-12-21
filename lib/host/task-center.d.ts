@@ -1,7 +1,9 @@
 import type { TaskActor, TaskV3 } from "../shared/task-v3.js";
-import type { TaskLedgerV3 } from "../shared/ledger-v3.js";
+import { type TaskLedgerV3 } from "../shared/ledger-v3.js";
 import type { ObservationRunner } from "./observation.js";
 import type { ExecutionEngine } from "./execution.js";
+import { type SchedulerService } from "./scheduler.js";
+import type { GitIsolationCoordinator } from "./git-execution.js";
 import { LedgerStore } from "./ledger-store.js";
 export type ActorKind = TaskActor["kind"];
 export declare class TaskCenterError extends Error {
@@ -18,6 +20,9 @@ export declare class TaskCenterService {
     readonly store: LedgerStore;
     observationRunner?: ObservationRunner;
     executionEngine?: ExecutionEngine;
+    scheduler?: SchedulerService;
+    gitIsolation?: GitIsolationCoordinator;
+    workspacePathForTask?: (task: TaskV3) => string | undefined;
     constructor(options: {
         store: LedgerStore;
         now?: () => number;

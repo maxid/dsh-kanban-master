@@ -37,3 +37,9 @@ scheduler.start(); scheduler.dispose(); await scheduler.tick(now?)
 
 - 调度器目前不在 host index 自动 start（需要外部装配 `ExecutionEngine` backend）；模块/测试与 ExecutionEngine 联动已验证。
 - `periodicCompletion` 的自动调用需要执行完成钩子；当前由调用方显式调用 `applyPeriodicCompletion`（INT-311/313 的执行监督层会接）。
+
+## 接线补口（2026-12-21）
+
+- `src/index.ts` 在 agents 注入装配 ExecutionEngine 时构造并 `start()` 一个 `SchedulerService`（`dispatch: engine.startTask`），随插件 effect 释放；默认定时器 unref，`tickMs=60s`，启动 3s 后先补跑一次。
+- `ExecutionEngine.#settle` 成功结算时在同一账本变更内调用 `applyPeriodicCompletion`（rearm/spawn）。
+- UI 任务编辑对话框支持设置 cron / runAt / 周期完成策略（经 `task.update` 校验）。

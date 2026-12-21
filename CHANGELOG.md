@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- 任务卡片按泳道裁剪：移除描述、任务 ID、工作区标签（改由分组头展示）等冗余信息；backlog/todo/in_progress 仅保留标题 + 优先级/阻塞/待人工/清单/会话快捷入口/时间；in_review 显示「改动文件（Git）」「验收核对：Checklist n/m」、模型/权限/会话与 ✓完成、✗退回 快捷操作（未勾完清单时打开详情确认，退回打开详情填写原因）；done 保留 git/验收摘要与完成标记、不显示操作按钮。
+- 执行组按工作区：移除任务卡片多选复选框；看板顶部改为「按工作区执行」（选择工作区 + 串行执行/并行执行），`group.create` 支持 `workspaceId`（快照该工作区全部未删除/未取消/未归档任务并排除其它工作区）。
+- 执行主路径接线（2026-12-21）：index 通过 workspaceRegistry 提供 `cwdForTask`、经 `permissionPresets`/`sessions` 应用 session 权限；`task.create` 用 unified settings 填充默认 permission/isolation；ExecutionEngine 模型解析 task.model → settings.model、并发读 settings.maxConcurrent、`execution.start` 检查依赖门（manual gate，未满足 409 `dependency_blocked`）、成功结算内调用 `applyPeriodicCompletion`。
+- 调度器接线：宿主入口构造并启动 `SchedulerService`（默认定时器 unref），随插件释放；周期完成策略随执行结算生效。
+- Git 隔离接线：新增 `git-execution.ts`（worktree/镜像准备 + prompt 注入 + 续跑复用 + 非 git 降级 + 结算证据 `execution.worktree.evidence`）；新增命令 `git.merge` / `git.cleanup` 与详情抽屉按钮。
+- 观察 LLM + 自动扫描：`observation-llm.ts` 绑定宿主 `llm.stream`（model 来自 settings，预算来自 aiBudget），`aiEnabled`/`maxAiCalls` 支持动态函数；宿主每 5 分钟增量自动扫描（`scanEnabled` 控制，`DSH_KANBAN_MASTER_SCAN_INTERVAL_MS` 可覆盖）。
+- 任务编辑与恢复：`task.update` 支持 user 编辑 model/presetId/isolation/execution 并校验；新增 `task.restore`、`backup.list`、`backup.restore`；客户端新增编辑任务对话框、回收站删除/恢复、维护页备份与恢复面板；新建任务表单增加 prompt/model/preset/permission/isolation 字段。
+- 完成列：新增 unified setting `doneColumnLimit`（10..500，默认 50）；完成列按上限渲染（搜索豁免）可显示全部，可折叠并持久化；SettingsPanel 增加对应字段。
+- 测试：189 tests（188 pass / 1 skip）。
+
 ## [0.1.0] - 2026-12-20
 
 - INT-405：用户明确批准仅创建 GitHub tag `v0.1.0` 与 GitHub Release（0.1.0 技术预览），npm 未发布；发布说明链接迁移指南并公开已知 P0/P1 缺口。

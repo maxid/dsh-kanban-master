@@ -41,6 +41,7 @@ interface InjectContext {
     systemPrompt?: SystemPromptFace;
     agents?: DshAgentsLike;
     effect?: (callback: () => (() => void) | void, label?: string) => unknown;
+    get?: (name: string) => unknown;
 }
 /** Minimal structural host-context face used by the entry. */
 interface HostContext {
@@ -48,6 +49,7 @@ interface HostContext {
     effect?: (callback: () => (() => void) | void, label?: string) => unknown;
     inject?: (dependencies: string[], callback: (context: InjectContext) => void) => unknown;
     provide?: (name: string, value: unknown) => unknown;
+    get?: (name: string) => unknown;
 }
 /**
  * Mount the host half.

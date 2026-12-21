@@ -141,8 +141,10 @@ export class SchedulerService {
     this.#skipAfterMs = deps.skipAfterMs ?? 5 * 60_000;
     this.#tickMs = deps.tickMs ?? 60_000;
     this.#timers = deps.timers === undefined ? {
-      setInterval: (fn, ms) => setInterval(fn, ms), clearInterval: (handle) => clearInterval(handle as any),
-      setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (handle) => clearTimeout(handle as any),
+      setInterval: (fn, ms) => { const timer = setInterval(fn, ms); (timer as any).unref?.(); return timer; },
+      clearInterval: (handle) => clearInterval(handle as any),
+      setTimeout: (fn, ms) => { const timer = setTimeout(fn, ms); (timer as any).unref?.(); return timer; },
+      clearTimeout: (handle) => clearTimeout(handle as any),
     } : {
       setInterval: deps.timers.setInterval, clearInterval: deps.timers.clearInterval,
       setTimeout: deps.timers.setTimeout ?? ((fn, ms) => setTimeout(fn, ms)),

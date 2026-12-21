@@ -49,6 +49,8 @@ export interface DshExecutionBackendOptions {
     goalIdleGraceMs?: number;
     newSessionId?: () => string;
     cwdForTask?: (task: ExecutionStartRequest["task"]) => string | undefined;
+    /** Best-effort hook: apply the task's execution permission to the created/resumed session. */
+    applyPermission?: (sessionId: string, permission: string) => void;
 }
 /**
  * Wait for a goal-armed session to finish. The goal-round driver queues the

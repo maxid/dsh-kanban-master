@@ -7,6 +7,8 @@ export interface ExecutionGroup {
     title: string;
     policy: GroupPolicy;
     taskIds: string[];
+    /** Set when the group was created for a whole workspace (taskIds snapshot at creation). */
+    workspaceId?: string;
     maxConcurrency?: number;
     gateOn?: GroupGateOn;
     onFailure: GroupFailurePolicy;

@@ -2,7 +2,7 @@
 
 DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、agent 执行与人工验收放进同一块看板。
 
-> **当前状态：0.1.0 技术预览（GitHub Release，npm 未发布）**。已实现：Task v3 账本/API/工具/观察引擎/迁移、Execution Engine（含真实 DSH Agent backend 装配）、调度器、依赖门、Git 隔离与多仓镜像、统一看板 UI 初版（client.js）。真实宿主模型闭环、可靠性接线与部分迁移能力仍在后续里程碑；请勿用于生产。
+> **当前状态：0.1.0 技术预览（GitHub Release，npm 未发布）**。已实现：Task v3 账本/API/工具/观察引擎/迁移、Execution Engine（含真实 DSH Agent backend 装配）、调度器（已接入宿主自动运行）、依赖门（执行派发前检查）、Git 隔离与多仓镜像（已接入执行派发/证据收集/git.merge/cleanup）、宿主 LLM 观察与自动扫描、任务编辑/回收站恢复/备份恢复、统一看板 UI（client.js）。真实模型成功闭环（需要可用 provider）与部分产品功能（模板/附件/审批/快聊/i18n 全量等）仍缺；请勿用于生产。
 
 ## 目标
 

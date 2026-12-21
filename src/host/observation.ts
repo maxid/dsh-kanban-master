@@ -49,8 +49,8 @@ export interface ObservationScanOptions {
   dshHome: string;
   mode?: "incremental" | "full";
   signal?: AbortSignal;
-  aiEnabled?: boolean;
-  maxAiCalls?: number;
+  aiEnabled?: boolean | (() => boolean);
+  maxAiCalls?: number | (() => number);
   llm?: (session: ObservedSession) => Promise<ObservationProposal | undefined | null> | ObservationProposal | undefined | null;
   now?: () => number;
 }
@@ -359,10 +359,12 @@ export async function runObservationScan(service: TaskCenterService, options: Ob
 
       const rules = rulesProposal(session) ?? {};
       let proposal = rules;
-      const aiEnabled = options.aiEnabled ?? Boolean(options.llm);
+      const aiEnabled = typeof options.aiEnabled === "function"
+        ? options.aiEnabled() : (options.aiEnabled ?? Boolean(options.llm));
       if (aiEnabled) {
+        const aiBudget = typeof options.maxAiCalls === "function" ? options.maxAiCalls() : (options.maxAiCalls ?? 20);
         if (typeof options.llm !== "function") report.aiFallbacks += 1;
-        else if (report.aiCalls >= (options.maxAiCalls ?? 20)) report.aiBudgetSkipped += 1;
+        else if (report.aiCalls >= aiBudget) report.aiBudgetSkipped += 1;
         else {
           report.aiCalls += 1;
           try {

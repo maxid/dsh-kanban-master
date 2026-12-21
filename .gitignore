@@ -5,3 +5,4 @@ node_modules/
 # Local DSH test homes and caches
 .dsh-home/
 .dsh-test-home/
+.idea

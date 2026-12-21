@@ -250,6 +250,7 @@ test("Chrome: detail drawer covers observation & execution tasks, checklist/comm
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   t.after(() => page.close());
+  await page.addInitScript(() => { window.EventSource = undefined; });
   const external = [];
   page.on("request", (request) => { if (!request.url().startsWith(fixture.base)) external.push(request.url()); });
   const waitState = async (predicate, message) => {
@@ -469,8 +470,12 @@ test("Chrome: maintenance view exposes a strict settings panel that persists via
   assert.equal(fixture.service.snapshot().settings.unified.maxConcurrent, 5);
 });
 
-test("Chrome: board multi-select creates a serial execution group and maintenance shows its status", async (t) => {
-  const fixture = await startFixture(t);
+test("Chrome: serial/parallel execution groups are created for a chosen workspace, with no card checkboxes", async (t) => {
+  const fixture = await startFixture(t, [
+    { id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" },
+    { id: "ws-other", title: "Other Workspace", path: "/Users/demo/other" },
+  ]);
+  const other = (await fixture.service.dispatch("task.create", { title: "Other ws task", workspaceId: "ws-other", status: "todo" })).data;
   const browser = await launch(t);
   if (browser === null) return;
   t.after(() => browser.close());
@@ -478,21 +483,44 @@ test("Chrome: board multi-select creates a serial execution group and maintenanc
   t.after(() => page.close());
   await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
   await page.locator(".km-column").first().waitFor();
-  await page.getByLabel("选择任务 Beta todo task").check();
-  await page.getByLabel("选择任务 Gamma in progress").check();
-  await page.locator('[data-action="group-serial"]').click();
+  assert.equal(await page.locator(".km-card input[type=checkbox]").count(), 0, "task cards must not render selection checkboxes");
+  assert.equal(await page.getByLabel("选择任务 Beta todo task").count(), 0);
+
+  const bar = page.locator('[data-section="workspace-group-actions"]');
+  await bar.waitFor();
+  await bar.getByLabel("执行组工作区").selectOption("ws-ui");
+  await bar.locator('[data-action="group-serial"]').click();
   for (let i = 0; i < 200; i += 1) {
     const groups = fixture.service.snapshot().settings?.executionGroups ?? [];
     if (groups.length === 1) break;
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
-  const groups = fixture.service.snapshot().settings.executionGroups;
-  assert.equal(groups.length, 1); assert.equal(groups[0].policy, "serial");
-  assert.equal(groups[0].taskIds.length, 2);
+  let groups = fixture.service.snapshot().settings.executionGroups;
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].policy, "serial");
+  assert.equal(groups[0].workspaceId, "ws-ui");
+  const wsUiIds = fixture.service.snapshot().tasks.filter((task) => task.workspaceId === "ws-ui" && task.trashedAt === undefined && !["canceled", "archived"].includes(task.status)).map((task) => task.id);
+  assert.deepEqual(groups[0].taskIds, wsUiIds);
+  assert.equal(groups[0].taskIds.includes(other.id), false, "group must not include tasks from another workspace");
+
+  await bar.getByLabel("执行组工作区").selectOption("ws-other");
+  await bar.locator('[data-action="group-parallel"]').click();
+  for (let i = 0; i < 200; i += 1) {
+    const next = fixture.service.snapshot().settings?.executionGroups ?? [];
+    if (next.length === 2) break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  groups = fixture.service.snapshot().settings.executionGroups;
+  assert.equal(groups.length, 2);
+  assert.equal(groups[1].policy, "parallel");
+  assert.equal(groups[1].workspaceId, "ws-other");
+  assert.deepEqual(groups[1].taskIds, [other.id]);
+
   await page.getByRole("tab", { name: "维护" }).click();
   await page.locator('[data-section="groups"]').waitFor();
-  assert.match(await page.locator('[data-section="groups"]').innerText(), /串行/);
-  assert.match(await page.locator('[data-section="groups"]').innerText(), /0\/2 已达门/);
+  const text = await page.locator('[data-section="groups"]').innerText();
+  assert.match(text, /串行/);
+  assert.match(text, /并行/);
 });
 
 test("Chrome: unified UI screenshot capture (set KM_CAPTURE_UI_SCREENSHOTS=1)", async (t) => {
@@ -576,7 +604,8 @@ test("Chrome: real DSH workspace titles show in filter/cards and SSE refreshes t
   const options = await page.getByLabel("按工作区筛选").locator("option").allTextContents();
   assert.ok(options.includes("DeepSeek Workspace"), JSON.stringify(options));
   assert.equal(options.includes("ws-ui"), false, "raw id should not be the visible label");
-  assert.match(await page.locator(".km-card").first().innerText(), /DeepSeek Workspace/);
+  assert.match(await page.locator(".km-ws-group .km-groupname").first().innerText(), /DeepSeek Workspace/);
+  assert.doesNotMatch(await page.locator(".km-card").first().innerText(), /DeepSeek Workspace/, "workspace is shown once in the group header, not repeated on every card");
   await page.getByLabel("按工作区筛选").selectOption("ws-ui");
   assert.ok(await page.locator(".km-card").count() > 0);
   // A store change must arrive over SSE without reloading the page.
@@ -602,11 +631,19 @@ test("Chrome: new-task dialog can create a planning (backlog) task with workspac
   await dialog.getByLabel("任务工作区").selectOption("ws-ui");
   await dialog.getByLabel("任务优先级").selectOption("P1");
   await dialog.getByLabel("验收清单").fill("First criterion\nSecond criterion");
+  await dialog.getByLabel("任务模型").fill("prov-ui/model-ui");
+  await dialog.getByLabel("执行提示").fill("Run the plan");
+  await dialog.getByLabel("执行权限").selectOption("read-only");
+  await dialog.getByLabel("隔离方式").selectOption("worktree");
   await dialog.getByRole("button", { name: "创建任务" }).click();
   await page.locator(".km-card", { hasText: "Plan a new task" }).waitFor();
   const task = fixture.service.snapshot().tasks.find((candidate) => candidate.title === "Plan a new task");
   assert.equal(task.status, "backlog"); assert.equal(task.priority, "P1"); assert.equal(task.workspaceId, "ws-ui");
   assert.equal(task.checklist.length, 2); assert.equal(task.description, "Created from UI");
+  assert.deepEqual(task.model, { provider: "prov-ui", model: "model-ui" });
+  assert.equal(task.prompt, "Run the plan");
+  assert.equal(task.permission, "read-only");
+  assert.equal(task.isolation, "worktree");
   // Starting from the 待规划 column plus should also default to backlog.
   await page.locator('[data-action="new-task-column"]').first().click();
   const columnDialog = page.getByRole("dialog", { name: "新建任务" });
@@ -827,12 +864,11 @@ test("Chrome: task cards and detail text use distinct primary/secondary/faint co
   const card = page.locator('.km-card').filter({ hasText: "Zeta special window" });
   const cardColors = await card.evaluate((el) => ({
     title: getComputedStyle(el.querySelector("h3")).color,
-    desc: getComputedStyle(el.querySelector(".km-card-desc")).color,
-    id: getComputedStyle(el.querySelector(".km-card-id")).color,
     meta: getComputedStyle(el.querySelector(".km-card-meta")).color,
+    time: getComputedStyle(el.querySelector(".km-card-time")).color,
     weight: getComputedStyle(el.querySelector("h3")).fontWeight,
   }));
-  assert.ok(new Set([cardColors.title, cardColors.desc, cardColors.id]).size >= 3, "card has 3 distinct text color depths: " + JSON.stringify(cardColors));
+  assert.ok(new Set([cardColors.title, cardColors.meta, cardColors.time]).size >= 3, "card has 3 distinct text color depths: " + JSON.stringify(cardColors));
   assert.ok(Number(cardColors.weight) >= 600);
   await page.goto(fixture.base + "/?task=t-ui-review", { waitUntil: "domcontentloaded" });
   await page.locator(".km-drawer").waitFor();
@@ -862,4 +898,219 @@ test("Chrome: list view groups rows by workspace when all workspaces are selecte
   const heads = await page.locator(".km-list-group-title").allTextContents();
   assert.ok(heads.some((text) => /DeepSeek Workspace/.test(text)), JSON.stringify(heads));
   assert.ok(heads.some((text) => /Other Workspace/.test(text)), JSON.stringify(heads));
+});
+
+test("Chrome: task detail can edit fields, move to recycle bin and restore", async (t) => {
+  const fixture = await startFixture(t, [{ id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" }]);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  const waitState = async (predicate, message) => {
+    for (let i = 0; i < 250; i += 1) { if (predicate(fixture.service.snapshot())) return; await new Promise((resolve) => setTimeout(resolve, 20)); }
+    throw new Error(message);
+  };
+  await page.goto(fixture.base + "/?task=t-ui-todo", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-drawer").waitFor();
+  await page.getByRole("button", { name: "编辑任务" }).click();
+  const dialog = page.getByRole("dialog", { name: "编辑任务" });
+  await dialog.waitFor();
+  await dialog.getByLabel("任务标题").fill("Edited via UI");
+  await dialog.getByLabel("执行提示").fill("Updated prompt");
+  await dialog.getByLabel("任务模型").fill("prov-ui/model-ui");
+  await dialog.getByLabel("编辑 cron").fill("*/15 * * * *");
+  await dialog.getByRole("button", { name: "保存任务" }).click();
+  await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-todo").title === "Edited via UI", "edit did not land");
+  const edited = fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-todo");
+  assert.equal(edited.prompt, "Updated prompt");
+  assert.deepEqual(edited.model, { provider: "prov-ui", model: "model-ui" });
+  assert.equal(edited.execution.cron, "*/15 * * * *");
+  assert.equal(edited.execution.mode, "scheduled");
+
+  await page.getByRole("button", { name: "移入回收站" }).click();
+  await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-todo").trashedAt !== undefined, "delete did not land");
+  await page.getByRole("button", { name: "恢复任务" }).click();
+  await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-todo").trashedAt === undefined, "restore did not land");
+});
+
+test("Chrome: maintenance backup panel lists backups and restores the latest one", async (t) => {
+  const fixture = await startFixture(t, [{ id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" }]);
+  const first = await fixture.service.dispatch("task.update", { id: "t-ui-todo", ifVersion: 1, patch: { title: "Before restore" } });
+  await fixture.service.dispatch("task.update", { id: "t-ui-todo", ifVersion: first.data.version, patch: { title: "After restore" } });
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/?view=maintenance", { waitUntil: "domcontentloaded" });
+  const panel = page.locator('[data-section="backups"]');
+  await panel.waitFor();
+  await panel.locator('[data-action="backup-restore"]').first().click();
+  for (let i = 0; i < 250 && fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-todo").title !== "Before restore"; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-todo").title, "Before restore");
+  await page.locator(".km-toast", { hasText: "已恢复备份" }).waitFor();
+});
+
+test("Chrome: done column caps rendered cards at doneColumnLimit, expands on demand and folds", async (t) => {
+  const fixture = await startFixture(t, [{ id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" }]);
+  await fixture.service.store.mutate("seed-done-extra", (draft) => {
+    const now = Date.now();
+    for (let i = 0; i < 14; i += 1) {
+      draft.tasks.push({
+        schemaVersion: 3, id: `t-ui-done-extra-${i}`, title: `Done extra ${i}`, description: "", prompt: "",
+        workspaceId: "ws-ui", status: "done", blocked: false, priority: "P2", tags: [], origin: "manual",
+        lockedFields: [], comments: [], executions: [], version: 1, createdAt: now + i, updatedAt: now + i,
+      });
+    }
+  });
+  await fixture.service.dispatch("settings.update", { patch: { doneColumnLimit: 10 } });
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  const done = page.locator('.km-column[data-status="done"]');
+  await done.waitFor();
+  assert.equal(await done.locator(".km-card").count(), 10);
+  await done.getByRole("button", { name: /显示全部/ }).click();
+  assert.equal(await done.locator(".km-card").count(), 15);
+  await done.getByRole("button", { name: "折叠已完成列" }).click();
+  assert.equal(await done.locator(".km-card").count(), 0);
+  await done.getByRole("button", { name: "展开已完成列" }).click();
+  assert.equal(await done.locator(".km-card").count(), 15);
+});
+
+test("Chrome: every priority level gets its own bright chip color and card edge", async (t) => {
+  const fixture = await startFixture(t, [{ id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" }]);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-card").first().waitFor();
+  const info = await page.evaluate(() => {
+    const out = {};
+    for (const prio of ["P0", "P1", "P2", "P3"]) {
+      const card = document.querySelector(`.km-card[data-priority="${prio}"]`);
+      if (!card) continue;
+      const chip = card.querySelector(".km-card-meta .km-chip");
+      const chipStyle = getComputedStyle(chip);
+      const cardStyle = getComputedStyle(card);
+      out[prio] = { color: chipStyle.color, background: chipStyle.backgroundColor, borderColor: cardStyle.borderLeftColor, borderWidth: cardStyle.borderLeftWidth };
+    }
+    return out;
+  });
+  assert.deepEqual(Object.keys(info).sort(), ["P0", "P1", "P2", "P3"], "fixture needs one card per priority");
+  assert.equal(new Set(Object.values(info).map((row) => row.color)).size, 4, "all four priority chip colors must differ");
+  assert.equal(new Set(Object.values(info).map((row) => row.background)).size, 4, "all four priority chip backgrounds must differ");
+  for (const prio of ["P0", "P1", "P2", "P3"]) {
+    assert.equal(info[prio].borderWidth, "3px", `${prio} card edge must be visible`);
+    assert.equal(info[prio].borderColor, info[prio].color, `${prio} card edge matches its chip color`);
+  }
+  // Detail drawer uses the same priority tone.
+  await page.goto(fixture.base + "/?task=t-ui-done", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-drawer").waitFor();
+  const drawerChip = await page.evaluate(() => {
+    const chip = [...document.querySelectorAll(".km-drawer .km-chip")].find((el) => /^P3/.test(el.textContent || ""));
+    return chip ? getComputedStyle(chip).color : null;
+  });
+  assert.equal(drawerChip, info.P3.color);
+});
+
+test("Chrome: task cards show only lane-specific information and quick review actions", async (t) => {
+  const fixture = await startFixture(t, [{ id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" }]);
+  await fixture.service.store.mutate("lane-card-seed", (draft) => {
+    const output = draft.tasks.find((task) => task.id === "t-ui-output");
+    output.model = { provider: "fixture", model: "deepseek-v4.1-flash", reasoningEffort: "max" };
+    output.permission = "workspace-write";
+    output.checklist = [
+      { id: "lc-1", text: "a", checked: true },
+      { id: "lc-2", text: "b", checked: true },
+      { id: "lc-3", text: "c", checked: true },
+    ];
+    output.executions = [{
+      id: "ex-out", outcome: "succeeded", attempt: 1,
+      report: { summary: "ok", changedFiles: [] },
+      worktree: { branch: "task/out", evidence: [{ repo: "", facts: { commits: [], commitsTotal: 1, dirtyFiles: [], dirtyFilesTotal: 0, changedFiles: 2 } }] },
+    }];
+    const done = draft.tasks.find((task) => task.id === "t-ui-done");
+    done.model = { provider: "fixture", model: "deepseek-v4.1-flash" };
+    done.permission = "read-only";
+    done.checklist = [{ id: "dc-1", text: "a", checked: true }];
+    done.executions = [{ id: "ex-done", outcome: "succeeded", attempt: 1, report: { summary: "done", changedFiles: ["x.ts"] } }];
+  });
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-card").first().waitFor();
+
+  // Planning lanes: title + priority/checklist/session/time only, no description, id, workspace or lane-specific summaries.
+  for (const [id, title, hiddenDesc] of [["t-ui-search", "Zeta special window", "specialneedle"], ["t-ui-backlog", "Alpha blocked task", "Alpha search needle"]]) {
+    const card = page.locator(`.km-card[data-task-id="${id}"]`);
+    const text = await card.innerText();
+    assert.match(text, new RegExp(title));
+    assert.doesNotMatch(text, new RegExp(hiddenDesc), `${id} description must be hidden`);
+    assert.doesNotMatch(text, new RegExp(id), `${id} must not show raw task id`);
+    assert.doesNotMatch(text, /DeepSeek Workspace/, `${id} must not repeat workspace label`);
+    assert.equal(await card.locator(".km-card-desc").count(), 0);
+    assert.equal(await card.locator('[data-card-line]').count(), 0);
+    assert.equal(await card.locator('[data-action="card-accept"]').count(), 0);
+    assert.equal(await card.locator(".km-card-meta .km-chip").first().getAttribute("data-priority-chip") !== null, true, `${id} priority chip is first`);
+    assert.ok(await card.locator(".km-card-time").count(), `${id} shows time`);
+  }
+
+  // In-progress lane: waiting reason chip + session shortcut, no review summaries or actions.
+  const retry = page.locator('.km-card[data-task-id="t-ui-retry"]');
+  assert.match(await retry.innerText(), /待人工/);
+  assert.equal(await retry.locator('[data-card-line]').count(), 0);
+  assert.equal(await retry.locator('[data-action="card-accept"]').count(), 0);
+  const exec = page.locator('.km-card[data-task-id="t-ui-exec"]');
+  assert.ok(await exec.locator('[aria-label^="打开任务关联会话"]').count(), "in_progress card keeps the session shortcut");
+  assert.equal(await exec.locator('[data-card-line]').count(), 0);
+
+  // In-review lane: git summary, acceptance summary, model/permission, session and quick actions.
+  const review = page.locator('.km-card[data-task-id="t-ui-output"]');
+  const reviewText = await review.innerText();
+  assert.match(reviewText, /改动文件（Git）：2 个文件/);
+  assert.match(reviewText, /验收核对：Checklist 3\/3/);
+  assert.match(reviewText, /deepseek-v4\.1-flash\(max\)/);
+  assert.match(reviewText, /工作区写入/);
+  assert.ok(await review.locator('[data-card-line="git"]').count());
+  assert.ok(await review.locator('[data-card-line="acceptance"]').count());
+  assert.equal(await review.locator('[data-action="card-accept"]').count(), 1);
+  assert.equal(await review.locator('[data-action="card-reject"]').count(), 1);
+
+  const delta = page.locator('.km-card[data-task-id="t-ui-review"]');
+  const deltaText = await delta.innerText();
+  assert.match(deltaText, /改动文件（Git）：未登记（可能无文件改动）/);
+  assert.match(deltaText, /验收核对：Checklist 0\/1/);
+  assert.ok(await delta.locator('[data-card-line="acceptance"][data-state="warn"]').count(), "unchecked checklist is flagged");
+
+  // Done lane: summaries kept, completion marker, no quick actions.
+  const done = page.locator('.km-card[data-task-id="t-ui-done"]');
+  const doneText = await done.innerText();
+  assert.match(doneText, /改动文件（Git）：1 个文件/);
+  assert.match(doneText, /验收核对：Checklist 1\/1/);
+  assert.match(doneText, /只读/);
+  assert.match(doneText, /已完成/);
+  assert.equal(await done.locator('[data-action="card-accept"]').count(), 0);
+  assert.equal(await done.locator('[data-action="card-reject"]').count(), 0);
+
+  // Quick accept on a fully checked card transitions it to done.
+  await review.locator('[data-action="card-accept"]').click();
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline && fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-output").status !== "done") await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-output").status, "done");
+
+  // Quick reject opens the detail drawer (a reason is required there).
+  await delta.locator('[data-action="card-reject"]').click();
+  await page.locator(".km-drawer").waitFor();
 });

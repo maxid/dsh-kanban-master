@@ -40,8 +40,8 @@ export interface ObservationScanOptions {
     dshHome: string;
     mode?: "incremental" | "full";
     signal?: AbortSignal;
-    aiEnabled?: boolean;
-    maxAiCalls?: number;
+    aiEnabled?: boolean | (() => boolean);
+    maxAiCalls?: number | (() => number);
     llm?: (session: ObservedSession) => Promise<ObservationProposal | undefined | null> | ObservationProposal | undefined | null;
     now?: () => number;
 }

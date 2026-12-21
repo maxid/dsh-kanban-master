@@ -34,6 +34,8 @@ export interface DshExecutionBackendOptions {
   goalIdleGraceMs?: number;
   newSessionId?: () => string;
   cwdForTask?: (task: ExecutionStartRequest["task"]) => string | undefined;
+  /** Best-effort hook: apply the task's execution permission to the created/resumed session. */
+  applyPermission?: (sessionId: string, permission: string) => void;
 }
 
 /**
@@ -119,6 +121,9 @@ export function createDshExecutionBackend(options: DshExecutionBackendOptions): 
       const agent = handle.agent;
       const createdAt = agent?.id;
       if (typeof createdAt !== "string" || createdAt.length === 0) throw new Error("DSH agent handle has no session id");
+      if (typeof request.task.permission === "string" && options.applyPermission !== undefined) {
+        try { options.applyPermission(createdAt, request.task.permission); } catch { /* permission hook is best effort */ }
+      }
       const goals = typeof options.goals === "function" ? options.goals() : options.goals;
       let goalStarted = false;
       if (goals !== undefined && typeof goals.create === "function") {

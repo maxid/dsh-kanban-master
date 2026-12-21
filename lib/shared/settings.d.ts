@@ -13,6 +13,8 @@ export interface UnifiedSettings {
     scanEnabled: boolean;
     aiBudget: number;
     dataPath: string;
+    /** Done column renders at most this many cards before "show all" (search ignores the cap). */
+    doneColumnLimit: number;
 }
 export declare const DEFAULT_UNIFIED_SETTINGS: UnifiedSettings;
 /** Missing/invalid values fall back to defaults (old ledgers without unified settings still work). */

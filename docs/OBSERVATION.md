@@ -66,3 +66,9 @@
 - `/kanban-master/api/command` 的 `observation.scan.start` 在当前实现中会等待扫描完成再返回；
   cancel 从另一路 HTTP 并发调用可中止（一次只能一个扫描）。
 - 尚无真正的 LLM provider 绑定；调用方注入 `llm` 函数（测试使用假实现）。
+
+## LLM 绑定与自动扫描（2026-12-21）
+
+- `src/host/observation-llm.ts` 用宿主 `llm.stream({provider, model, system, messages, maxTokens, signal})` 生成 JSON 提案；provider/model 来自 `settings.unified.model`（"provider/model"），失败/非法 JSON 回退规则提案。
+- 扫描选项 `aiEnabled` / `maxAiCalls` 支持函数形式，按 `settings.unified.aiBudget` 动态预算；未配置 model 或预算为 0 时不调用 LLM。
+- 宿主入口在 `scanEnabled` 为真时每 5 分钟触发一次增量自动扫描（`DSH_KANBAN_MASTER_SCAN_INTERVAL_MS` 可覆盖，测试用）。

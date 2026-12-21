@@ -154,3 +154,64 @@ test("goal-armed backend creates a Goal instead of followup, waits across rounds
   assert.deepEqual(await handle.completion, { ok: true });
   assert.equal(settled, true); assert.equal(fake.calls.dispose, 1);
 });
+
+test("backend applies the task permission to the created session when a hook is provided", async () => {
+  const fake = fakeAgents();
+  const applied = [];
+  const backend = createDshExecutionBackend({ agents: fake.agents, applyPermission: (sessionId, permission) => applied.push({ sessionId, permission }) });
+  const handle = await backend.start({ task: task({ permission: "read-only" }), executionId: "e-perm", attempt: 1, continuationRound: 0, prompt: "do it" });
+  assert.deepEqual(applied, [{ sessionId: "sess-fake-1", permission: "read-only" }]);
+  fake.resolveIdle();
+  await handle.completion;
+});
+
+test("host entry passes workspace cwd, applies permission and starts the scheduler", async (t) => {
+  const previous = process.env.DSH_HOME;
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "kanban-dsh-entry-wiring-"));
+  process.env.DSH_HOME = home;
+  t.after(() => { if (previous === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previous; fs.rmSync(home, { recursive: true, force: true }); });
+  const mod = await import("../lib/index.js");
+  const fake = fakeAgents();
+  const applied = [];
+  let service;
+  mod.apply({
+    logger: { info() {}, warn() {} }, provide: (_name, value) => { service = value; }, effect: () => {},
+    inject: (deps, callback) => {
+      if (deps[0] === "workspaceRegistry") {
+        callback({
+          workspaceRegistry: { get: (id) => (id === "ws-real" ? { id, path: "/synthetic/workspace-root", title: "Real" } : undefined), list: () => [] },
+          effect: (inner) => { inner(); },
+        });
+      }
+      if (deps[0] === "agents") {
+        callback({
+          agents: fake.agents,
+          effect: (inner) => { inner(); },
+          get: (name) => {
+            if (name === "permissionPresets") return { set: (session, permission) => applied.push({ session, permission }) };
+            if (name === "sessions") return { get: (id) => (id === "sess-fake-1" ? { id } : undefined) };
+            return undefined;
+          },
+        });
+      }
+    },
+  });
+  await service.ready();
+  assert.ok(service.scheduler, "host entry must create and start the scheduler");
+  assert.equal(typeof service.scheduler.tick, "function");
+  const task = (await service.dispatch("task.create", {
+    title: "cwd + permission", status: "todo", workspaceId: "ws-real", permission: "read-only",
+    model: { provider: "fixture-model-provider", model: "fixture-model" },
+  })).data;
+  await service.executionEngine.startTask(task.id);
+  const deadline = Date.now() + 3000;
+  while (Date.now() < deadline && fake.calls.create.length === 0) await new Promise((resolve) => setTimeout(resolve, 2));
+  assert.equal(fake.calls.create.length, 1);
+  assert.equal(fake.calls.create[0].meta.cwd, "/synthetic/workspace-root");
+  assert.equal(fake.calls.create[0].agentOptions.provider, "fixture-model-provider");
+  assert.equal(applied.length, 1);
+  assert.equal(applied[0].session.id, "sess-fake-1");
+  assert.equal(applied[0].permission, "read-only");
+  fake.resolveIdle();
+  await service.executionEngine.waitForIdle();
+});

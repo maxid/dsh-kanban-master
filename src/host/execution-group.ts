@@ -8,6 +8,8 @@ export type GroupGateOn = "in_review" | "done";
 export type GroupFailurePolicy = "halt" | "continue";
 export interface ExecutionGroup {
   id: string; title: string; policy: GroupPolicy; taskIds: string[];
+  /** Set when the group was created for a whole workspace (taskIds snapshot at creation). */
+  workspaceId?: string;
   maxConcurrency?: number; gateOn?: GroupGateOn; onFailure: GroupFailurePolicy;
   paused: boolean; createdAt: number; updatedAt: number; cancelledAt?: number;
 }
@@ -36,7 +38,8 @@ export function createGroup(input: Partial<ExecutionGroup> & { title: string; po
   if (input.gateOn !== undefined && input.gateOn !== "in_review" && input.gateOn !== "done") throw new Error("gateOn must be in_review | done");
   return {
     id: input.id ?? `g_${randomUUID().replaceAll("-", "").slice(0, 12)}`, title: input.title.slice(0, 200),
-    policy: input.policy, taskIds: [...input.taskIds], ...(input.maxConcurrency ? { maxConcurrency: input.maxConcurrency } : {}),
+    policy: input.policy, taskIds: [...input.taskIds], ...(typeof input.workspaceId === "string" && input.workspaceId.length > 0 ? { workspaceId: input.workspaceId } : {}),
+    ...(input.maxConcurrency ? { maxConcurrency: input.maxConcurrency } : {}),
     ...(input.gateOn ? { gateOn: input.gateOn } : {}), onFailure: input.onFailure === "continue" ? "continue" : "halt",
     paused: input.paused === true, createdAt: input.createdAt ?? now, updatedAt: now,
     ...(input.cancelledAt ? { cancelledAt: input.cancelledAt } : {}),
