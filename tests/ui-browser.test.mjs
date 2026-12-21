@@ -738,4 +738,9 @@ test("Chrome: board view, workspace filter, search, blocked-only and sort surviv
   await page.locator(".km-column").first().waitFor();
   assert.equal(await page.getByLabel("按工作区筛选").inputValue(), "");
   assert.equal(await page.getByLabel("搜索任务").inputValue(), "Gamma");
+  // A stored workspace id that no longer exists in the host list is cleared after ledger load.
+  await page.evaluate(() => { const raw = JSON.parse(localStorage.getItem("dsh-kanban-master.ui-state.v1")); raw.workspaceFilter = "missing-workspace-id"; localStorage.setItem("dsh-kanban-master.ui-state.v1", JSON.stringify(raw)); });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator(".km-column").first().waitFor();
+  await page.waitForFunction(() => document.querySelector('[aria-label="按工作区筛选"]')?.value === "");
 });
