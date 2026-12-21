@@ -273,17 +273,37 @@ test("Chrome: detail drawer covers observation & execution tasks, checklist/comm
   assert.equal(await page.locator(".km-drawer").getAttribute("aria-modal"), null, "bottom drawer is not a modal dialog");
   assert.equal(await page.locator(".km-scrim").count(), 0, "bottom drawer renders no modal scrim");
 
+  const checklistItem = page.locator('.km-drawer .km-cl-item').filter({ hasText: "Check it" });
+  await checklistItem.waitFor();
+  assert.equal(await checklistItem.getAttribute("data-alert"), "true", "agent-unimplemented in-review item is flagged");
+  assert.notEqual(await checklistItem.getAttribute("data-checked"), "true");
+  const checklistBox = await checklistItem.evaluate((el) => {
+    const style = getComputedStyle(el);
+    const text = el.querySelector(".km-cl-text");
+    return { radius: style.borderRadius, display: style.display, color: text ? getComputedStyle(text).color : "" };
+  });
+  assert.equal(checklistBox.display, "grid");
+  assert.equal(checklistBox.radius, "0px", "checklist rows use hairline separators, not boxed cards");
+  assert.match(checklistBox.color, /229,\s*72,\s*77/, `unimplemented item uses error red: ${checklistBox.color}`);
+  assert.ok(await checklistItem.locator(".km-cl-text").count());
+  assert.match(await checklistItem.locator(".km-cl-meta").innerText(), /未实现/);
+  assert.match(await checklistItem.locator(".km-cl-note").innerText(), /证据/);
+  assert.doesNotMatch(observationText, /还有 \d+ 项验收清单未勾选/, "detail does not show a redundant unchecked banner");
+
   await page.getByRole("checkbox", { name: "验收项：Check it" }).click();
-  await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-review").version === 2, "checklist did not bump version to 2");
-  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-review").checklist[0].checked, true);
+  await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-review").checklist[0].checked === true, "checklist did not persist");
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-review").version, 1, "in-drawer checklist does not bump version");
+  assert.notEqual(await checklistItem.getAttribute("data-alert"), "true");
+  const strike = await checklistItem.locator(".km-cl-text").evaluate((el) => getComputedStyle(el).textDecorationLine);
+  assert.match(strike, /line-through/, `checked item is struck through: ${strike}`);
 
   await page.getByLabel("评论内容").fill("nice work");
   await page.getByRole("button", { name: "添加评论" }).click();
   await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-review").comments.some((comment) => comment.body === "nice work"), "comment not added");
-  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-review").version, 3);
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-review").version, 1, "in-drawer comment does not bump version");
 
   // Another writer bumps the task; the stale UI click must show the server conflict.
-  await fixture.service.dispatch("task.update", { id: "t-ui-review", ifVersion: 3, patch: { title: "Server changed" } });
+  await fixture.service.dispatch("task.update", { id: "t-ui-review", ifVersion: 1, patch: { title: "Server changed" } });
   await page.getByRole("button", { name: "移至 进行中" }).click();
   await page.waitForFunction(() => /未移动|version conflict/.test(document.querySelector(".km-toast")?.textContent || ""));
   assert.match(await page.locator(".km-toast").innerText(), /未移动/);
@@ -300,6 +320,28 @@ test("Chrome: detail drawer covers observation & execution tasks, checklist/comm
   await page.getByRole("button", { name: "移至 待验收" }).click();
   await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-exec").status === "in_review", "execution task transition did not land");
   assert.deepEqual(external, [], "the page only talks to the same-origin owner API");
+});
+
+test("Chrome: closing the detail drawer bumps version once after in-session checklist edits", async (t) => {
+  const fixture = await startFixture(t);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  const waitState = async (predicate, message) => {
+    for (let i = 0; i < 250; i += 1) { if (predicate(fixture.service.snapshot())) return; await new Promise((resolve) => setTimeout(resolve, 20)); }
+    throw new Error(message);
+  };
+  await page.goto(fixture.base + "/?task=t-ui-review", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-drawer").waitFor();
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-review").version, 1);
+  await page.getByRole("checkbox", { name: "验收项：Check it" }).click();
+  await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-review").checklist[0].checked === true, "checklist did not persist");
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-review").version, 1);
+  await page.locator(".km-drawer-close").click();
+  await page.locator(".km-drawer").waitFor({ state: "detached" });
+  await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-review").version === 2, "closing the drawer did not coalesce the version bump");
 });
 
 
@@ -329,9 +371,12 @@ test("Chrome: acceptance confirmation, reject reason, execution start/stop/retry
 
   await page.goto(fixture.base + "/?task=t-ui-review", { waitUntil: "domcontentloaded" });
   await page.locator(".km-drawer").waitFor();
+  assert.doesNotMatch(await page.locator(".km-drawer").innerText(), /还有 \d+ 项验收清单未勾选/);
+  const acceptColor = await page.locator('[data-action="accept"]').evaluate((el) => getComputedStyle(el).color);
+  assert.match(acceptColor, /46,\s*160,\s*67/, `detail accept uses done green: ${acceptColor}`);
   assert.equal(await page.getByRole("button", { name: "验收通过" }).isEnabled(), true);
   await page.getByRole("button", { name: "验收通过" }).click();
-  await page.getByRole("alert").filter({ hasText: "还有 1 项未勾选" }).waitFor();
+  await page.getByRole("alert").filter({ hasText: "还有 1 项未实现" }).waitFor();
   assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-review").status, "in_review");
   await page.getByLabel("未勾完也确认验收").check();
   await page.getByRole("button", { name: "验收通过" }).click();
@@ -687,11 +732,36 @@ test("Chrome: long task detail has an internal vertical scrollbar that can scrol
   t.after(() => page.close());
   await page.goto(fixture.base + "/?task=t-ui-review", { waitUntil: "domcontentloaded" });
   await page.locator(".km-drawer").waitFor();
-  const metrics = await page.locator(".km-drawer").evaluate((el) => ({ overflowY: getComputedStyle(el).overflowY, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, scrollbarWidth: getComputedStyle(el).scrollbarWidth }));
+  const metrics = await page.locator(".km-drawer").evaluate((el) => {
+    const scroll = el.querySelector(".km-detail-scroll");
+    const head = el.querySelector(".km-drawer-head");
+    const actions = el.querySelector(".km-drawer-actions");
+    return {
+      drawerOverflowY: getComputedStyle(el).overflowY,
+      overflowY: scroll ? getComputedStyle(scroll).overflowY : "",
+      scrollHeight: scroll ? scroll.scrollHeight : 0,
+      clientHeight: scroll ? scroll.clientHeight : 0,
+      headTop: head ? head.getBoundingClientRect().top : 0,
+      actionsTop: actions ? actions.getBoundingClientRect().top : 0,
+    };
+  });
+  assert.equal(metrics.drawerOverflowY, "hidden", "drawer chrome stays pinned");
   assert.equal(metrics.overflowY, "auto");
   assert.ok(metrics.scrollHeight > metrics.clientHeight, JSON.stringify(metrics));
-  await page.locator(".km-drawer").evaluate((el) => { el.scrollTop = 320; });
-  assert.ok((await page.locator(".km-drawer").evaluate((el) => el.scrollTop)) > 0);
+  await page.locator(".km-detail-scroll").evaluate((el) => { el.scrollTop = 320; });
+  const after = await page.locator(".km-drawer").evaluate((el) => {
+    const scroll = el.querySelector(".km-detail-scroll");
+    const head = el.querySelector(".km-drawer-head");
+    const actions = el.querySelector(".km-drawer-actions");
+    return {
+      scrollTop: scroll ? scroll.scrollTop : 0,
+      headTop: head ? head.getBoundingClientRect().top : 0,
+      actionsTop: actions ? actions.getBoundingClientRect().top : 0,
+    };
+  });
+  assert.ok(after.scrollTop > 0);
+  assert.equal(after.headTop, metrics.headTop, "drawer header does not scroll with the body");
+  assert.equal(after.actionsTop, metrics.actionsTop, "drawer action bar does not scroll with the body");
 });
 
 test("Chrome: in-review detail wraps long tokens without horizontal overflow and scrolls vertically inside the dialog", async (t) => {
@@ -709,12 +779,15 @@ test("Chrome: in-review detail wraps long tokens without horizontal overflow and
   t.after(() => page.close());
   await page.goto(fixture.base + "/?task=t-ui-review", { waitUntil: "domcontentloaded" });
   await page.locator(".km-drawer").waitFor();
-  const m = await page.locator(".km-drawer").evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight, pageW: document.documentElement.scrollWidth, vw: window.innerWidth }));
+  const m = await page.locator(".km-drawer").evaluate((el) => {
+    const scroll = el.querySelector(".km-detail-scroll") || el;
+    return { sw: el.scrollWidth, cw: el.clientWidth, sh: scroll.scrollHeight, ch: scroll.clientHeight, pageW: document.documentElement.scrollWidth, vw: window.innerWidth };
+  });
   assert.ok(m.sw <= m.cw + 1, "detail must not overflow horizontally: " + JSON.stringify(m));
   assert.ok(m.pageW <= m.vw + 1, "page must not overflow horizontally: " + JSON.stringify(m));
   assert.ok(m.sh > m.ch, "detail must scroll vertically for long content: " + JSON.stringify(m));
-  await page.locator(".km-drawer").evaluate((el) => { el.scrollTop = el.scrollHeight; });
-  assert.ok((await page.locator(".km-drawer").evaluate((el) => el.scrollTop)) > 0);
+  await page.locator(".km-detail-scroll").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  assert.ok((await page.locator(".km-detail-scroll").evaluate((el) => el.scrollTop)) > 0);
 });
 
 
@@ -884,6 +957,23 @@ test("Chrome: task cards and detail text use distinct primary/secondary/faint co
   assert.ok(Number(detail.titleWeight) < 600, "detail task title is not bold: " + JSON.stringify(detail));
   assert.notEqual(detail.title, detail.section, "detail title vs section heading colors differ: " + JSON.stringify(detail));
   assert.notEqual(detail.body, detail.small, "detail body vs metadata colors differ: " + JSON.stringify(detail));
+  const hierarchy = await page.locator(".km-drawer").evaluate((el) => {
+    const mainSec = el.querySelector(".km-detail-main section[data-section]");
+    const side = el.querySelector(".km-detail-side");
+    const sideSec = el.querySelector(".km-detail-side section[data-section]");
+    const ms = mainSec ? getComputedStyle(mainSec) : null;
+    const ss = side ? getComputedStyle(side) : null;
+    const ssec = sideSec ? getComputedStyle(sideSec) : null;
+    return {
+      mainBg: ms && ms.backgroundColor,
+      sideBg: ss && ss.backgroundColor,
+      mainBorderW: ms && ms.borderBottomWidth,
+      sideBorderW: ss && ss.borderTopWidth !== "0px" ? ss.borderWidth : ss && ss.borderWidth,
+      sideSecRadius: ssec && ssec.borderRadius,
+    };
+  });
+  assert.notEqual(hierarchy.mainBg, hierarchy.sideBg, "main column and side rail use different surfaces: " + JSON.stringify(hierarchy));
+  assert.notEqual(hierarchy.sideBorderW, "0px", "side rail has a visible frame: " + JSON.stringify(hierarchy));
 });
 
 test("Chrome: list view groups rows by workspace when all workspaces are selected", async (t) => {
@@ -1003,19 +1093,23 @@ test("Chrome: every priority level gets its own bright chip color and card edge"
       const card = document.querySelector(`.km-card[data-priority="${prio}"]`);
       if (!card) continue;
       const chip = card.querySelector(".km-card-meta .km-chip");
+      const swatch = card.querySelector(".km-swatch");
       const chipStyle = getComputedStyle(chip);
-      const cardStyle = getComputedStyle(card);
-      out[prio] = { text: chip.textContent.trim(), color: chipStyle.color, background: chipStyle.backgroundColor, borderColor: cardStyle.borderLeftColor, borderWidth: cardStyle.borderLeftWidth };
+      const swatchStyle = getComputedStyle(swatch);
+      out[prio] = { text: chip.textContent.trim(), color: chipStyle.color, background: chipStyle.backgroundColor, swatch: swatchStyle.backgroundColor, swatchWidth: swatchStyle.width, swatchHeight: swatchStyle.height, swatchRadius: swatchStyle.borderRadius };
     }
     return out;
   });
   assert.deepEqual(Object.keys(info).sort(), ["P0", "P1", "P2", "P3"], "fixture needs one card per priority");
   assert.equal(new Set(Object.values(info).map((row) => row.color)).size, 4, "all four priority chip colors must differ");
   assert.equal(new Set(Object.values(info).map((row) => row.background)).size, 4, "all four priority chip backgrounds must differ");
+  assert.equal(new Set(Object.values(info).map((row) => row.swatch)).size, 4, "all four priority card swatches must differ");
   for (const prio of ["P0", "P1", "P2", "P3"]) {
     assert.equal(info[prio].text, prio, `${prio} chip must show only the plain priority code`);
-    assert.equal(info[prio].borderWidth, "3px", `${prio} card edge must be visible`);
-    assert.equal(info[prio].borderColor, info[prio].color, `${prio} card edge matches its chip color`);
+    assert.equal(info[prio].swatchWidth, "9px", `${prio} swatch is a 9px color chip`);
+    assert.equal(info[prio].swatchHeight, "9px", `${prio} swatch is square`);
+    assert.equal(info[prio].swatchRadius, "2px", `${prio} swatch is a small chip, not an edge bar`);
+    assert.equal(info[prio].swatch, info[prio].color, `${prio} swatch matches its chip color`);
   }
   // Detail drawer uses the same priority tone.
   await page.goto(fixture.base + "/?task=t-ui-done", { waitUntil: "domcontentloaded" });
@@ -1084,26 +1178,34 @@ test("Chrome: task cards show only lane-specific information and quick review ac
   // In-review lane: git summary, acceptance summary, model/permission, session and quick actions.
   const review = page.locator('.km-card[data-task-id="t-ui-output"]');
   const reviewText = await review.innerText();
-  assert.match(reviewText, /改动文件（Git）：2 个文件/);
-  assert.match(reviewText, /验收核对：Checklist 3\/3/);
+  assert.match(reviewText, /改动文件（Git）[\s:·]*2 个文件/);
+  assert.match(reviewText, /验收核对[\s:·]*Checklist 3\/3/);
   assert.match(reviewText, /deepseek-v4\.1-flash\(max\)/);
   assert.match(reviewText, /工作区写入/);
   assert.ok(await review.locator('[data-card-line="git"]').count());
   assert.ok(await review.locator('[data-card-line="acceptance"]').count());
   assert.equal(await review.locator('[data-action="card-accept"]').count(), 1);
   assert.equal(await review.locator('[data-action="card-reject"]').count(), 1);
+  const actionColors = await review.evaluate((el) => {
+    const accept = getComputedStyle(el.querySelector('[data-action="card-accept"]'));
+    const reject = getComputedStyle(el.querySelector('[data-action="card-reject"]'));
+    return { accept: accept.color, reject: reject.color, acceptBg: accept.backgroundColor, primary: el.querySelector('[data-action="card-accept"]').classList.contains("km-btn-primary") };
+  });
+  assert.equal(actionColors.primary, false, "card accept is a green capsule, not the solid primary fill");
+  assert.match(actionColors.accept, /46,\s*160,\s*67/, `accept button uses done green: ${actionColors.accept}`);
+  assert.match(actionColors.reject, /229,\s*72,\s*77/, `reject button uses error red: ${actionColors.reject}`);
 
   const delta = page.locator('.km-card[data-task-id="t-ui-review"]');
   const deltaText = await delta.innerText();
-  assert.match(deltaText, /改动文件（Git）：未登记（可能无文件改动）/);
-  assert.match(deltaText, /验收核对：Checklist 0\/1/);
+  assert.match(deltaText, /改动文件（Git）[\s:·]*未登记（可能无文件改动）/);
+  assert.match(deltaText, /验收核对[\s:·]*Checklist 0\/1/);
   assert.ok(await delta.locator('[data-card-line="acceptance"][data-state="warn"]').count(), "unchecked checklist is flagged");
 
   // Done lane: summaries kept, completion marker, no quick actions.
   const done = page.locator('.km-card[data-task-id="t-ui-done"]');
   const doneText = await done.innerText();
-  assert.match(doneText, /改动文件（Git）：1 个文件/);
-  assert.match(doneText, /验收核对：Checklist 1\/1/);
+  assert.match(doneText, /改动文件（Git）[\s:·]*1 个文件/);
+  assert.match(doneText, /验收核对[\s:·]*Checklist 1\/1/);
   assert.match(doneText, /只读/);
   assert.match(doneText, /已完成/);
   assert.equal(await done.locator('[data-action="card-accept"]').count(), 0);
@@ -1115,9 +1217,15 @@ test("Chrome: task cards show only lane-specific information and quick review ac
   while (Date.now() < deadline && fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-output").status !== "done") await new Promise((resolve) => setTimeout(resolve, 25));
   assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-output").status, "done");
 
-  // Quick reject opens the detail drawer (a reason is required there).
+  // Quick reject expands an inline reason field on the card (taskboard-style).
   await delta.locator('[data-action="card-reject"]').click();
-  await page.locator(".km-drawer").waitFor();
+  await delta.locator(".km-quick-reject").waitFor();
+  assert.equal(await page.locator(".km-drawer").count(), 0, "inline reject does not open the detail drawer");
+  await delta.getByLabel("退回原因").fill("needs more tests");
+  await delta.locator('[data-action="card-reject-confirm"]').click();
+  const rejectDeadline = Date.now() + 5000;
+  while (Date.now() < rejectDeadline && fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-review").status !== "in_progress") await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-review").status, "in_progress");
 });
 
 test("Chrome: task detail is a non-modal bottom drawer docked under the board", async (t) => {
@@ -1146,6 +1254,7 @@ test("Chrome: task detail is a non-modal bottom drawer docked under the board", 
       rootLeft: rootRect.left, rootRight: rootRect.right, vh: window.innerHeight,
       position: style.position, role: drawer.getAttribute("role"), ariaModal: drawer.getAttribute("aria-modal"),
       scrims: document.querySelectorAll(".km-scrim").length, overflowY: style.overflowY,
+      bodyOverflowY: document.querySelector(".km-detail-scroll") ? getComputedStyle(document.querySelector(".km-detail-scroll")).overflowY : "",
     };
   });
   assert.equal(geometry.position, "static", "detail is an in-flow panel, not a fixed overlay: " + JSON.stringify(geometry));
@@ -1156,7 +1265,8 @@ test("Chrome: task detail is a non-modal bottom drawer docked under the board", 
   assert.ok(geometry.drawerBottom <= geometry.vh + 1, "drawer stays inside the viewport: " + JSON.stringify(geometry));
   assert.ok(geometry.boardTop < geometry.boardBottom, "board keeps its space above the drawer");
   assert.ok(geometry.drawerRight - geometry.drawerLeft > (geometry.rootRight - geometry.rootLeft) * 0.9, "drawer spans the board width: " + JSON.stringify(geometry));
-  assert.equal(geometry.overflowY, "auto");
+  assert.equal(geometry.overflowY, "hidden");
+  assert.equal(geometry.bodyOverflowY, "auto");
   assert.ok(await drawer.locator(".km-drawer-head .km-drawer-close").count(), "close button lives in the drawer header");
   // Clicking a card switches the selected task directly.
   await page.locator('.km-card[data-task-id="t-ui-backlog"]').click();

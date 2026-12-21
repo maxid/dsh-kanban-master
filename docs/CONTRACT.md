@@ -50,8 +50,8 @@ Base: `http://<DSH host>/kanban-master/api`。响应为 JSON（除 `/events`）�
 | `task.update` | `id`, `ifVersion`, `patch`（对象）。可更新字段：`title`, `description`, `prompt`, `priority`, `tags`, `dueDate`, `notes`, `acceptanceCriteria`, `projectId`, `blocked`, `blockedBy`, `waitingForHuman`, `waitingReason`, `lockedFields`, `origin`, `attention`, `completionBasis`, `permission`；仅 user 可改 `model`, `presetId`, `isolation`, `execution`（校验 provider/model、cron/runAt）。`patch.status` 不允许（用 `task.move`）。`blockedBy` 会校验同 workspace、自引用、重复、缺失、环 | 更新后的 TaskV3 |
 | `task.move` | `id`, `ifVersion`, `to`（Task v3 status）；可选服务调用可传 `{actorKind:"user"|"agent"|"system"}`（HTTP 端点固定视为 `user`） | 移动后的 TaskV3。状态机见 `task-v3.ts`：`backlog→todo|canceled`、`todo→in_progress|backlog|canceled`、`in_progress→in_review|todo|canceled`、`in_review→in_progress|todo|done|canceled|archived`、`done→archived|todo`、`canceled→archived|todo`、`archived→∅`。`done` 只有 `actorKind:"user"` 可以设置 |
 | `task.claim` | `id`, `ifVersion`, `workspaceId`, `sessionId` | claim 后的 TaskV3。只有同 workspace 的 `todo` 可以 claim；已有他人 claim → 409 `claim-held` |
-| `task.comment_add` | `id`, `ifVersion`, `body`（非空）；可选 `sessionId`（agent 调用时） | 更新后的 TaskV3（`comments` 追加 `{id, body, author, createdAt}`） |
-| `task.checklist` | `id`, `ifVersion`, `action`（`add`/`check`/`uncheck`）；`items?`（add，1..10 条 ≤200 字）、`itemId?`（check/uncheck）、`note?`（≤400） | 更新后的 TaskV3；勾选不会改变 status，archived 不可写 |
+| `task.comment_add` | `id`, `ifVersion`, `body`（非空）；可选 `sessionId`（agent 调用时）；可选 `bumpVersion`（默认 true；false 时写入但不升 version，给详情会话收口） | 更新后的 TaskV3（`comments` 追加 `{id, body, author, createdAt}`） |
+| `task.checklist` | `id`, `ifVersion`, `action`（`add`/`check`/`uncheck`）；`items?`（add，1..10 条 ≤200 字）、`itemId?`（check/uncheck）、`note?`（≤400）；可选 `bumpVersion`（默认 true） | 更新后的 TaskV3；勾选不会改变 status，archived 不可写 |
 | `task.delete` | `id`, `ifVersion` | 软删除后的 TaskV3：设置 `trashedAt`（不物理删除） |
 | `task.restore` | `id`, `ifVersion` | 从回收站恢复：清 `trashedAt`，version+1；未删除→400 invalid-input |
 | `task.accept` | `id`, `ifVersion`, `confirmUnchecked?` | 人验收：in_review→done；未勾清单需 confirmUnchecked:true；写 accepted/reportExecutionId 审计 |

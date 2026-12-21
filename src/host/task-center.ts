@@ -61,6 +61,12 @@ function requireIfVersion(payload: Record<string, unknown>): number {
   return payload.ifVersion as number;
 }
 
+function wantsVersionBump(payload: Record<string, unknown>): boolean {
+  if (payload.bumpVersion === undefined) return true;
+  if (typeof payload.bumpVersion !== "boolean") invalid("bumpVersion must be a boolean");
+  return payload.bumpVersion;
+}
+
 function taskNotFound(id: string): never {
   throw new TaskCenterError("not-found", `task ${id} not found`, 404);
 }
@@ -354,7 +360,7 @@ export class TaskCenterService {
       };
       task.comments.push(comment);
       task.updatedAt = this.#now();
-      task.version += 1;
+      if (wantsVersionBump(payload)) task.version += 1;
       task.updatedBy = author;
       return structuredClone(task);
     });
@@ -391,7 +397,7 @@ export class TaskCenterService {
         }
       }
       task.checklist = checklist;
-      task.version += 1;
+      if (wantsVersionBump(payload)) task.version += 1;
       task.updatedAt = this.#now();
       task.updatedBy = actorKind === "user" ? { kind: "user" } : { kind: "agent", sessionId: payload.sessionId as string | undefined };
       return structuredClone(task);

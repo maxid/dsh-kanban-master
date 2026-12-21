@@ -365,3 +365,19 @@ test("export provides JSON+CSV and import preview/apply accepts both v3 export a
   assert.equal(after.ledger.tasks.some((task) => task.id === "t-legacy"), true);
   assert.equal(after.ledger.tasks.some((task) => task.id === created.data.id), true, "merge preserves existing task");
 });
+
+test("checklist and comment can defer the version bump until an explicit empty update", async (t) => {
+  const { service } = await makeService(t);
+  const created = await service.dispatch("task.create", { title: "Defer version", checklist: ["one"] });
+  const id = created.data.id;
+  const checked = await service.dispatch("task.checklist", { id, ifVersion: 1, action: "check", itemId: created.data.checklist[0].id, bumpVersion: false });
+  assert.equal(checked.data.version, 1);
+  assert.equal(checked.data.checklist[0].checked, true);
+  const commented = await service.dispatch("task.comment_add", { id, ifVersion: 1, body: "note", bumpVersion: false });
+  assert.equal(commented.data.version, 1);
+  assert.equal(commented.data.comments.length, 1);
+  const committed = await service.dispatch("task.update", { id, ifVersion: 1, patch: {} });
+  assert.equal(committed.data.version, 2);
+  const defaultBump = await service.dispatch("task.comment_add", { id, ifVersion: 2, body: "second" });
+  assert.equal(defaultBump.data.version, 3);
+});

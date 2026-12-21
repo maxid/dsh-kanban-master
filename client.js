@@ -42,7 +42,7 @@ window.__ModuleLoader__.load({
     function writeUiState(value) { try { localStorage.setItem(UI_STATE_KEY, JSON.stringify(value)); } catch { /* storage unavailable */ } }
     function readViewFromUrl() { try { return new URLSearchParams(window.location.search).get("view"); } catch { return null; } }
     const CSS = `
-    .km-root { --km-ink:var(--dsw-alias-label-primary,#1f2328); --km-paper:var(--dsw-alias-bg-base,#ffffff); --km-panel:var(--dsw-alias-bg-layer-1,#ffffff); --km-rule:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-red:var(--dsw-alias-state-error-primary,#e5484d); --km-teal:var(--dsw-alias-brand-primary,#4d6bfe); --km-gold:var(--dsw-alias-state-warn-primary,#d9822b); --km-muted:var(--dsw-alias-label-secondary,#6b7280); --km-border:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-border-strong:var(--dsw-alias-border-l2,rgba(128,128,128,.4)); --km-inset:var(--dsw-bg-inset,rgba(128,128,128,.07)); --km-hover:var(--dsw-bg-hover,rgba(128,128,128,.12));
+    .km-root { --km-ink:var(--dsw-alias-label-primary,#1f2328); --km-paper:var(--dsw-alias-bg-base,#ffffff); --km-panel:var(--dsw-alias-bg-layer-1,#ffffff); --km-rule:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-red:var(--dsw-alias-state-error-primary,#e5484d); --km-teal:var(--dsw-alias-brand-primary,#4d6bfe); --km-gold:var(--dsw-alias-state-warn-primary,#d9822b); --km-green:#2ea043; --km-muted:var(--dsw-alias-label-secondary,#6b7280); --km-border:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-border-strong:var(--dsw-alias-border-l2,rgba(128,128,128,.4)); --km-inset:var(--dsw-bg-inset,rgba(128,128,128,.07)); --km-hover:var(--dsw-bg-hover,rgba(128,128,128,.12));
       --km-p0:#e5484d; --km-p1:#f0880a; --km-p2:#2f7bff; --km-p3:#1f9d61; --km-faint:color-mix(in srgb,var(--km-muted) 72%, transparent);
       height:100%; min-height:0; max-height:100%; box-sizing:border-box; padding:10px 16px 8px; color:var(--km-ink); background:var(--km-paper); font-family:inherit; font-size:13px; line-height:1.45; display:flex; flex-direction:column; overflow:hidden; }
     .km-root * { box-sizing:border-box; }
@@ -71,22 +71,36 @@ window.__ModuleLoader__.load({
     .km-column[data-status="in_review"] h2::before { background:#8e4ec6; }
     .km-column[data-status="done"] h2::before { background:#2ea043; }
     .km-count { font-size:11px; color:var(--km-muted); font-variant-numeric:tabular-nums; }
-    .km-card { background:var(--km-panel); border:1px solid var(--km-border); border-radius:9px; padding:9px 10px 8px 12px; margin:0 0 8px; cursor:pointer; }
+    .km-card { background:var(--km-panel); border:1px solid var(--km-border); border-radius:9px; padding:9px 10px 8px; margin:0 0 8px; cursor:pointer; }
     .km-card:hover { border-color:var(--km-border-strong); background:var(--km-hover); }
-    .km-card[data-priority="P0"] { border-left:3px solid var(--km-p0); }
-    .km-card[data-priority="P1"] { border-left:3px solid var(--km-p1); }
-    .km-card[data-priority="P2"] { border-left:3px solid var(--km-p2); }
-    .km-card[data-priority="P3"] { border-left:3px solid var(--km-p3); }
     .km-card[data-blocked="true"] { background:color-mix(in srgb,var(--km-red) 7%, var(--km-panel)); }
-    .km-card h3 { margin:0 0 5px; font-size:13.5px; line-height:1.35; font-weight:400; color:var(--km-ink); }
+    .km-card h3 { margin:0 0 5px; font-size:13.5px; line-height:1.35; font-weight:400; color:var(--km-ink); display:flex; align-items:flex-start; gap:7px; }
+    .km-swatch { flex:none; width:9px; height:9px; min-width:9px; min-height:9px; margin-top:4px; border-radius:2px; background:var(--km-p3); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--km-ink) 12%, transparent); }
+    .km-card[data-priority="P0"] .km-swatch, .km-drawer[data-priority="P0"] .km-swatch { background:var(--km-p0); }
+    .km-card[data-priority="P1"] .km-swatch, .km-drawer[data-priority="P1"] .km-swatch { background:var(--km-p1); }
+    .km-card[data-priority="P2"] .km-swatch, .km-drawer[data-priority="P2"] .km-swatch { background:var(--km-p2); }
+    .km-card[data-priority="P3"] .km-swatch, .km-drawer[data-priority="P3"] .km-swatch { background:var(--km-p3); }
+    .km-card-open { min-width:0; word-break:break-word; }
     .km-card-line { margin:0 0 4px; font-size:11.5px; line-height:1.4; color:var(--km-ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .km-card-line-faint { color:var(--km-muted); }
-    .km-card-line.km-warn { color:var(--km-gold); font-weight:600; }
-    .km-card-line.km-ok { color:var(--km-teal); }
+    .km-card-line.km-warn { color:var(--km-red); font-weight:600; }
+    .km-card-line.km-ok { color:var(--km-green); }
     .km-card-meta { display:flex; flex-wrap:wrap; gap:4px 6px; align-items:center; font-size:11px; line-height:1.35; color:var(--km-muted); }
     .km-card-time { margin-left:auto; color:var(--km-faint); font-variant-numeric:tabular-nums; white-space:nowrap; }
-    .km-card-actions { display:flex; gap:6px; margin-top:6px; }
-    .km-card-actions .km-btn { flex:1 1 0; padding:3px 8px; font-size:11.5px; }
+    .km-card-deliverable { margin:2px 0 6px; padding:0; display:flex; flex-direction:column; gap:2px; font-size:11.5px; }
+    .km-card-deliv-row { display:flex; align-items:baseline; gap:6px; overflow:hidden; white-space:nowrap; }
+    .km-card-deliv-tag { flex-shrink:0; color:var(--km-faint); font-variant-numeric:tabular-nums; }
+    .km-card-deliv-tag::after { content:" · "; }
+    .km-card-deliv-val { overflow:hidden; text-overflow:ellipsis; color:var(--km-ink); }
+    .km-deliv-warn { color:var(--km-red); font-weight:600; }
+    .km-card-actions { display:flex; justify-content:flex-end; gap:5px; margin-top:8px; }
+    .km-card-actions .km-btn { flex:none; padding:2px 9px; font-size:11px; border-radius:999px; }
+    .km-card-action[data-act="done"] { background:color-mix(in srgb,var(--km-green) 14%, transparent); color:var(--km-green); border-color:color-mix(in srgb,var(--km-green) 40%, transparent); font-weight:600; }
+    .km-card-action[data-act="done"]:hover:not(:disabled) { background:color-mix(in srgb,var(--km-green) 22%, transparent); }
+    .km-card-action[data-act="reject"] { background:transparent; color:var(--km-red); border-color:color-mix(in srgb,var(--km-red) 28%, transparent); }
+    .km-card-action[data-act="reject"]:hover:not(:disabled) { background:color-mix(in srgb,var(--km-red) 10%, transparent); }
+    .km-quick-reject { display:flex; gap:6px; margin-top:8px; align-items:center; }
+    .km-quick-note { flex:1; min-width:0; font-size:12px; padding:4px 8px; border-radius:999px; }
     .km-chip { display:inline-flex; align-items:center; border:1px solid transparent; padding:1px 7px; border-radius:999px; white-space:nowrap; background:var(--km-inset); color:var(--km-muted); }
     .km-chip.km-red { color:var(--km-red); background:color-mix(in srgb,var(--km-red) 12%,transparent); }
     .km-chip.km-teal { color:var(--km-teal); background:color-mix(in srgb,var(--km-teal) 12%,transparent); }
@@ -116,14 +130,12 @@ window.__ModuleLoader__.load({
     .km-btn:disabled { opacity:.45; cursor:not-allowed; }
     .km-error { border:1px solid var(--km-red); border-radius:8px; padding:12px; margin:16px 0; color:var(--km-red); }
     .km-scrim { position:fixed; inset:0; background:rgba(0,0,0,.35); z-index:1000; display:flex; justify-content:flex-end; }
-    .km-drawer { flex:0 0 auto; align-self:stretch; width:100%; max-width:100%; max-height:55%; min-height:180px; overflow-y:auto; overscroll-behavior:contain; background:var(--km-paper); color:var(--km-ink); padding:10px 14px 14px; margin-top:6px; border:1px solid var(--km-border); border-radius:12px; box-shadow:0 -4px 18px rgba(0,0,0,.12); scrollbar-width:thin; scrollbar-color:var(--km-border-strong) transparent; container:km-drawer / inline-size; }
-    .km-drawer[data-priority="P0"] { border-top:3px solid var(--km-p0); }
-    .km-drawer[data-priority="P1"] { border-top:3px solid var(--km-p1); }
-    .km-drawer[data-priority="P2"] { border-top:3px solid var(--km-p2); }
-    .km-drawer[data-priority="P3"] { border-top:3px solid var(--km-p3); }
-    .km-drawer::-webkit-scrollbar { width:10px; }
-    .km-drawer::-webkit-scrollbar-thumb { background:var(--km-border-strong); border-radius:999px; border:2px solid var(--km-paper); }
-    .km-drawer::-webkit-scrollbar-track { background:transparent; }
+    .km-drawer { flex:0 0 auto; align-self:stretch; width:100%; max-width:100%; max-height:55%; min-height:180px; display:flex; flex-direction:column; overflow:hidden; background:var(--km-paper); color:var(--km-ink); padding:10px 14px 0; margin-top:6px; border:1px solid var(--km-border-strong); border-radius:12px; box-shadow:0 -4px 18px rgba(0,0,0,.12); container:km-drawer / inline-size; }
+    .km-drawer-chrome { flex:0 0 auto; }
+    .km-detail-scroll { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:0 0 14px; scrollbar-width:thin; scrollbar-color:var(--km-border-strong) transparent; }
+    .km-detail-scroll::-webkit-scrollbar { width:10px; }
+    .km-detail-scroll::-webkit-scrollbar-thumb { background:var(--km-border-strong); border-radius:999px; border:2px solid var(--km-paper); }
+    .km-detail-scroll::-webkit-scrollbar-track { background:transparent; }
     .km-drawer h2 { margin:0; font-size:17px; line-height:1.3; font-weight:400; overflow-wrap:anywhere; }
     .km-drawer h3 { font-size:11px; color:var(--km-muted); letter-spacing:.04em; text-transform:uppercase; border-bottom:1px solid var(--km-rule); padding-bottom:4px; margin:0 0 6px; }
     .km-drawer small { color:var(--km-faint); }
@@ -131,6 +143,7 @@ window.__ModuleLoader__.load({
     .km-drawer-head { display:flex; align-items:flex-start; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
     .km-drawer-titlewrap { flex:1 1 260px; min-width:0; display:flex; flex-direction:column; gap:6px; }
     .km-drawer-titlebar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .km-drawer-titlebar .km-swatch { margin-top:0; width:10px; height:10px; min-width:10px; min-height:10px; }
     .km-drawer-sub { font-size:11px; color:var(--km-faint); font-variant-numeric:tabular-nums; }
     .km-drawer-top { display:flex; align-items:center; gap:6px; flex:0 0 auto; max-width:100%; flex-wrap:wrap; margin:0; }
     .km-drawer-top > .km-btn { flex:0 0 auto; white-space:nowrap; }
@@ -147,8 +160,26 @@ window.__ModuleLoader__.load({
     .km-drawer-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:0 0 8px; border-bottom:1px solid var(--km-rule); margin-bottom:8px; }
     .km-drawer-actions .km-btn { padding:3px 10px; border-radius:999px; font-size:11.5px; }
     .km-drawer-actions .km-actions { gap:6px; }
-    .km-acceptance-panel { border:1px solid color-mix(in srgb,var(--km-gold) 45%,var(--km-border)); border-radius:9px; padding:8px 11px; margin:0 0 8px; background:color-mix(in srgb,var(--km-gold) 7%,transparent); }
+    .km-acceptance-panel { border:0; border-bottom:1px solid var(--km-rule); border-radius:0; padding:0 0 8px; margin:0 0 8px; background:transparent; }
     .km-acceptance-panel p { margin:0 0 4px; }
+    .km-btn.km-accept { background:color-mix(in srgb,var(--km-green) 14%, transparent); color:var(--km-green); border-color:color-mix(in srgb,var(--km-green) 40%, transparent); font-weight:600; border-radius:999px; }
+    .km-btn.km-accept:hover:not(:disabled) { background:color-mix(in srgb,var(--km-green) 22%, transparent); }
+    .km-btn.km-reject { background:transparent; color:var(--km-red); border-color:color-mix(in srgb,var(--km-red) 28%, transparent); border-radius:999px; }
+    .km-btn.km-reject:hover:not(:disabled) { background:color-mix(in srgb,var(--km-red) 10%, transparent); }
+    .km-cl-progress { margin-left:8px; font-size:11px; font-weight:400; letter-spacing:0; text-transform:none; color:var(--km-faint); }
+    .km-cl-progress[data-tone="bad"] { color:var(--km-red); font-weight:600; }
+    .km-cl-items { display:flex; flex-direction:column; list-style:none; padding:0; margin:2px 0 0; }
+    .km-cl-item { display:grid; grid-template-columns:auto minmax(0,1fr); grid-template-rows:auto auto; column-gap:8px; row-gap:2px; padding:7px 2px; border:0; border-bottom:1px solid var(--km-rule); border-radius:0; background:transparent; cursor:pointer; }
+    .km-cl-item:last-child { border-bottom:0; }
+    .km-cl-item:hover { background:var(--km-hover); }
+    .km-cl-item input { grid-row:1 / span 2; margin-top:3px; cursor:pointer; }
+    .km-cl-item[data-checked="true"] .km-cl-text { color:var(--km-muted); text-decoration:line-through; }
+    .km-cl-item[data-alert="true"] { border-bottom-color:color-mix(in srgb,var(--km-red) 45%, var(--km-rule)); }
+    .km-cl-item[data-alert="true"] .km-cl-text { color:var(--km-red); font-weight:600; }
+    .km-cl-item[data-alert="true"] .km-cl-meta { color:var(--km-red); }
+    .km-cl-text { font-size:13px; line-height:1.4; word-break:break-word; }
+    .km-cl-meta { grid-column:2; font-size:11px; color:var(--km-faint); display:flex; flex-wrap:wrap; gap:4px 10px; }
+    .km-cl-note { color:var(--km-muted); }
     .km-actions { display:flex; flex-wrap:wrap; gap:6px; }
     .km-detail-meta { display:flex; flex-wrap:wrap; gap:6px 12px; font-size:12px; color:var(--km-muted); }
     .km-toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:var(--dsw-alias-bg-overlay,var(--km-ink)); color:var(--dsw-alias-label-primary,var(--km-paper)); border:1px solid var(--km-border); border-radius:8px; padding:8px 14px; z-index:1200; max-width:min(620px,90vw); font-size:12.5px; }
@@ -188,9 +219,15 @@ window.__ModuleLoader__.load({
     .km-chip.km-session-link { border:1px solid color-mix(in srgb,var(--km-teal) 35%,transparent); background:color-mix(in srgb,var(--km-teal) 10%,transparent); color:var(--km-teal); cursor:pointer; font:inherit; font-size:11px; line-height:1.35; }
     .km-chip.km-session-link:hover { background:color-mix(in srgb,var(--km-teal) 20%,transparent); }
     .km-btn.km-action-primary { font-weight:600; }
-    .km-detail-body { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:10px 14px; align-items:start; }
-    .km-detail-main, .km-detail-side { min-width:0; display:flex; flex-direction:column; gap:10px; }
-    .km-detail-body section[data-section] { background:var(--km-panel); border:1px solid var(--km-border); border-radius:9px; padding:8px 11px 9px; }
+    .km-detail-body { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(260px,.82fr); gap:14px 18px; align-items:start; }
+    .km-detail-main, .km-detail-side { min-width:0; display:flex; flex-direction:column; gap:0; }
+    .km-detail-main section[data-section] { background:transparent; border:0; border-radius:0; padding:12px 2px 14px; border-bottom:1px solid var(--km-border-strong); }
+    .km-detail-main section[data-section]:last-child { border-bottom:0; }
+    .km-detail-main h3 { color:var(--km-muted); font-size:12px; letter-spacing:.04em; text-transform:uppercase; font-weight:600; border-bottom:0; padding-bottom:0; margin:0 0 8px; }
+    .km-detail-side { background:var(--km-inset); border:1px solid var(--km-border-strong); border-radius:10px; padding:4px 12px 8px; }
+    .km-detail-side section[data-section] { background:transparent; border:0; border-radius:0; padding:10px 0; border-bottom:1px solid var(--km-border); }
+    .km-detail-side section[data-section]:last-child { border-bottom:0; }
+    .km-detail-body section[data-section="acceptance"] h3 { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px; }
     .km-detail-body [data-section="report"] { margin-top:6px; border-top:1px dashed var(--km-rule); padding-top:6px; }
     .km-comment-form { display:flex; gap:8px; align-items:flex-end; }
     .km-comment-form textarea { flex:1 1 auto; min-height:44px; }
@@ -206,7 +243,7 @@ window.__ModuleLoader__.load({
     @media (max-width: 760px) { .km-root { padding:16px 12px 45px; } .km-board { grid-template-columns:repeat(5, minmax(82vw, 1fr)); scroll-snap-type:x mandatory; } .km-column { scroll-snap-align:start; } .km-tabs { gap:0 12px; } .km-tabs .km-tab { font-size:12px; } .km-drawer { padding:10px; max-height:60%; } .km-form-grid { grid-template-columns:minmax(0,1fr); } .km-scrim { padding:10px 8px; } }
     .km-root.km-embedded .km-drawer { max-height:420px; }
     @media (prefers-reduced-motion: reduce) { .km-card, .km-card:hover { transition:none; transform:none; } }
-    @media (prefers-color-scheme: dark) { .km-root { --km-ink:var(--dsw-alias-label-primary,#e6e8eb); --km-paper:var(--dsw-alias-bg-base,#17181b); --km-panel:var(--dsw-alias-bg-layer-1,#23252b); --km-rule:var(--dsw-alias-border-l1,#3b3d45); --km-muted:var(--dsw-alias-label-secondary,#9aa0a6); --km-border:var(--dsw-alias-border-l1,#3b3d45); --km-border-strong:var(--dsw-alias-border-l2,#50535d); --km-inset:var(--dsw-bg-inset,rgba(128,128,128,.12)); --km-hover:var(--dsw-bg-hover,rgba(128,128,128,.18)); color-scheme:dark; --km-p0:#ff6b6f; --km-p1:#ffa63d; --km-p2:#6b9bff; --km-p3:#45c98a; } }
+    @media (prefers-color-scheme: dark) { .km-root { --km-ink:var(--dsw-alias-label-primary,#e6e8eb); --km-paper:var(--dsw-alias-bg-base,#17181b); --km-panel:var(--dsw-alias-bg-layer-1,#23252b); --km-rule:var(--dsw-alias-border-l1,#3b3d45); --km-muted:var(--dsw-alias-label-secondary,#9aa0a6); --km-border:var(--dsw-alias-border-l1,#3b3d45); --km-border-strong:var(--dsw-alias-border-l2,#50535d); --km-inset:var(--dsw-bg-inset,rgba(128,128,128,.12)); --km-hover:var(--dsw-bg-hover,rgba(128,128,128,.18)); color-scheme:dark; --km-p0:#ff6b6f; --km-p1:#ffa63d; --km-p2:#6b9bff; --km-p3:#45c98a; --km-green:#3fb950; } }
     /* INT-324 compact full-height board */
     .km-head { border-bottom:0; padding-bottom:0; margin-bottom:4px; align-items:center; gap:8px 12px; }
     .km-head-title { display:flex; align-items:baseline; gap:8px; min-width:0; }
@@ -312,8 +349,10 @@ window.__ModuleLoader__.load({
       }
       return { text: "未登记（可能无文件改动）", registered: false };
     }
-    function TaskCard({ task, onOpen, onDragStart, onOpenSession, onAccept }) {
+    function TaskCard({ task, onOpen, onDragStart, onOpenSession, onAccept, onReject }) {
       const status = task.status;
+      const [rejectOpen, setRejectOpen] = useState(false);
+      const [rejectNote, setRejectNote] = useState("");
       const checklist = Array.isArray(task.checklist) ? task.checklist : [];
       const checked = checklist.filter((item) => item && item.checked).length;
       const unchecked = checklist.length - checked;
@@ -335,24 +374,45 @@ window.__ModuleLoader__.load({
           timeNode,
         ].filter(Boolean)
         : [priorityChip, blockedChip, waitingChip, checklistChip, sessionChip, timeNode].filter(Boolean);
-      const lines = [];
+      const submitReject = () => {
+        const reason = rejectNote.trim();
+        if (!reason || !onReject) return;
+        void onReject(task, reason).then((ok) => { if (ok) { setRejectOpen(false); setRejectNote(""); } });
+      };
+      let deliverable = null;
       if (reviewMode) {
         const git = gitChangeSummary(task);
-        lines.push(h("p", { className: `km-card-line${git.registered ? "" : " km-card-line-faint"}`, key: "git", "data-card-line": "git", title: git.detail || git.text }, `改动文件（Git）：${git.text}`));
+        const rows = [
+          h("div", { className: "km-card-deliv-row", key: "git", "data-card-line": "git", title: git.detail || git.text },
+            h("span", { className: "km-card-deliv-tag" }, "改动文件（Git）"),
+            h("span", { className: `km-card-deliv-val${git.registered ? "" : " km-card-line-faint"}` }, git.text)),
+        ];
         if (checklist.length > 0) {
-          lines.push(h("p", { className: `km-card-line ${unchecked > 0 ? "km-warn" : "km-ok"}`, key: "acceptance", "data-card-line": "acceptance", "data-state": unchecked > 0 ? "warn" : "ok", title: unchecked > 0 ? `还有 ${unchecked} 项未勾选` : "验收清单已全部勾选" }, `验收核对：Checklist ${checked}/${checklist.length}`));
+          rows.push(h("div", { className: "km-card-deliv-row", key: "acceptance", "data-card-line": "acceptance", "data-state": unchecked > 0 ? "warn" : "ok", title: unchecked > 0 ? `还有 ${unchecked} 项未实现` : "验收清单已全部勾选" },
+            h("span", { className: "km-card-deliv-tag" }, "验收核对"),
+            h("span", { className: `km-card-deliv-val ${unchecked > 0 ? "km-warn" : "km-ok"}` }, `Checklist ${checked}/${checklist.length}`,
+              status === "in_review" && unchecked > 0 ? h("span", { className: "km-deliv-warn" }, " 未实现") : null)));
         }
+        deliverable = h("div", { className: "km-card-deliverable" }, rows);
       }
-      const actions = status === "in_review" ? h("div", { className: "km-card-actions" },
-        h("button", { type: "button", className: "km-btn km-btn-primary km-card-action", "data-action": "card-accept", onClick: (event) => { event.stopPropagation(); if (unchecked > 0 || !onAccept) onOpen(task.id); else void onAccept(task, false); } }, "✓ 完成"),
-        h("button", { type: "button", className: "km-btn km-card-action", "data-action": "card-reject", onClick: (event) => { event.stopPropagation(); onOpen(task.id); } }, "✗ 退回")) : null;
+      const actions = status !== "in_review" ? null : rejectOpen
+        ? h("div", { className: "km-quick-reject", onClick: (event) => event.stopPropagation() },
+            h("input", { className: "km-select km-quick-note", value: rejectNote, "aria-label": "退回原因", placeholder: "退回原因", autoFocus: true, onChange: (event) => setRejectNote(event.target.value),
+              onKeyDown: (event) => { if (event.key === "Enter") submitReject(); else if (event.key === "Escape") { event.preventDefault(); setRejectOpen(false); setRejectNote(""); } } }),
+            h("button", { type: "button", className: "km-btn km-card-action", "data-act": "reject", "data-action": "card-reject-confirm", disabled: !rejectNote.trim(), onClick: submitReject }, "确认"),
+            h("button", { type: "button", className: "km-btn km-card-action", "data-action": "card-reject-cancel", onClick: () => { setRejectOpen(false); setRejectNote(""); } }, "取消"))
+        : h("div", { className: "km-card-actions" },
+            h("button", { type: "button", className: "km-btn km-card-action", "data-act": "done", "data-action": "card-accept", onClick: (event) => { event.stopPropagation(); if (unchecked > 0 || !onAccept) onOpen(task.id); else void onAccept(task, false); } }, "✓ 完成"),
+            h("button", { type: "button", className: "km-btn km-card-action", "data-act": "reject", "data-action": "card-reject", onClick: (event) => { event.stopPropagation(); setRejectOpen(true); } }, "✗ 退回"));
       return h("article", {
         className: "km-card", "data-task-id": task.id, "data-priority": task.priority, "data-status": status, "data-blocked": task.blocked ? "true" : "false",
-        draggable: true, onDragStart: (event) => onDragStart(event, task),
-        onClick: (event) => { if (event.target.closest("button,a,input")) return; onOpen(task.id); },
+        draggable: !rejectOpen, onDragStart: (event) => onDragStart(event, task),
+        onClick: (event) => { if (event.target.closest("button,a,input,textarea")) return; onOpen(task.id); },
       },
-        h("h3", null, h("button", { type: "button", className: "km-card-open", onClick: () => onOpen(task.id), style: { all: "unset", cursor: "pointer" } }, task.title || "未命名任务")),
-        lines,
+        h("h3", null,
+          h("span", { className: "km-swatch", "data-priority-swatch": task.priority || "P3", "aria-hidden": "true" }),
+          h("button", { type: "button", className: "km-card-open", onClick: () => onOpen(task.id), style: { all: "unset", cursor: "pointer" } }, task.title || "未命名任务")),
+        deliverable,
         h("div", { className: "km-card-meta" }, chips),
         actions);
     }
@@ -435,9 +495,11 @@ window.__ModuleLoader__.load({
       ].filter(Boolean);
 
       return h("aside", { ref: drawerRef, className: "km-drawer", "data-surface": "bottom-drawer", "data-priority": task.priority || "P3", "data-status": task.status, role: "region", "aria-label": "任务详情" },
+        h("div", { className: "km-drawer-chrome" },
         h("div", { className: "km-drawer-head" },
           h("div", { className: "km-drawer-titlewrap" },
             h("div", { className: "km-drawer-titlebar" },
+              h("span", { className: "km-swatch", "data-priority-swatch": task.priority || "P3", "aria-hidden": "true" }),
               h("h2", null, task.title || "未命名任务"),
               h("span", { className: "km-chip km-status-pill", "data-status-pill": task.status }, statusLabel(task.status))),
             h("div", { className: "km-detail-meta" }, metaChips),
@@ -471,12 +533,10 @@ window.__ModuleLoader__.load({
                 canRelease ? h("button", { type: "button", className: "km-btn", "data-action": "release", disabled: busy, onClick: () => onRelease(task) }, "释放认领") : null);
             })()),
         task.status === "in_review" ? h("div", { className: "km-acceptance-panel", "data-section": "acceptance-actions" },
-            unchecked > 0 ? h(React.Fragment, null,
-              h("p", { role: "note" }, `还有 ${unchecked} 项验收清单未勾选。`),
-              h("label", { className: "km-toggle" }, h("input", { type: "checkbox", checked: confirmUnchecked, disabled: busy, "aria-label": "未勾完也确认验收", onChange: (event) => setConfirmUnchecked(event.target.checked) }), "未勾完也确认验收")) : h("p", null, "验收清单已全部勾选。"),
-            h("div", { className: "km-actions", style: { marginTop: "8px" } },
+            unchecked > 0 ? h("label", { className: "km-toggle" }, h("input", { type: "checkbox", checked: confirmUnchecked, disabled: busy, "aria-label": "未勾完也确认验收", onChange: (event) => setConfirmUnchecked(event.target.checked) }), "未勾完也确认验收") : null,
+            h("div", { className: "km-actions", style: { marginTop: unchecked > 0 ? "8px" : "0" } },
               h("button", { type: "button", className: "km-btn km-accept", "data-action": "accept", disabled: busy || task.trashedAt !== undefined, onClick: async () => {
-                if (unchecked > 0 && !confirmUnchecked) { setActionHint(`还有 ${unchecked} 项未勾选：请先勾选，或勾选「未勾完也确认验收」。`); return; }
+                if (unchecked > 0 && !confirmUnchecked) { setActionHint(`还有 ${unchecked} 项未实现：请先勾选，或勾选「未勾完也确认验收」。`); return; }
                 setActionHint("");
                 const ok = await onAccept(task, confirmUnchecked);
                 if (ok) setConfirmUnchecked(false);
@@ -486,7 +546,8 @@ window.__ModuleLoader__.load({
                 if (ok) setRejectReason("");
               } }, "退回修改")),
             h("input", { className: "km-select", style: { width: "100%", marginTop: "8px" }, "aria-label": "退回原因", placeholder: "退回原因（验收不通过时填写）", value: rejectReason, disabled: busy, maxLength: 4000, onChange: (event) => setRejectReason(event.target.value) }),
-            actionHint ? h("p", { className: "km-error-detail", role: "alert", style: { color: "var(--km-red)" } }, actionHint) : null) : null,
+            actionHint ? h("p", { className: "km-error-detail", role: "alert", style: { color: "var(--km-red)" } }, actionHint) : null) : null),
+        h("div", { className: "km-detail-scroll" },
         h("div", { className: "km-detail-body" },
             h("div", { className: "km-detail-main" },
           section("overview", "目标与来源会话",
@@ -495,13 +556,21 @@ window.__ModuleLoader__.load({
               h("p", null, "主会话：", primarySessionId ? h("button", { type: "button", className: "km-link", "aria-label": `打开主会话 ${primarySessionId}`, onClick: () => onOpenSession(primarySessionId) }, primarySessionId) : "—"),
               sessions.length ? list(sessions, (entry) => h("li", { key: entry.id }, h("button", { type: "button", className: "km-link", "aria-label": `打开会话 ${entry.id}`, onClick: () => onOpenSession(entry.id) }, entry.id), `${entry.title ? ` · ${entry.title}` : ""}${entry.seqEnd !== undefined ? ` · seq ${entry.seqEnd}` : ""}`)) : null,
               h("p", null, `创建：${fmtTime(task.createdAt)} · 更新：${fmtTime(task.updatedAt)}`))),
-          section("acceptance", "验收",
+          section("acceptance", ["验收", checklist.length ? h("span", { key: "progress", className: "km-cl-progress", "data-tone": task.status === "in_review" && unchecked > 0 ? "bad" : undefined },
+            `☑ ${checklist.length - unchecked}/${checklist.length}`) : null],
             (task.acceptanceCriteria || checklist.length || latestReport) ? h(React.Fragment, null,
               task.acceptanceCriteria ? h("p", null, task.acceptanceCriteria) : null,
-              checklist.length ? list(checklist, (item) => h("li", { key: item.id }, h("label", null,
-                h("input", { type: "checkbox", checked: item.checked === true, disabled: !canEditChecklist || busy, "aria-label": `验收项：${item.text}`,
-                  onChange: () => onChecklist(task, item) }), ` ${item.text}`),
-                item.note ? h("small", { className: "km-inline" }, `（证据: ${item.note}）`) : null)) : null,
+              checklist.length ? h("div", { className: "km-cl-items" }, checklist.map((item) => {
+                const agentChecked = item.checkedBy && typeof item.checkedBy === "object" && item.checkedBy.kind === "agent";
+                const who = agentChecked ? `agent ${displayId(item.checkedBy.sessionId)}` : "本人";
+                const unimplemented = item.checked !== true;
+                return h("label", { key: item.id, className: "km-cl-item", "data-checked": item.checked === true ? "true" : undefined, "data-alert": task.status === "in_review" && unimplemented ? "true" : undefined },
+                  h("input", { type: "checkbox", checked: item.checked === true, disabled: !canEditChecklist || busy, "aria-label": `验收项：${item.text}`, onChange: () => onChecklist(task, item) }),
+                  h("span", { className: "km-cl-text" }, item.text),
+                  h("span", { className: "km-cl-meta" },
+                    unimplemented ? (task.status === "in_review" ? "未实现" : "未勾选") : `${who}${item.checkedAt ? ` · ${fmtTime(item.checkedAt)}` : ""}`,
+                    item.note ? h("span", { className: "km-cl-note", title: item.note }, `证据: ${item.note}`) : null));
+              })) : null,
               latestReport ? h("div", { "data-section": "report" }, h("h3", null, "最近执行报告"), latestReport.summary ? h("p", null, latestReport.summary) : null,
                 (latestReport.changedFiles || []).length ? h("p", null, `改动文件：${latestReport.changedFiles.join("、")}`) : null,
                 (latestReport.checks || []).length ? h("p", null, `自验：${latestReport.checks.join("；")}`) : null,
@@ -549,7 +618,7 @@ window.__ModuleLoader__.load({
               task.projectId ? h("p", null, `项目：${task.projectId}`) : null,
               task.origin ? h("p", null, `来源：${task.origin} · 创建者：${task.createdBy && task.createdBy.kind ? task.createdBy.kind : "—"} · 更新者：${task.updatedBy && task.updatedBy.kind ? task.updatedBy.kind : "—"}`) : null,
               task.legacyRefs && task.legacyRefs.length ? h("p", null, `旧账本：${task.legacyRefs.map((ref) => `${ref.system}:${ref.id}`).join("、")}`) : null) : h("p", null, "无附加关系。")),
-            ))
+            )))
           );
     }
 
@@ -821,6 +890,8 @@ window.__ModuleLoader__.load({
       const [showAllDone, setShowAllDone] = useState(false);
       const [doneCollapsed, setDoneCollapsed] = useState(() => initialUi.doneCollapsed === true);
       const pageSize = 24;
+      const sessionEdits = useRef(new Map());
+      const tasksRef = useRef([]);
 
       const load = useCallback(async (quiet = false) => {
         if (!quiet) setState((previous) => ({ ...previous, loading: true, error: null }));
@@ -907,7 +978,35 @@ window.__ModuleLoader__.load({
         } catch (error) { setToast(`执行组创建失败：${error instanceof Error ? error.message : String(error)}`); }
         finally { setBusy(false); }
       };
-      const openTask = (id) => setFocusId(id);
+      tasksRef.current = tasks;
+      const markSessionDirty = (task) => {
+        const current = sessionEdits.current.get(task.id);
+        if (current) current.dirty = true;
+        else sessionEdits.current.set(task.id, { baseVersion: task.version, dirty: true });
+      };
+      const commitSessionVersion = async (task) => {
+        const session = sessionEdits.current.get(task.id);
+        sessionEdits.current.delete(task.id);
+        if (!session || !session.dirty) return;
+        const latest = tasksRef.current.find((row) => row.id === task.id) || task;
+        if (latest.version !== session.baseVersion) return;
+        try {
+          await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.update", payload: { id: latest.id, ifVersion: latest.version, patch: {} } }) });
+          await load(true);
+        } catch { /* content already saved; skip if another writer bumped version */ }
+      };
+      const closeDetail = () => {
+        const current = focusId ? tasksRef.current.find((row) => row.id === focusId) : null;
+        if (current) void commitSessionVersion(current);
+        setFocusId(null);
+      };
+      const openTask = (id) => {
+        if (focusId && focusId !== id) {
+          const previous = tasksRef.current.find((row) => row.id === focusId);
+          if (previous) void commitSessionVersion(previous);
+        }
+        setFocusId(id);
+      };
       const moveTask = async (task, to) => {
         if (busy) return;
         setBusy(true);
@@ -923,7 +1022,8 @@ window.__ModuleLoader__.load({
         if (busy) return;
         setBusy(true);
         try {
-          await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.checklist", payload: { id: task.id, ifVersion: task.version, action: item.checked ? "uncheck" : "check", itemId: item.id } }) });
+          await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.checklist", payload: { id: task.id, ifVersion: task.version, action: item.checked ? "uncheck" : "check", itemId: item.id, bumpVersion: false } }) });
+          markSessionDirty(task);
           setToast(`验收项已${item.checked ? "取消勾选" : "勾选"}：${item.text}`);
           await load(true);
         } catch (error) { setToast(`验收项更新失败：${error instanceof Error ? error.message : String(error)}`); }
@@ -933,7 +1033,8 @@ window.__ModuleLoader__.load({
         if (busy) return false;
         setBusy(true);
         try {
-          await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.comment_add", payload: { id: task.id, ifVersion: task.version, body } }) });
+          await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.comment_add", payload: { id: task.id, ifVersion: task.version, body, bumpVersion: false } }) });
+          markSessionDirty(task);
           setToast("评论已添加。");
           await load(true);
           return true;
@@ -1034,7 +1135,7 @@ window.__ModuleLoader__.load({
         finally { setBusy(false); }
       };
       const jumpToSession = (sessionId) => {
-        if (openSessionTarget(sessionId)) { setFocusId(null); return; }
+        if (openSessionTarget(sessionId)) { closeDetail(); return; }
         setToast("当前 DSH 无法打开该会话（可能已归档或不可用）。");
       };
       const saveSettings = async (patch) => {
@@ -1085,7 +1186,7 @@ window.__ModuleLoader__.load({
             const rendered = capped
               ? rows.slice().sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0)).slice(0, doneLimit)
               : rows;
-            const cardFor = (task) => h(TaskCard, { key: task.id, task, onOpen: openTask, onDragStart, onOpenSession: jumpToSession, onAccept: acceptTask });
+            const cardFor = (task) => h(TaskCard, { key: task.id, task, onOpen: openTask, onDragStart, onOpenSession: jumpToSession, onAccept: acceptTask, onReject: rejectTask });
             const groupedCards = (list) => {
               const byWorkspace = new Map();
               for (const task of list) { const wsId = task.workspaceId || ""; if (!byWorkspace.has(wsId)) byWorkspace.set(wsId, []); byWorkspace.get(wsId).push(task); }
@@ -1191,7 +1292,7 @@ window.__ModuleLoader__.load({
           h("nav", { className: "km-tabs", role: "tablist", "aria-label": "任务视图" }, columns),
           h(Toolbar, { query, setQuery, blockedOnly, setBlockedOnly, sortBy, setSortBy, workspaceFilter, setWorkspaceFilter, workspaces })),
         state.loading ? null : body,
-        focusTask ? h(DetailDrawer, { task: focusTask, tasks, busy, onClose: () => setFocusId(null), onMove: moveTask, onChecklist: toggleChecklist, onComment: addComment, onAccept: acceptTask, onReject: rejectTask, onExecution: executionAction, onRelease: releaseClaim, onRetryContinue: retryContinue, onOpenSession: jumpToSession, onGitAction: gitAction, onEdit: (task) => setEditId(task.id), onTrash: trashAction }) : null,
+        focusTask ? h(DetailDrawer, { task: focusTask, tasks, busy, onClose: closeDetail, onMove: moveTask, onChecklist: toggleChecklist, onComment: addComment, onAccept: acceptTask, onReject: rejectTask, onExecution: executionAction, onRelease: releaseClaim, onRetryContinue: retryContinue, onOpenSession: jumpToSession, onGitAction: gitAction, onEdit: (task) => setEditId(task.id), onTrash: trashAction }) : null,
         (() => { const editTask = editId ? tasks.find((task) => task.id === editId) : null; return editTask ? h(EditTaskDialog, { task: editTask, busy, onClose: () => setEditId(null), onSave: updateTask }) : null; })(),
         createStatus !== null ? h(NewTaskDialog, { workspaces, initialStatus: createStatus, busy, onClose: () => setCreateStatus(null), onCreate: createTask }) : null,
         toast ? h("div", { className: "km-toast", role: "status" }, toast) : null);
