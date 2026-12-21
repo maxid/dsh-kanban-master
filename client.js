@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
       "看板": "Board", "待处理": "Inbox", "项目": "Projects", "列表": "List", "层级": "Hierarchy",
       "时间线": "Timeline", "日程": "Schedule", "产出": "Outputs", "维护": "Maintenance", "未命名任务": "Untitled task",
       "任务详情": "Task details", "验收通过": "Accept", "退回修改": "Send back", "立即执行": "Run now", "停止": "Stop", "重试": "Retry", "续跑": "Resume", "释放认领": "Release claim", "继续并重置预算": "Continue & reset budget",
-      "搜索标题、ID 或描述": "Search title, ID or description", "全部工作区": "All workspaces", "只看 blocked": "Blocked only", "最近更新": "Recently updated", "优先级": "Priority", "标题": "Title",
+      "搜索标题、ID 或描述": "Search title, ID or description", "描述": "Description", "执行提示": "Execution prompt", "全部工作区": "All workspaces", "只看 blocked": "Blocked only", "最近更新": "Recently updated", "优先级": "Priority", "标题": "Title",
       "正在读取任务台账…": "Loading task ledger…", "重试": "Retry", "刷新台账": "Reload ledger", "保存设置": "Save settings",
       "统一设置": "Unified settings", "最大并发": "Max concurrency", "默认权限": "Default permission", "默认隔离": "Default isolation", "扫描启用": "Scan enabled", "AI 预算": "AI budget", "数据存储位置": "Data path", "语言": "Language", "主题": "Theme", "模型": "Model",
     };
@@ -228,6 +228,8 @@ window.__ModuleLoader__.load({
     .km-detail-side section[data-section] { background:transparent; border:0; border-radius:0; padding:10px 0; border-bottom:1px solid var(--km-border); }
     .km-detail-side section[data-section]:last-child { border-bottom:0; }
     .km-detail-body section[data-section="acceptance"] h3 { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px; }
+    .km-desc { margin:0; font-size:13px; line-height:1.55; white-space:pre-wrap; }
+    .km-prompt { margin:0; padding:10px 12px; font:inherit; font-size:13px; line-height:1.55; white-space:pre-wrap; background:var(--km-inset); border:0; border-left:3px solid var(--km-teal); border-radius:0 8px 8px 0; color:var(--km-ink); }
     .km-detail-body [data-section="report"] { margin-top:6px; border-top:1px dashed var(--km-rule); padding-top:6px; }
     .km-comment-form { display:flex; gap:8px; align-items:flex-end; }
     .km-comment-form textarea { flex:1 1 auto; min-height:44px; }
@@ -556,6 +558,8 @@ window.__ModuleLoader__.load({
               h("p", null, "主会话：", primarySessionId ? h("button", { type: "button", className: "km-link", "aria-label": `打开主会话 ${primarySessionId}`, onClick: () => onOpenSession(primarySessionId) }, primarySessionId) : "—"),
               sessions.length ? list(sessions, (entry) => h("li", { key: entry.id }, h("button", { type: "button", className: "km-link", "aria-label": `打开会话 ${entry.id}`, onClick: () => onOpenSession(entry.id) }, entry.id), `${entry.title ? ` · ${entry.title}` : ""}${entry.seqEnd !== undefined ? ` · seq ${entry.seqEnd}` : ""}`)) : null,
               h("p", null, `创建：${fmtTime(task.createdAt)} · 更新：${fmtTime(task.updatedAt)}`))),
+          section("description", tr("描述"), task.description ? h("p", { className: "km-desc", "data-field": "description" }, task.description) : null),
+          section("prompt", tr("执行提示"), task.prompt ? h("p", { className: "km-prompt", "data-field": "prompt" }, task.prompt) : null),
           section("acceptance", ["验收", checklist.length ? h("span", { key: "progress", className: "km-cl-progress", "data-tone": task.status === "in_review" && unchecked > 0 ? "bad" : undefined },
             `☑ ${checklist.length - unchecked}/${checklist.length}`) : null],
             (task.acceptanceCriteria || checklist.length || latestReport) ? h(React.Fragment, null,
@@ -564,12 +568,14 @@ window.__ModuleLoader__.load({
                 const agentChecked = item.checkedBy && typeof item.checkedBy === "object" && item.checkedBy.kind === "agent";
                 const who = agentChecked ? `agent ${displayId(item.checkedBy.sessionId)}` : "本人";
                 const unimplemented = item.checked !== true;
+                const meta = [
+                  item.checked === true ? `${who}${item.checkedAt ? ` · ${fmtTime(item.checkedAt)}` : ""}` : null,
+                  item.note ? h("span", { className: "km-cl-note", title: item.note }, `证据: ${item.note}`) : null,
+                ].filter(Boolean);
                 return h("label", { key: item.id, className: "km-cl-item", "data-checked": item.checked === true ? "true" : undefined, "data-alert": task.status === "in_review" && unimplemented ? "true" : undefined },
                   h("input", { type: "checkbox", checked: item.checked === true, disabled: !canEditChecklist || busy, "aria-label": `验收项：${item.text}`, onChange: () => onChecklist(task, item) }),
                   h("span", { className: "km-cl-text" }, item.text),
-                  h("span", { className: "km-cl-meta" },
-                    unimplemented ? (task.status === "in_review" ? "未实现" : "未勾选") : `${who}${item.checkedAt ? ` · ${fmtTime(item.checkedAt)}` : ""}`,
-                    item.note ? h("span", { className: "km-cl-note", title: item.note }, `证据: ${item.note}`) : null));
+                  meta.length ? h("span", { className: "km-cl-meta" }, meta) : null);
               })) : null,
               latestReport ? h("div", { "data-section": "report" }, h("h3", null, "最近执行报告"), latestReport.summary ? h("p", null, latestReport.summary) : null,
                 (latestReport.changedFiles || []).length ? h("p", null, `改动文件：${latestReport.changedFiles.join("、")}`) : null,

@@ -82,6 +82,8 @@ function seedTasks() {
     base("t-ui-progress", "Gamma in progress", "in_progress", { claimedBy: "s-ui" }),
     base("t-ui-review", "Delta in review", "in_review", {
       priority: "P1", waitingForHuman: true, waitingReason: "please check",
+      description: "Delta owner notes for the reviewer",
+      prompt: "Wait for human after verifying checks",
       goal: { text: "Review the delivery", status: "active", source: "session" },
       primarySessionId: "sess-ui-review", sessions: [{ id: "sess-ui-review", title: "Origin session", seqEnd: 42 }],
       acceptanceCriteria: "All checks pass", checklist: [{ id: "ch-ui-1", text: "Check it", checked: false, note: "pre-filled note" }],
@@ -93,6 +95,8 @@ function seedTasks() {
       lockedFields: ["progress"], completionBasis: "ai-suggestion", review: { requiresHuman: true },
     }),
     base("t-ui-exec", "Execution detail", "in_progress", {
+      description: "Implement feature X in the fixture repo",
+      prompt: "Run tests and open a PR",
       model: { provider: "fixture", model: "m1", reasoningEffort: "high" }, presetId: "standard",
       permission: "workspace-write", isolation: "worktree", branch: "task/exec+t-ui-exec", execution: { mode: "claim" },
       claimedBy: "sess-exec-1", primarySessionId: "sess-exec-1",
@@ -262,7 +266,7 @@ test("Chrome: detail drawer covers observation & execution tasks, checklist/comm
   await page.locator(".km-drawer").waitFor();
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "关闭任务详情");
   const observationText = await page.locator(".km-drawer").innerText();
-  for (const expected of ["目标与来源会话", "Review the delivery", "sess-ui-review", "All checks pass", "Check it", "pre-filled note", "证据", "Observed quote", "问题", "Unresolved issue", "下一步", "next step", "产出", "draft.md", "子任务", "subtask", "评论与历史", "first comment", "handoff", "关系与属性", "AI 建议 · 待人工确认", "锁定 progress"]) {
+  for (const expected of ["目标与来源会话", "Review the delivery", "sess-ui-review", "描述", "Delta owner notes for the reviewer", "执行提示", "Wait for human after verifying checks", "All checks pass", "Check it", "pre-filled note", "证据", "Observed quote", "问题", "Unresolved issue", "下一步", "next step", "产出", "draft.md", "子任务", "subtask", "评论与历史", "first comment", "handoff", "关系与属性", "AI 建议 · 待人工确认", "锁定 progress"]) {
     assert.ok(observationText.includes(expected), expected);
   }
   const box = await page.locator(".km-drawer").boundingBox();
@@ -286,13 +290,22 @@ test("Chrome: detail drawer covers observation & execution tasks, checklist/comm
   assert.equal(checklistBox.radius, "0px", "checklist rows use hairline separators, not boxed cards");
   assert.match(checklistBox.color, /229,\s*72,\s*77/, `unimplemented item uses error red: ${checklistBox.color}`);
   assert.ok(await checklistItem.locator(".km-cl-text").count());
-  assert.match(await checklistItem.locator(".km-cl-meta").innerText(), /未实现/);
+  assert.doesNotMatch(await checklistItem.innerText(), /未勾选|未实现/, "row does not repeat checkbox state as a label");
   assert.match(await checklistItem.locator(".km-cl-note").innerText(), /证据/);
   assert.doesNotMatch(observationText, /还有 \d+ 项验收清单未勾选/, "detail does not show a redundant unchecked banner");
+  assert.match(await page.locator('[data-section="description"]').innerText(), /Delta owner notes for the reviewer/);
+  const promptBlock = page.locator('[data-section="prompt"] .km-prompt');
+  assert.match(await page.locator('[data-section="prompt"]').innerText(), /Wait for human after verifying checks/);
+  const promptEdge = await promptBlock.evaluate((el) => getComputedStyle(el).borderLeftWidth);
+  assert.ok(Number.parseFloat(promptEdge) >= 2, `execution prompt is visually distinct: ${promptEdge}`);
 
   await page.getByRole("checkbox", { name: "验收项：Check it" }).click();
   await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-review").checklist[0].checked === true, "checklist did not persist");
   assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-review").version, 1, "in-drawer checklist does not bump version");
+  await page.waitForFunction(() => {
+    const el = [...document.querySelectorAll(".km-drawer .km-cl-item")].find((node) => (node.textContent || "").includes("Check it"));
+    return el && el.getAttribute("data-checked") === "true" && el.getAttribute("data-alert") !== "true";
+  });
   assert.notEqual(await checklistItem.getAttribute("data-alert"), "true");
   const strike = await checklistItem.locator(".km-cl-text").evaluate((el) => getComputedStyle(el).textDecorationLine);
   assert.match(strike, /line-through/, `checked item is struck through: ${strike}`);
@@ -314,7 +327,7 @@ test("Chrome: detail drawer covers observation & execution tasks, checklist/comm
   await page.goto(fixture.base + "/?task=t-ui-exec", { waitUntil: "domcontentloaded" });
   await page.locator(".km-drawer").waitFor();
   const executionText = await page.locator(".km-drawer").innerText();
-  for (const expected of ["执行配置", "fixture/m1 · high", "preset：standard", "permission：workspace-write", "isolation：worktree", "task/exec+t-ui-exec", "执行记录", "attempt 2", "implemented X", "改动文件：a.ts", "自验：npm test", "产出：out.txt", "剩余风险：none", "exec comment"]) {
+  for (const expected of ["描述", "Implement feature X in the fixture repo", "执行提示", "Run tests and open a PR", "执行配置", "fixture/m1 · high", "preset：standard", "permission：workspace-write", "isolation：worktree", "task/exec+t-ui-exec", "执行记录", "attempt 2", "implemented X", "改动文件：a.ts", "自验：npm test", "产出：out.txt", "剩余风险：none", "exec comment"]) {
     assert.ok(executionText.includes(expected), expected);
   }
   await page.getByRole("button", { name: "移至 待验收" }).click();
