@@ -394,7 +394,9 @@ window.__ModuleLoader__.load({
     .km-table-line .km-prio-text { font-size:12px; }
     .km-grid { list-style:none; margin:0; padding:0; display:grid; gap:12px; grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr)); }
     .km-box,.km-root .km-project { background:var(--km-panel); border:1px solid var(--km-border); border-radius:12px; padding:16px; min-width:0; }
-    .km-root .km-project { display:flex; flex-direction:column; align-items:stretch; cursor:default; gap:12px; }
+    .km-root .km-project { display:flex; flex-flow:column nowrap; align-items:stretch; cursor:default; gap:12px; }
+    .km-project > * { min-width:0; max-width:100%; }
+    .km-project .km-actions { margin-top:auto; }
     .km-project-title { font-size:15px; font-weight:600; }
     .km-project small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .km-meter { display:flex; gap:2px; height:6px; border-radius:4px; overflow:hidden; background:var(--km-inset); }

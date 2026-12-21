@@ -606,6 +606,39 @@ test("Chrome: workspace execution previews only eligible tasks and requires conf
   await entry.getByText(/已取消/).waitFor();
 });
 
+test("Chrome: a long workspace path cannot push project counts, meters or actions outside the card", async (t) => {
+  const longPath = "/Users/demo/Documents/deepseek-harness/default-workspace/projects/drawing-app";
+  const fixture = await startFixture(t, [
+    { id: "design", title: "Design", path: "/projects/design" },
+    { id: "ws-ui", title: "default-workspace", path: longPath },
+    { id: "client", title: "Client", path: "/projects/client" },
+    { id: "web", title: "Web", path: "/projects/web" },
+    { id: "docs", title: "Documentation", path: "/projects/docs" },
+  ]);
+  const browser = await launch(t);
+  if (!browser) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1720, height: 740 } });
+  await page.goto(fixture.base + "/?view=projects");
+  const project = page.locator(".km-project").filter({ hasText: "default-workspace" });
+  await project.waitFor();
+  for (const width of [1720, 1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    const overflow = await project.evaluate((card) => {
+      const bounds = card.getBoundingClientRect();
+      const padding = parseFloat(getComputedStyle(card).paddingRight);
+      return [...card.querySelectorAll(":scope > *, .km-caption, .km-key, button")]
+        .filter((child) => child.getBoundingClientRect().right > bounds.right - padding + 1)
+        .map((child) => child.className || child.tagName);
+    });
+    assert.deepEqual(overflow, [], `card overflow at ${width}px`);
+    assert.equal(await project.locator("small[title]").getAttribute("title"), longPath);
+    assert.equal(await project.locator(".km-key").count(), 5);
+  }
+  await project.getByRole("button", { name: "看板" }).click();
+  assert.equal(await page.getByLabel("按工作区筛选").inputValue(), "ws-ui");
+});
+
 test("Chrome: the secondary views expose real events, dependencies, calendar days and deliverables", async (t) => {
   const fixture = await startFixture(t, [{ id: "ws-ui", title: "Studio" }]);
   await fixture.service.store.mutate("view fixtures", (draft) => {
