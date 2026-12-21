@@ -90,6 +90,8 @@ async function resolveWorkspaceArg(deps: ToolDeps, raw: string): Promise<string>
 }
 
 function holdGuard(task: TaskV3, sessionId: string): void {
+  if (task.trashedAt !== undefined) throw new ToolError(ERR.forbidden, "task is in the recycle bin");
+  if (task.executions.some((run) => run.outcome === "queued")) throw new ToolError(ERR.forbidden, "task is queued for execution");
   if (task.status === "in_progress" && task.claimedBy !== undefined && task.claimedBy !== sessionId) {
     throw new ToolError(ERR.forbidden, `task is held by session ${task.claimedBy}`);
   }
@@ -355,6 +357,7 @@ export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps, too
           const wasInProgress = task.status === "in_progress";
           if (to === "in_progress") {
             if (task.status === "todo") {
+              if (task.blocked) throw new ToolError(ERR.forbidden, "task is blocked");
               if (workspaceId === undefined || workspaceId !== task.workspaceId) {
                 throw new ToolError(ERR.workspaceMismatch, `task belongs to workspace ${task.workspaceId}; calling session workspace is ${workspaceId ?? "unknown"}`);
               }

@@ -18,6 +18,35 @@ async function setup(t) {
   return { store, service, a, b };
 }
 
+test("restoring a batch never authorizes execution of imported queued work", async (t) => {
+  const { store, a } = await setup(t);
+  const incoming = structuredClone(store.snapshot);
+  incoming.settings.executionGroups = [{ id: "batch", taskIds: [a.id], startedAt: 1, paused: false }];
+  incoming.tasks[0].executions = [{ id: "batch-1", groupId: "batch", outcome: "queued" }];
+  incoming.tasks[1].execution = { mode: "scheduled", runAt: Date.now() };
+  await applyImport(store, incoming, "replace");
+  assert.equal(store.snapshot.settings.executionGroups[0].paused, true);
+  assert.equal(store.snapshot.tasks[0].executions[0].outcome, "interrupted");
+  assert.equal(store.snapshot.tasks[0].waitingForHuman, true);
+  assert.equal(store.snapshot.tasks[1].waitingForHuman, true);
+  await assert.rejects(applyImport(store, incoming, "merge"), /执行组/);
+});
+
+test("backup restore refuses to overwrite a live run and cannot restart an old batch", async (t) => {
+  const { store, a } = await setup(t);
+  await store.mutate("started", (draft) => {
+    draft.settings.executionGroups = [{ id: "batch", taskIds: [a.id], startedAt: 123, paused: false }];
+    draft.tasks[0].executions = [{ id: "old", outcome: "running", lease: { ownerInstance: "old" } }];
+  });
+  const earlier = await store.listBackups();
+  await assert.rejects(store.restoreBackup(earlier[0]), /停止/);
+  await store.mutate("stopped", (draft) => { draft.tasks[0].executions[0].outcome = "canceled"; });
+  const backup = (await store.listBackups()).find((file) => !earlier.includes(file));
+  const restored = await store.restoreBackup(backup);
+  assert.equal(restored.settings.executionGroups[0].paused, true);
+  assert.deepEqual(restored.tasks[0].executions, [{ id: "old", outcome: "interrupted" }]);
+});
+
 test("exportLedger envelope and raw ledger are accepted; merge preview round-trips with no changes; CSV escapes commas/quotes", async (t) => {
   const { service } = await setup(t);
   const ledger = service.snapshot();

@@ -25,6 +25,8 @@ export interface GitIsolationFields {
 }
 
 export interface GitIsolationPrepareResult {
+  /** Actual working directory for a newly created DSH session. */
+  root?: string;
   /** Text appended to the execution prompt when isolation is active. */
   note?: string;
   fields?: GitIsolationFields;
@@ -89,6 +91,7 @@ export function createGitIsolation(git: GitFace = createGitFace()): GitIsolation
         "完成后请提交改动；未提交的修改会在结算时作为警告记录。",
       ];
       return {
+        root: mirror.root,
         note: lines.join("\n"),
         fields: { branch: mirror.branch, branches: fields.branches, repos: fields.repos },
       };

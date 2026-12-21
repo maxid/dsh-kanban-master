@@ -61,6 +61,10 @@ export declare class ExecutionEngine {
     startTask(taskId: string, options?: {
         ifVersion?: number;
         resumeFrom?: string;
+        retryFrom?: string;
+        groupId?: string;
+        scheduled?: boolean;
+        autoRetry?: boolean;
     }): Promise<{
         executionId: string;
         state: "queued" | "running";

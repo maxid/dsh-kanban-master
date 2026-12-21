@@ -13,6 +13,7 @@ import { ownerAdmission, unauthorizedMessage, type OwnerAdmissionConnection } fr
 import { TaskCenterService, taskCenterErrorStatus } from "./task-center.js";
 import { applyImport, exportCsv, exportLedger, previewImport } from "./transfer.js";
 import { planMigration } from "./ledger-migration.js";
+import { activeGroupPlans } from "./group-runner.js";
 
 export const TASK_CENTER_API_PREFIX = "/kanban-master/api";
 export const SUPER_KANBAN_COMPAT_PREFIX = "/super-kanban/api";
@@ -208,7 +209,11 @@ function createMainHandler(service: TaskCenterService, workspaces?: TaskCenterWo
       }
       if (method === "GET" && route === "/state") {
         const ledger = await service.ready();
-        sendJson(res, 200, { ok: true, revision: ledger.revision, ledger, workspaces: workspaceRows(workspaces) });
+        sendJson(res, 200, {
+          ok: true, revision: ledger.revision, ledger, workspaces: workspaceRows(workspaces),
+          scanRunning: service.observationRunner?.running === true,
+          groupPlans: activeGroupPlans(ledger, service.executionEngine?.maxConcurrent),
+        });
         return;
       }
       if (method === "GET" && route === "/workspaces") {

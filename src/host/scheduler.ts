@@ -183,22 +183,27 @@ export class SchedulerService {
       if (candidate.status === "canceled" || candidate.status === "archived") continue;
       if (candidate.status !== "todo") continue;
       if (execution.lastHandledExecutionId !== undefined && execution.periodicCompletionPending === true) continue;
-      const gate = gateBlock(snapshot.tasks, candidate, "scheduled", snapshot.settings);
+      if (execution.dispatchingRunAt !== undefined || candidate.claimedBy ||
+          candidate.executions.some((run) => run.outcome === "queued" || run.outcome === "running")) continue;
+      const dueAt = execution.cron !== undefined ? execution.nextRunAt : parseRunAt(execution.runAt);
+      if (typeof dueAt === "number" && dueAt > now) continue;
+      const gate = candidate.blocked ? { allowed: false, code: "blocked", reason: "任务已手动阻塞" }
+        : gateBlock(snapshot.tasks, candidate, "scheduled", snapshot.settings);
       if (!gate.allowed) {
+        result.skipped.push(candidate.id);
+        if (execution.lastSkipReason === gate.code && execution.lastError === gate.reason?.slice(0, 500)) continue;
         await this.#service.store.mutate("scheduler.gate-blocked", (draft: any) => {
           const task = draft.tasks.find((row: TaskV3) => row.id === candidate.id);
-          if (task === undefined) return;
+          if (task?.version !== candidate.version || task.execution?.mode !== "scheduled") return;
           recordSkip(task, gate.code ?? "blocked", now, gate.reason);
           task.updatedAt = now;
         });
-        result.skipped.push(candidate.id);
         continue;
       }
 
       if (typeof execution.cron === "string") {
         const match = parseCron(execution.cron);
         if (match === null) { await this.#markInvalid(candidate.id, execution.cron, now); result.skipped.push(candidate.id); continue; }
-        if (execution.dispatchingRunAt !== undefined) continue;
         let next = typeof execution.nextRunAt === "number" ? execution.nextRunAt : undefined;
         if (next === undefined) {
           next = nextCronTime(match, now) ?? undefined;
@@ -257,8 +262,10 @@ export class SchedulerService {
     const out = await this.#service.store.mutate("scheduler.queue", (draft: any) => {
       const task = draft.tasks.find((candidate: TaskV3) => candidate.id === taskId);
       if (task === undefined || task.status !== "todo" || task.trashedAt !== undefined) return false;
-      const execution = (task.execution ??= {}) as Record<string, unknown>;
-      if (execution.dispatchingRunAt !== undefined) return false;
+      const execution = task.execution;
+      if (execution?.mode !== "scheduled" || execution.dispatchingRunAt !== undefined || task.blocked || task.claimedBy
+        || (execution.cron !== undefined ? execution.nextRunAt : parseRunAt(execution.runAt)) !== due
+        || !gateBlock(draft.tasks, task, "scheduled", draft.settings).allowed) return false;
       execution.dispatchingRunAt = due; execution.queuedAt = now;
       return true;
     });

@@ -12,6 +12,8 @@ import type { TaskModelRef, TaskV3 } from "../shared/task-v3.js";
 import { transitionTask } from "../shared/task-domain.js";
 import { readUnifiedSettings } from "../shared/settings.js";
 import { gateBlock } from "../shared/gates.js";
+import { readExecutionGroups, workFingerprint } from "./execution-group.js";
+import { eligibleForGroup } from "./group-selection.js";
 import { TaskCenterError, type TaskCenterService } from "./task-center.js";
 import { assertTaskVersion } from "./ledger-store.js";
 import { DEFAULT_RETRY_POLICY, applyRetryDecision, planRetry, type RetryPolicy } from "./retry-policy.js";
@@ -45,8 +47,13 @@ export function buildExecutionPrompt(task: TaskV3): string {
   const base = task.prompt || task.description || task.title;
   const review = task.review as Record<string, unknown> | null | undefined;
   const rejection = review?.lastRejectionReason;
-  return typeof rejection === "string" && rejection.trim().length > 0
-    ? `${base}\n\n上次验收退回原因：${rejection}` : base;
+  const lines = [base, `\n看板任务 ${task.id} · ${task.title}`];
+  if (task.prompt && task.description && task.prompt !== task.description) lines.push(`任务描述：${task.description}`);
+  if (task.acceptanceCriteria) lines.push(`验收标准：${task.acceptanceCriteria}`);
+  for (const item of task.checklist ?? []) lines.push(`- [${item.checked ? "x" : " "}] ${item.text}`);
+  if (typeof rejection === "string" && rejection.trim()) lines.push(`上次验收退回原因：${rejection}`);
+  lines.push("用 kanban_get 核对任务和评论，完成后用 kanban_execution_report 交接改动、自验与风险，留给用户验收。");
+  return lines.join("\n");
 }
 export interface ExecutionStartRequest {
   task: TaskV3;
@@ -133,31 +140,54 @@ export class ExecutionEngine {
   }
 
   /** Enqueue/start one execution record. Refuses when a run is already active for the task. */
-  async startTask(taskId: string, options: { ifVersion?: number; resumeFrom?: string } = {}): Promise<{ executionId: string; state: "queued" | "running" }> {
+  async startTask(taskId: string, options: { ifVersion?: number; resumeFrom?: string; retryFrom?: string; groupId?: string; scheduled?: boolean; autoRetry?: boolean } = {}): Promise<{ executionId: string; state: "queued" | "running" }> {
     await this.service.ready();
-    const gateSnapshot = this.service.snapshot();
-    const gateTask = gateSnapshot.tasks.find((candidate) => candidate.id === taskId);
-    if (gateTask === undefined) throw new TaskCenterError("not-found", `task ${taskId} not found`, 404);
-    const gate = gateBlock(gateSnapshot.tasks, gateTask, "manual", gateSnapshot.settings);
-    if (!gate.allowed) {
-      throw new TaskCenterError(gate.code ?? "conflict", gate.reason ?? "task is blocked by a dependency gate", 409);
-    }
     const now = this.#now();
-    const outcome = await this.service.store.mutate("execution.start", (draft: any) => {
+    const outcome = await this.service.store.mutate("execution.start", (draft) => {
       const task = draft.tasks.find((candidate: TaskV3) => candidate.id === taskId);
       if (task === undefined) throw new TaskCenterError("not-found", `task ${taskId} not found`, 404);
       if (options.ifVersion !== undefined) assertTaskVersion(task, options.ifVersion);
+      if (task.trashedAt !== undefined || task.blocked || !["todo", "in_progress", "in_review"].includes(task.status)) {
+        throw new TaskCenterError("conflict", "请先恢复任务、解除阻塞并移至待办", 409);
+      }
+      if (options.scheduled && (task.status !== "todo" || task.execution?.dispatchingRunAt === undefined)) {
+        throw new TaskCenterError("conflict", "定时任务已变更", 409);
+      }
+      if (options.groupId !== undefined) {
+        const group = readExecutionGroups(draft).find((row) => row.id === options.groupId);
+        if (!group || group.startedAt === undefined || group.finishedAt !== undefined || group.paused || group.cancelledAt !== undefined
+          || group.workspaceId !== task.workspaceId || !group.taskIds.includes(taskId) || !eligibleForGroup(task)
+          || (group.confirmedWork && group.confirmedWork[taskId] !== workFingerprint(task))) {
+          throw new TaskCenterError("conflict", "执行组已暂停或任务不可执行", 409);
+        }
+      }
+      const gate = gateBlock(draft.tasks, task, options.scheduled ? "scheduled" : task.status === "in_review" ? "review" : "manual", draft.settings);
+      if (!gate.allowed) throw new TaskCenterError(gate.code ?? "conflict", gate.reason ?? "task is blocked by a dependency gate", 409);
       if (task.executions.some((execution: any) => execution?.outcome === "queued" || execution?.outcome === "running")) {
         throw new TaskCenterError("conflict", "a task can only have one queued or running execution", 409);
       }
       const previous = options.resumeFrom === undefined ? undefined
         : task.executions.find((execution: any) => execution?.id === options.resumeFrom) as Record<string, any> | undefined;
       if (options.resumeFrom !== undefined && previous === undefined) throw new TaskCenterError("not-found", "resume execution not found", 404);
+      const last = task.executions.at(-1);
+      const sourceId = options.retryFrom ?? options.resumeFrom;
+      if (sourceId !== undefined && last?.id !== sourceId) throw new TaskCenterError("conflict", "只能重试或续跑最近一次执行", 409);
+      const groupId = options.autoRetry ? last?.groupId : options.groupId;
+      if (options.autoRetry && groupId) {
+        const group = readExecutionGroups(draft).find((row) => row.id === groupId);
+        if (!group || group.paused || group.cancelledAt !== undefined || group.finishedAt !== undefined) {
+          throw new TaskCenterError("conflict", "执行组已暂停或结束，已停止自动重试", 409);
+        }
+      }
+      if (task.claimedBy && task.claimedBy !== previous?.sessionId) throw new TaskCenterError("conflict", "请先释放其他会话的认领", 409);
+      if (last) delete last.nextRetryAt;
       const attempt = task.executions.length + 1;
       const continuationRound = Number(previous?.continuationRound ?? 0) + (options.resumeFrom === undefined ? 0 : 1);
       const executionId = `e_${randomUUID().replaceAll("-", "").slice(0, 14)}`;
       task.executions.push({
         id: executionId, outcome: "queued", attempt, continuationRound,
+        ...(groupId ? { groupId } : {}),
+        ...(options.scheduled ? { scheduled: true } : {}),
         queuedAt: now, createdAt: now,
         sessionId: previous?.sessionId, resumeSessionId: previous?.sessionId,
         model: task.model ?? null, presetId: task.presetId ?? null, permission: task.permission ?? null,
@@ -219,6 +249,11 @@ export class ExecutionEngine {
       const task = snapshot.tasks.find((candidate: TaskV3) => candidate.id === taskId) as TaskV3 | undefined;
       const record = task?.executions.find((execution: any) => execution?.id === executionId) as Record<string, any> | undefined;
       if (task === undefined || record === undefined) { this.#active.delete(executionId); return; }
+      const gate = gateBlock(snapshot.tasks, task, record.scheduled ? "scheduled" : task.status === "in_review" ? "review" : "manual", snapshot.settings);
+      if (!gate.allowed || task.trashedAt !== undefined || task.blocked || !["todo", "in_progress", "in_review"].includes(task.status)
+        || (task.claimedBy && task.claimedBy !== record.resumeSessionId)) {
+        throw new Error(gate.reason ?? "任务已不可执行");
+      }
       if (this.supervisor !== undefined) {
         const acquired = await this.supervisor.acquire(executionId);
         if (!acquired) throw new Error("execution lease is held by another instance");
@@ -253,6 +288,7 @@ export class ExecutionEngine {
         });
       }
       let worktreeInfo: Record<string, unknown> | undefined;
+      let isolatedRoot: string | undefined;
       if (this.#gitIsolation !== undefined && task.isolation === "worktree") {
         const workspacePath = this.#workspacePath(task);
         if (workspacePath === undefined) {
@@ -263,6 +299,7 @@ export class ExecutionEngine {
               && Array.isArray((task as unknown as { repos?: unknown }).repos) && ((task as unknown as { repos?: unknown[] }).repos?.length ?? 0) > 0;
             const prepared = await this.#gitIsolation.prepare(task, { workspacePath, reuse: isContinuation || hasPreparedWorktree });
             if (prepared.note !== undefined && prepared.fields !== undefined) {
+              isolatedRoot = prepared.root;
               prompt = `${prompt}\n\n${prepared.note}`;
               worktreeInfo = { ...prepared.fields };
               await this.service.store.mutate("execution.worktree_prepare", (draft: any) => {
@@ -283,10 +320,21 @@ export class ExecutionEngine {
       }
       let handle: ExecutionHandle;
       try {
+        if (!this.#active.has(executionId)) { await this.#releaseLease(executionId); return; }
+        if (record.groupId) {
+          const group = readExecutionGroups(this.service.snapshot()).find((row) => row.id === record.groupId);
+          if (!group || group.cancelledAt !== undefined || group.finishedAt !== undefined || group.paused) {
+            throw new Error("执行组已暂停或结束，未启动会话。请核对后手动重试。");
+          }
+        }
+        if (record.groupId && task.isolation === "worktree" && !isolatedRoot) {
+          throw new Error(`执行组无法准备隔离目录：${worktreeInfo?.degraded ?? "worktree unavailable"}`);
+        }
         const settings = readUnifiedSettings(this.service.snapshot() as any);
         const resolvedModel = resolveExecutionModel(task, settings.model);
         const dispatchTask: TaskV3 = {
           ...task,
+          ...(isolatedRoot ? { workspacePath: isolatedRoot } : {}),
           ...(resolvedModel !== undefined ? { model: resolvedModel } : {}),
           ...(task.permission === undefined ? { permission: settings.defaultPermission } : {}),
         };
@@ -303,8 +351,10 @@ export class ExecutionEngine {
         void this.#pump();
         return;
       }
+      // The session may already be producing output while the running record is persisted.
+      void handle.completion.catch(() => {});
       const now = this.#now();
-      await this.service.store.mutate("execution.running", (draft: any) => {
+      const running = await this.service.store.mutate("execution.running", (draft: any) => {
         const target = draft.tasks.find((candidate: TaskV3) => candidate.id === taskId) as TaskV3 | undefined;
         const execution = target?.executions.find((candidate: any) => candidate?.id === executionId) as Record<string, any> | undefined;
         if (target === undefined || execution === undefined || execution.outcome !== "queued") return;
@@ -313,15 +363,28 @@ export class ExecutionEngine {
         execution.startedAt = now;
         execution.lastActivityAt = now;
         if (worktreeInfo !== undefined) execution.worktree = worktreeInfo;
-        if (target.status === "todo" && !target.lockedFields.includes("status")) {
+        if ((target.status === "todo" || target.status === "in_review") && !target.lockedFields.includes("status")) {
           transitionTask(target, "in_progress", "agent", now);
         }
+        target.waitingForHuman = false;
+        delete target.waitingReason;
         target.claimedBy = handle.sessionId;
         target.claimedAt = now;
         target.updatedAt = now;
+        return true;
+      }).catch(async (error) => {
+        try { await handle.cancel?.(); } catch { /* preserve the write failure */ }
+        throw error;
       });
       const active = this.#active.get(executionId);
-      if (active !== undefined) active.handle = handle;
+      if (!active || !running.result) {
+        await handle.cancel?.();
+        await this.#releaseLease(executionId);
+        this.#active.delete(executionId);
+        void this.#pump();
+        return;
+      }
+      active.handle = handle;
       void handle.completion.then((completion) => this.#settle(executionId, taskId, completion), (error) => {
         void this.#settle(executionId, taskId, { ok: false, error: error instanceof Error ? error.message : String(error) });
       });
@@ -412,13 +475,22 @@ export class ExecutionEngine {
     const fire = (): void => {
       this.#pendingRetryTimers.delete(executionId);
       void this.service.store.mutate("execution.retry_due", (draft: any) => {
-        const execution = draft.tasks.flatMap((task: any) => task.executions ?? []).find((row: any) => row?.id === executionId);
+        const task = draft.tasks.find((candidate: TaskV3) => candidate.executions.at(-1)?.id === executionId);
+        const execution = task?.executions.at(-1);
         if (execution === undefined || execution.outcome !== "failed" || typeof execution.nextRetryAt !== "number") return false;
         delete execution.nextRetryAt;
-        return true;
+        if (execution.groupId) {
+          const group = readExecutionGroups(draft).find((row) => row.id === execution.groupId);
+          if (!group || group.paused || group.cancelledAt !== undefined || group.finishedAt !== undefined) {
+            task.waitingForHuman = true;
+            task.waitingReason = "执行组已暂停或结束，请核对后手动重试。";
+            return false;
+          }
+        }
+        return task.id;
       }).then((mutation) => {
         if (!mutation.result) return;
-        return action === "retry" ? this.retry(executionId) : this.resume(executionId);
+        return this.startTask(mutation.result, { autoRetry: true, ...(action === "retry" ? { retryFrom: executionId } : { resumeFrom: executionId }) });
       }).catch(() => { /* conflict/permission: leave the failed record for human retry */ });
     };
     const cancel = this.#scheduleTimer(fire, Math.max(0, delayMs));
@@ -443,10 +515,7 @@ export class ExecutionEngine {
     let cancelled = false;
     if (index >= 0) { this.#queue.splice(index, 1); cancelled = true; }
     const active = this.#active.get(executionId);
-    if (active !== undefined) {
-      cancelled = true;
-      try { await active.handle?.cancel?.(); } catch { /* the settlement still has to be recorded */ }
-    }
+    if (active !== undefined) cancelled = true;
     await this.service.store.mutate("execution.stopped", (draft: any) => {
       const task = draft.tasks.find((candidate: TaskV3) => candidate.executions?.some((execution: any) => execution?.id === executionId));
       const execution = task?.executions.find((candidate: any) => candidate?.id === executionId) as Record<string, any> | undefined;
@@ -458,6 +527,7 @@ export class ExecutionEngine {
       task.updatedAt = this.#now();
       cancelled = true;
     });
+    try { await active?.handle?.cancel?.(); } catch { /* persisted cancellation wins over late completion */ }
     await this.#releaseLease(executionId);
     this.#active.delete(executionId);
     void this.#pump();
@@ -473,7 +543,7 @@ export class ExecutionEngine {
     if (!["failed", "interrupted", "canceled"].includes(String(previous.outcome))) {
       throw new TaskCenterError("conflict", "only failed, interrupted or canceled executions can be retried", 409);
     }
-    return this.startTask(task.id);
+    return this.startTask(task.id, { retryFrom: executionId });
   }
 
   /** Continue from a previous execution session (same session when possible). */

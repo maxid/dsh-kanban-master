@@ -15,6 +15,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { pauseRestoredWork } from "./group-selection.js";
 
 import type { TaskV3 } from "../shared/task-v3.js";
 import {
@@ -214,8 +215,12 @@ export class LedgerStore {
   async restoreBackup(backupFile: string): Promise<TaskLedgerV3> {
     const run = this.#queue.then(async () => {
       const before = await this.load();
+      if (before.tasks.some((task) => task.executions.some((run) => run.outcome === "queued" || run.outcome === "running"))) {
+        throw new LedgerFormatError("execution-active", "请先停止正在排队或执行的任务，再恢复备份");
+      }
       const parsed = parseLedgerV3(JSON.parse(await fsp.readFile(backupFile, "utf8")));
       const restored: TaskLedgerV3 = { ...structuredClone(parsed), revision: before.revision + 1 };
+      pauseRestoredWork(restored);
       await this.#writeBackup(before, "restore");
       await atomicWriteText(this.filePath, JSON.stringify(restored, null, 2) + "\n");
       this.#state = restored;

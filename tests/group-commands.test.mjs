@@ -6,6 +6,8 @@ import path from "node:path";
 
 import { LedgerStore } from "../lib/host/ledger-store.js";
 import { TaskCenterService } from "../lib/host/task-center.js";
+import { ExecutionEngine } from "../lib/host/execution.js";
+import { startGroupRunner } from "../lib/host/group-runner.js";
 
 async function setup(t) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "kanban-groupcmd-"));
@@ -16,6 +18,49 @@ async function setup(t) {
   const b = (await service.dispatch("task.create", { title: "B", status: "todo" })).data;
   return { service, a, b };
 }
+
+test("preview and confirmed group execution share dependency order and reject stale plans", async (t) => {
+  const { service, a, b } = await setup(t);
+  const started = [];
+  const engine = new ExecutionEngine({ service, backend: { async start({ task }) {
+    started.push(task.title);
+    return { sessionId: task.id, completion: Promise.resolve({ ok: true }) };
+  } } });
+  service.executionEngine = engine;
+  const dispose = startGroupRunner(service, engine);
+  t.after(dispose);
+  await service.dispatch("task.update", { id: a.id, ifVersion: 1, patch: { blockedBy: [b.id] } });
+  for (const fields of [{ blocked: true }, { waitingForHuman: true }, { workspaceId: "elsewhere" }, { execution: { mode: "scheduled", runAt: 100 } }]) {
+    await service.dispatch("task.create", { title: "Excluded", status: "todo", ...fields });
+  }
+  const payload = { title: "Serial", policy: "serial", workspaceId: "inbox", run: true };
+  const preview = async () => (await service.dispatch("group.preview", payload)).data;
+  const confirmed = await preview();
+  assert.deepEqual(confirmed.map((row) => row.id), [b.id, a.id]);
+  await service.dispatch("task.update", { id: b.id, ifVersion: 1, patch: { title: "B2" } });
+  await assert.rejects(service.dispatch("group.create", { ...payload, confirmed }), { code: "conflict" });
+  assert.deepEqual(started, []);
+  const { data } = await service.dispatch("group.create", { ...payload, confirmed: await preview() });
+  assert.ok(data.startedAt);
+  const deadline = Date.now() + 4000;
+  while (!service.snapshot().settings.executionGroups[0].finishedAt && Date.now() < deadline) await new Promise((resolve) => setImmediate(resolve));
+  await engine.waitForIdle();
+  assert.ok(service.snapshot().settings.executionGroups[0].finishedAt);
+  assert.deepEqual(started, ["B2", "A"]);
+});
+
+test("changing a task after confirmation prevents unattended execution even if its new version is supplied", async (t) => {
+  const { service, a } = await setup(t);
+  const engine = new ExecutionEngine({ service, backend: { start: () => assert.fail("must not dispatch") } });
+  service.executionEngine = engine;
+  const payload = { title: "Pending", policy: "parallel", workspaceId: "inbox", run: true };
+  const confirmed = (await service.dispatch("group.preview", payload)).data;
+  const group = (await service.dispatch("group.create", { ...payload, confirmed })).data;
+  await service.dispatch("task.update", { id: a.id, ifVersion: a.version, patch: { prompt: "different work" } });
+  const [plan] = (await service.dispatch("group.plan", {})).data;
+  assert.deepEqual(plan.blocked[0], { taskId: a.id, reason: "task_changed" });
+  await assert.rejects(engine.startTask(a.id, { groupId: group.id, ifVersion: a.version + 1 }), { code: "conflict" });
+});
 
 test("group.create persists an execution group in ledger settings; group.update/cancel and plan work", async (t) => {
   const { service, a, b } = await setup(t);

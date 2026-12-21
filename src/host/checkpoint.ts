@@ -63,7 +63,8 @@ export function deriveCheckpoint(task: TaskV3, source: CheckpointSource = {}): R
 }
 
 export function hasNoRemainingWork(checkpoint: RunCheckpoint): boolean {
-  return checkpoint.checklist.length > 0 && checkpoint.pendingChecklist.length === 0 && checkpoint.nextSteps.length === 0;
+  return !checkpoint.lastRejectionReason && checkpoint.checklist.length > 0
+    && checkpoint.pendingChecklist.length === 0 && checkpoint.nextSteps.length === 0;
 }
 
 export function buildHandoffMessage(task: TaskV3, checkpoint: RunCheckpoint, context: { runId: string; attempt: number }): string {
@@ -84,7 +85,7 @@ export function buildHandoffMessage(task: TaskV3, checkpoint: RunCheckpoint, con
   else if (checkpoint.branch) lines.push(`分支: ${checkpoint.branch}`);
   if (checkpoint.diffSummary) lines.push(`diff 摘要: ${checkpoint.diffSummary}`);
   if (checkpoint.lastError) lines.push(`最后错误: ${checkpoint.lastError}`);
-  if (checkpoint.lastRejectionReason) lines.push(`验收退回原因: ${checkpoint.lastRejectionReason}`);
+  if (checkpoint.lastRejectionReason) lines.push(`验收退回原因: ${checkpoint.lastRejectionReason}（即使清单已勾完，也要先处理退回意见并重新验证）`);
   if (checkpoint.recentComments.length) lines.push(`最近评论: ${checkpoint.recentComments.map((comment) => `${comment.author}: ${comment.body}`).join(" | ")}`);
   if (checkpoint.nextSteps.length) lines.push(`下一步: ${checkpoint.nextSteps.join("；")}`);
   if (checkpoint.lastSeq !== undefined || checkpoint.lastTurn !== undefined) lines.push(`断点: seq ${checkpoint.lastSeq ?? "?"} · turn ${checkpoint.lastTurn ?? "?"}${checkpoint.turnEndReason ? ` · ${checkpoint.turnEndReason}` : ""}`);

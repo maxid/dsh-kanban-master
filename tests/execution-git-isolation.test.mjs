@@ -76,6 +76,7 @@ test("worktree isolation prepares a mirror worktree, injects it into the prompt 
   const request = backend.requests[0];
   const worktreePath = path.join(dir, ".dsh-worktrees", task.id);
   assert.ok(fs.existsSync(worktreePath), "the worktree directory must exist before the backend starts");
+  assert.equal(request.task.workspacePath, worktreePath, "the session must actually start inside the isolated tree");
   assert.match(request.prompt, new RegExp(worktreePath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   assert.match(request.prompt, /implement the change/);
 

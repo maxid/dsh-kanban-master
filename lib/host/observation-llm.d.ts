@@ -4,7 +4,7 @@
  * fallback) whenever the service, model selection, or a valid JSON reply is
  * missing — it never throws to the scan loop.
  */
-import type { ObservedSession, ObservationProposal } from "./observation.js";
+import { type ObservedSession, type ObservationProposal } from "./observation.js";
 export interface LlmStreamChunk {
     type?: string;
     text?: string;
@@ -37,4 +37,4 @@ export interface ObservationLlmOptions {
     timeoutMs?: number;
 }
 export declare function sessionDigest(session: ObservedSession): string;
-export declare function createObservationLlm(options: ObservationLlmOptions): (session: ObservedSession) => Promise<ObservationProposal | undefined>;
+export declare function createObservationLlm(options: ObservationLlmOptions): (session: ObservedSession, signal?: AbortSignal) => Promise<ObservationProposal | undefined>;

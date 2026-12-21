@@ -1,11 +1,34 @@
 import type { ExecutionBackend, ExecutionCompletion, ExecutionStartRequest } from "./execution.js";
+import type { TaskModelRef } from "../shared/task-v3.js";
 export interface DshAgentLike {
     id: string;
-    followup(message: any): void;
+    status?: "idle" | "running";
+    model?: {
+        select(model: TaskModelRef): void;
+    };
+    followup(message: {
+        id: string;
+        role: "user";
+        content: {
+            type: "text";
+            text: string;
+        }[];
+        source: {
+            kind: "user";
+        };
+    }): void;
     whenIdle(): Promise<void>;
-    cancel?(cause: any, options?: any): void;
+    cancel?(cause: {
+        kind: "user";
+    }): void;
     session?: {
-        snapshotEvents(fromSeq?: any, toSeqExclusive?: any): readonly any[];
+        readonly seq?: number;
+        readonly header?: {
+            cwd?: string;
+            agentPreset?: string;
+        };
+        readEvents?(fromSeq?: number): Promise<readonly any[]>;
+        snapshotEvents?(fromSeq?: number): readonly any[];
     };
 }
 export interface DshAgentHandleLike {
@@ -34,34 +57,35 @@ export interface DshGoalsLike {
     create(agent: DshAgentLike, request: {
         objective: string;
         maxGoalRounds?: number;
-    }): unknown;
+    }): DshGoalViewLike;
     get?(agent: DshAgentLike): DshGoalViewLike | undefined;
     clear?(agent: DshAgentLike, ref: {
         id: string;
         revision: number;
     }): unknown;
+    disarm?(agent: DshAgentLike): unknown;
 }
 export interface DshExecutionBackendOptions {
     agents: DshAgentsLike;
+    /** Resolve optional Cordis services from the injecting context at dispatch time. */
+    getService?: (name: string) => unknown;
     goals?: DshGoalsLike | (() => DshGoalsLike | undefined);
     goalMaxRounds?: number;
     goalPollMs?: number;
     goalIdleGraceMs?: number;
     newSessionId?: () => string;
     cwdForTask?: (task: ExecutionStartRequest["task"]) => string | undefined;
-    /** Best-effort hook: apply the task's execution permission to the created/resumed session. */
-    applyPermission?: (sessionId: string, permission: string) => void;
+    /** Apply the permission before dispatch. A rejected policy must not start work. */
+    applyPermission?: (sessionId: string, permission: string) => void | Promise<void>;
+    attachSession?: (task: ExecutionStartRequest["task"], sessionId: string) => Promise<void>;
 }
-/**
- * Wait for a goal-armed session to finish. The goal-round driver queues the
- * next autonomous round when the agent is idle; keep waiting until the goal is
- * terminal (or no longer armed). Returns undefined when the caller should fall
- * back to the ordinary turn/end classification.
- */
+/** A completed turn is not a completed goal: the driver may still be between rounds. */
 export declare function waitForGoalCompletion(agent: DshAgentLike, goals: DshGoalsLike, options?: {
     pollMs?: number;
     idleGraceMs?: number;
-}): Promise<ExecutionCompletion | undefined>;
+    goalId?: string;
+    cancelled?: () => boolean;
+}): Promise<ExecutionCompletion>;
 /** Read the last recorded turn/end into an ExecutionCompletion. */
 export declare function completionFromSessionEvents(events: readonly any[]): ExecutionCompletion;
 export declare function createDshExecutionBackend(options: DshExecutionBackendOptions): ExecutionBackend;

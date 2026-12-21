@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- 看板按工作区预览并确认串行/并行执行，按依赖顺序派发。维护页显示阻塞原因并可暂停、继续或取消后续调度。旧规划不会自动启动，导入和备份恢复不会重放旧执行。
+- 建卡和编辑共用依赖、定时与执行配置，按工作区和权限默认值初始化；补齐退回重做、清单验收、回收站恢复及失效编辑保护。
+- DSH 执行使用宿主模型、实际挂载的 preset 和会话权限；隔离任务使用准备好的 worktree。取消、Goal 停滞和历史成功事件不再误报成功。
+- 按工作区扫描 SQLite/v4 会话，增量去重并保留手动修改。AI 研判默认关闭，需独立启用；扫描支持取消、规则回退，空增量不再反复轮换备份。
+
 - 泳道工作区分组对齐 taskboard：分组容器 flex column gap 6 + 分区分隔虚线；组头 sticky 置顶（不透明叠层背景）、padding 3px 6px、圆角 6、字号 11.5/600、gap 5；SVG 折叠箭头（12×12，展开旋转 90°）+ 文件夹图标（12×12，opacity .8）；名称 flex:1 省略号；计数胶囊 10px/500、padding 0.5px 5px、圆角 10；组内卡片 gap 8 去 margin。
 - 任务标题取消粗体：卡片标题（`.km-card h3`）、详情标题（`.km-drawer h2`）与列表标题统一 `font-weight:400`，层级改由字号与颜色区分；截图已重生成。
 - 任务详情宽度自适应：`.km-drawer` 显式 `width:100%; align-self:stretch` 跟随容器/窗口缩放；以 `.km-drawer` 自身为 CSS container（`container:km-drawer / inline-size`），≤760px 时内容双栏折为单栏，≤520px 时头部按钮单独一行、评论输入框与按钮纵向堆叠（嵌入式侧栏同样生效）。

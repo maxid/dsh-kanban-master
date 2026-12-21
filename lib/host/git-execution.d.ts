@@ -7,6 +7,8 @@ export interface GitIsolationFields {
     repos: Array<Record<string, unknown>>;
 }
 export interface GitIsolationPrepareResult {
+    /** Actual working directory for a newly created DSH session. */
+    root?: string;
     /** Text appended to the execution prompt when isolation is active. */
     note?: string;
     fields?: GitIsolationFields;

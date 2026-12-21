@@ -4,7 +4,7 @@
  * fallback) whenever the service, model selection, or a valid JSON reply is
  * missing — it never throws to the scan loop.
  */
-import type { ObservedSession, ObservationProposal } from "./observation.js";
+import { redactSecrets, type ObservedSession, type ObservationProposal } from "./observation.js";
 
 export interface LlmStreamChunk {
   type?: string;
@@ -65,7 +65,7 @@ export function sessionDigest(session: ObservedSession): string {
     lines.push("待办:");
     for (const todo of session.todos.slice(0, 30)) lines.push(`- [${todo.done ? "x" : " "}] ${todo.text.slice(0, 300)}`);
   }
-  return lines.join("\n");
+  return redactSecrets(lines.join("\n"));
 }
 
 function parseJsonObject(text: string): Record<string, unknown> | undefined {
@@ -85,12 +85,14 @@ function parseJsonObject(text: string): Record<string, unknown> | undefined {
 
 export function createObservationLlm(
   options: ObservationLlmOptions,
-): (session: ObservedSession) => Promise<ObservationProposal | undefined> {
-  return async (session) => {
+): (session: ObservedSession, signal?: AbortSignal) => Promise<ObservationProposal | undefined> {
+  return async (session, signal) => {
+    if (signal?.aborted) return undefined;
     let service: LlmStreamLike | undefined;
     try { service = options.llm(); } catch { return undefined; }
     if (service === undefined || service === null || typeof service.stream !== "function") return undefined;
-    const route = parseModelSetting(options.model());
+    let route: ReturnType<typeof parseModelSetting>;
+    try { route = parseModelSetting(options.model()); } catch { return undefined; }
     if (route === undefined) return undefined;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 60_000);
@@ -101,18 +103,18 @@ export function createObservationLlm(
         system: SYSTEM_PROMPT,
         messages: [{ role: "user", content: [{ type: "text", text: sessionDigest(session) }] }],
         maxTokens: options.maxTokens ?? 1200,
-        signal: controller.signal,
+        signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
       });
       let text = "";
       for await (const chunk of stream) {
         if (chunk === null || typeof chunk !== "object") continue;
         if (chunk.type === "text-delta" && typeof chunk.text === "string") text += chunk.text;
         if (chunk.type === "finish") {
-          if (chunk.reason?.kind !== "stop") return undefined;
-          break;
+          if (chunk.reason?.kind !== "stop" || controller.signal.aborted || signal?.aborted) return undefined;
+          return parseJsonObject(text) as ObservationProposal | undefined;
         }
       }
-      return parseJsonObject(text) as ObservationProposal | undefined;
+      return undefined;
     } catch {
       return undefined;
     } finally {

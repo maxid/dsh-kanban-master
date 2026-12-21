@@ -16,6 +16,10 @@ export interface ExecutionGroup {
     createdAt: number;
     updatedAt: number;
     cancelledAt?: number;
+    /** Absent on planning-only groups. A finished run must never reopen when a card returns to todo. */
+    startedAt?: number;
+    finishedAt?: number;
+    confirmedWork?: Record<string, string>;
 }
 export interface GroupPlanInput {
     groups: ExecutionGroup[];
@@ -24,6 +28,7 @@ export interface GroupPlanInput {
     defaultParallelMax?: number;
     workspaceMaxConcurrency?: number;
     modelMaxConcurrency?: Record<string, number>;
+    dependencyGateOn?: GroupGateOn;
 }
 export interface GroupPlan {
     groupId: string;
@@ -53,5 +58,7 @@ export declare function removeTaskFromGroups(groups: ExecutionGroup[], taskId: s
     groups: ExecutionGroup[];
     changed: number;
 };
+/** Blocking/unblocking may change version without changing what the user agreed to run. */
+export declare function workFingerprint(task: TaskV3): string;
 export declare function planGroupGroup(input: GroupPlanInput, group: ExecutionGroup): GroupPlan;
 export declare function planGroups(input: GroupPlanInput): GroupPlan[];

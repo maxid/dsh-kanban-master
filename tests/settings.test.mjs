@@ -20,6 +20,8 @@ async function setup(t) {
 
 test("settings defaults work for legacy ledgers without a unified block and invalid fields fall back", () => {
   assert.deepEqual(readUnifiedSettings({ settings: {} }), DEFAULT_UNIFIED_SETTINGS);
+  assert.equal(readUnifiedSettings({ settings: { unified: { model: "p/m", aiBudget: 10 } } }).aiEnabled, false);
+  assert.throws(() => applySettingsPatch(DEFAULT_UNIFIED_SETTINGS, { aiEnabled: "yes" }), /aiEnabled/);
   assert.deepEqual(readUnifiedSettings({ settings: { taskboard: { old: true }, unified: { maxConcurrent: 99, locale: "fr", model: "m" } } }),
     { ...DEFAULT_UNIFIED_SETTINGS, model: "m" }, "legacy namespaces intact; only valid unified values used");
   assert.throws(() => applySettingsPatch(DEFAULT_UNIFIED_SETTINGS, { maxConcurrent: 0 }), /maxConcurrent/);

@@ -2,31 +2,15 @@
 
 `src/host/dsh-execution-backend.ts` 实现 `ExecutionBackend`，直接使用 DSH 的 `ctx.agents`（来自 `@deepseek-ai/dsh-agent`）：
 
-- `start(request)`：有 `resumeSessionId` 时先调 `agents.resume({resumeSessionId, agentOptions})`；失败回退到 `agents.create({sessionId: randomUUID(), meta:{cwd, agentPreset?}, agentOptions})`。
-  - `agentOptions` 来自 `task.model.{provider,model,reasoningEffort}`；`meta.cwd` 取 `task.workspacePath`（或 options.cwdForTask）；`task.presetId` 时放 `meta.agentPreset`。
-  - `agent.followup({content:[{type:'text',text:request.prompt}],source:{kind:'user'}})`。
-  - `completion = agent.whenIdle()` 后读取 `agent.session.snapshotEvents()` 最后一条 `turn/end`，`completionFromSessionEvents` 映射：
-    - completed → `{ok:true}`；
-    - error → `{ok:false,error: "<code>: <message>"}`（含 429 等）；
-    - max-tokens → 含 "max-tokens" 的失败；aborted(user/disposed/…) → 对应文案；无 turn/end → 失败。
-  - 完成/异常都尝试 `handle.dispose()`（finally）。
-  - `cancel` → `agent.cancel({kind:"user"})`；`isAlive(sessionId)` → `agents.get(sessionId) !== undefined`。
-- `src/index.ts`：`ctx.inject(["agents"], …)` 时创建 `createDshExecutionBackend({agents})` + `ExecutionEngine({service, backend, maxConcurrent:3})`，设置 `service.executionEngine`，并调用 `engine.reconcile()`（接回 queued、对失联 running 置 interrupted）。没有 `agents` 时什么都不做（安全降级）；在 effect dispose 时清除 `service.executionEngine`。
-- 这使 `execution.start/stop/retry/resume` 与 UI 的执行按钮在真实 DSH 宿主中有了可用的 backend 路径；仍不会自动接 RunSupervisor/retry policy 等模块。
+- `src/index.ts` 注入 `agents` 后装配执行引擎、租约、重试、定时器及执行组。无 `agents` 时不能派发。启动对账后恢复队列、重试计时和已确认的执行组。
+- 任务指定模型优先，其次是统一设置中的 `provider/model` 和 DSH 的 `agentDefaultModel`。恢复会话时，显式指定模型可覆盖原记录。
+- 从 `agentPresets.resolve` 获取 preset，创建和恢复时通过 `setup` 实际挂载。向 Goal 或 followup 传递提示之前，宿主通过 `permissionPresets.set` 设置会话权限，失败则终止。
+- 普通会话使用工作区根目录并尝试 `attachSession`。成功准备的隔离任务使用 worktree 作为 cwd；DSH 要求注册根目录与 cwd 一致，这类会话应从任务详情按 ID 打开。组内隔离准备失败时不回退到原目录；单任务保留原有非 Git 降级行为。
+- 续跑时检查已有会话的 cwd 和 preset；不兼容或不可恢复时用交接提示新建会话。完成、启动异常和取消都释放所持有的句柄。
 
 ## 测试
 
-`tests/dsh-execution-backend.test.mjs` 5 项：事件结果映射；create/followup/cancel/isAlive/完成/dispose；resume 优先 & resume 失败回退 create；fake-agents 的 Engine 端到端（execution.start→in_review→accept→done；error outcome→failed+waitingForHuman+reason 含 429）。
-`tests/task-center-api.test.mjs` 的 host entry 测试更新了 agents 注入分支（无 agents 时安全降级）。
-`npm test` 115/115。
-
-## 仍未验证/限制
-
-- **没有在真实 DSH 宿主上实际跑一次带模型的 execution**：fake agents 只验证接口调用形状；真实模型/provider/权限/preset 可用性和 `turn/end` 事件细节尚未在运行中的隔离宿主验证。`ctx.inject(["agents"])` 与真正的 `ctx.agents` 回调也在测试中用的是结构 stub（host-entry stub 无 agents）。
-- Agent preset/permission 实际策略未被 backend 强制执行/验证；仅把 presetId 放入 meta，permission 字段未映射到 DSH 的审批/权限系统。
-- 取消后 completion 会以 `{ok:false,error:"user cancelled"}` resolve；ExecutionEngine 的 stop 已先把 outcome 置 canceled，settle 会忽略，但真实宿主仍应确认。
-- RunSupervisor lease/heartbeat、retry policy、checkpoint 还没有接入这条新路径。
-- `agents.resume` 失败一律回退新会话；没有区分上下文满/会话不可用，也没有验证新会话是否收到 INT-312 handoff prompt。
+`tests/dsh-execution-backend.test.mjs` 使用模拟 agents、goals 和宿主服务，覆盖创建、恢复、权限、挂载、取消与结果判定。真实 provider 成功回复及其权限边界仍需本机验收。
 
 
 ## 隔离真实宿主尝试（2026-12-20）
@@ -36,8 +20,7 @@
 ## Goal 自动执行（INT-322）
 
 - `createDshExecutionBackend` 新选项 `goals`（service 或 getter；index 通过 `agentCtx.get("goals")` 取 DSH `ctx.goals`）。
-- 启动：若 goals 可用，先 `goals.get(agent)`：若已有非 complete goal 且可 clear，则 `goals.clear(agent,{id,revision})`；随后 `goals.create(agent,{objective: request.prompt, maxGoalRounds:20})` **不再调用 `agent.followup`**，让 dsh-goal-round-driver 自动授予后续 round。goals 不可用/创建失败时回退旧 followup 路径。
-- 完成：`waitForGoalCompletion(agent, goals,{pollMs,idleGraceMs})` 在每个 `agent.whenIdle()` 后读 goal；`complete`→`{ok:true}`；`blocked`→error `goal blocked: <code> — <message>`；`paused/其它`→error；active armed 则等待下一轮；active disarmed 或 10s 无进展→返回 undefined，交给 `completionFromSessionEvents` 旧逻辑分类。
+- 启动：优先 `goals.create(agent,{objective: request.prompt, maxGoalRounds:20})`。没有可用 Goal 服务或创建失败且没有已激活的 Goal 时，仅发送一次带 id 和 role 的 `followup`。
+- 完成：只检查此次派发之后的事件。使用 Goal 时必须是同一个 Goal 达到 `complete` 且本次没有失败轮次；暂停、阻塞、失去目标、解除激活或空闲期间长期无进展均按失败处理。普通 followup 则按本次 `turn/end` 判定。
+- 停止：先落账取消，再解除本次 Goal 的自动续轮并取消 agent；迟到的成功不能覆盖用户取消。
 - options：`goalMaxRounds` (默认20)、`goalPollMs` (100)、`goalIdleGraceMs` (10000)。
-- 测试 `tests/dsh-execution-backend.test.mjs` 第6项：已有 paused goal 被 clear → create(objective=prompt,max20)、followup 不调用；active 时 completion 不提前完成；goal 变 complete 后 completion `{ok:true}`、dispose=1。另 Chrome 测会话链接/执行按钮 primary 通过；npm test 152 tests/151 pass/1 skip。
-- 注意：未在真实会话中实际点「立即执行」触发模型 goal 多轮（仅 fake goals 单元测试；`ctx.goals` 经 cordis_inspect 确认存在）；若宿主无 goal-round-driver，active armed 在 10s 无进展会回退 last turn/end（没有 turn/end 则 failed），不会有 followup 兜底。需要实测。

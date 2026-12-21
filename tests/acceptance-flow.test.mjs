@@ -42,6 +42,58 @@ async function toReview(service, id) {
   return moved.revision;
 }
 
+test("moving to done uses the acceptance guard and resumes rejected work even with a full checklist", async (t) => {
+  const { service } = await setup(t);
+  const { id } = (await service.dispatch("task.create", { title: "Review me", status: "todo" })).data;
+  await toReview(service, id);
+  await assert.rejects(service.dispatch("task.move", { id, ifVersion: 4, to: "done" }), { code: "unchecked-checklist" });
+  await service.store.mutateTask(id, 4, "seed", (task) => {
+    for (const item of task.checklist) item.checked = true;
+    task.executions.push({ id: "first", outcome: "succeeded", sessionId: "s" });
+  });
+  await service.dispatch("task.reject", { id, ifVersion: 4, reason: "Fix broken login" });
+  const requests = [];
+  const engine = new ExecutionEngine({ service, backend: { async start(request) {
+    requests.push(request);
+    return { sessionId: "s", completion: Promise.resolve({ ok: true }) };
+  } } });
+  await engine.resume("first");
+  await engine.waitForIdle();
+  assert.match(requests[0].prompt, /Fix broken login/);
+  const task = (await service.getTask(id)).data;
+  assert.equal(task.status, "in_review");
+  const accepted = (await service.dispatch("task.move", { id, ifVersion: task.version, to: "done" })).data;
+  assert.equal(accepted.review.acceptedBy, "user");
+  assert.equal(accepted.review.requiresHuman, false);
+  await assert.rejects(engine.startTask(id), { code: "conflict" });
+});
+
+test("blocked, claimed or trashed cards cannot be executed; active jobs cannot be deleted or released", async (t) => {
+  const { service } = await setup(t);
+  const backend = fakeBackend();
+  const engine = new ExecutionEngine({ service, backend });
+  const make = async (title, extra) => (await service.dispatch("task.create", { title, status: "todo", ...extra })).data;
+  const blocked = await make("blocked", { blocked: true });
+  const held = await make("held");
+  const trashed = await make("trash");
+  await service.dispatch("task.claim", { id: held.id, workspaceId: held.workspaceId, ifVersion: 1, sessionId: "other" });
+  await service.dispatch("task.delete", { id: trashed.id, ifVersion: 1 });
+  for (const row of [blocked, held, trashed]) await assert.rejects(engine.startTask(row.id), { code: "conflict" });
+  assert.equal(backend.requests.length, 0);
+  const active = await make("active", { checklist: ["Check the build"], acceptanceCriteria: "no errors" });
+  await engine.startTask(active.id);
+  await until(async () => (await service.getTask(active.id)).data.status === "in_progress");
+  assert.ok(backend.requests[0].prompt.includes(active.id));
+  assert.match(backend.requests[0].prompt, /Check the build/);
+  assert.match(backend.requests[0].prompt, /no errors/);
+  const running = (await service.getTask(active.id)).data;
+  for (const op of ["task.delete", "task.release", "task.move"]) {
+    await assert.rejects(service.dispatch(op, { id: active.id, ifVersion: running.version, to: "todo" }), { code: "conflict" });
+  }
+  backend.handles[0].resolve({ ok: true });
+  await engine.waitForIdle();
+});
+
 test("accept is human-only, needs explicit unchecked confirmation, writes audit + report link, and reject feeds the next prompt", async (t) => {
   const { service } = await setup(t);
   const task = (await service.dispatch("task.create", { title: "Acceptance flow", status: "todo" })).data;

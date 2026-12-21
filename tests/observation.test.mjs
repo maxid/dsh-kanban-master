@@ -51,6 +51,27 @@ function writeV4(home, id, spec) {
   return file;
 }
 
+test("workspace scans scope both model input and incremental cache counts", async (t) => {
+  const home = makeHome(t);
+  const service = new TaskCenterService({ store: new LedgerStore({ filePath: path.join(home, "ledger.json") }) });
+  fs.writeFileSync(path.join(home, "storages", "workspace.json"), JSON.stringify({
+    tables: { workspaces: { a: { path: "/proj/a", sessionIds: ["one"] }, b: { path: "/proj/b", sessionIds: ["two"] } } },
+  }));
+  writeV4(home, "one", { messages: ["Update the frontend"] });
+  writeV4(home, "two", { messages: ["Update the backend"] });
+  const calls = [];
+  service.observationRunner = createObservationRunner(service, { dshHome: home, aiEnabled: true, llm: (session) => { calls.push(session.id); } });
+  const scan = async (workspaceId) => (await service.dispatch("observation.scan.start", { workspaceId })).data;
+  assert.equal((await scan("b")).created, 1);
+  assert.deepEqual(calls, ["two"]);
+  assert.equal(service.snapshot().tasks[0].workspaceId, "b");
+  assert.equal((await scan("a")).created, 1);
+  const cached = await scan("a");
+  assert.equal(cached.total, 1);
+  assert.equal(cached.skipped, 1);
+  assert.deepEqual(calls, ["two", "one"]);
+});
+
 function writeSqlite(home, id, spec) {
   const directory = path.join(home, "sessions", ".segments");
   fs.mkdirSync(directory, { recursive: true });
@@ -280,4 +301,166 @@ test("the TaskCenter service command runner exposes observation scan and cancel"
   assert.equal(service.snapshot().tasks[0].primarySessionId, "sess-cmd");
   const cancel = await service.dispatch("observation.scan.cancel", {});
   assert.deepEqual(cancel.data, { cancelling: false });
+});
+
+function writeLog(home, id, rows, compressed = true) {
+  const dir = path.join(home, "sessions", "ws", id);
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, "session.v4.jsonl" + (compressed ? ".zstd" : ""));
+  const lines = rows.map((row) => Buffer.from(JSON.stringify(row) + "\n"));
+  fs.writeFileSync(file, Buffer.concat(compressed ? lines.map((line) => zstdCompressSync(line)) : lines));
+  return file;
+}
+
+test("DSH append frames, latest todo snapshot, owner title and new evidence survive incremental scans", async (t) => {
+  const home = makeHome(t);
+  const file = writeLog(home, "frames", [
+    { type: "session", version: 4, id: "frames", cwd: "/proj/a" },
+    { type: "session/title", seq: 1, data: { title: "用户标题", source: { kind: "user" } } },
+    { type: "session/title", seq: 2, data: { title: "provider", source: { kind: "provider" } } },
+    ...Array.from({ length: 6 }, (_, n) => ({ type: "user/message", seq: n + 3, data: { content: `输入 ${n}` } })),
+    { type: "todo/write", seq: 9, data: { todos: [{ content: "test", status: "pending" }] } },
+    { type: "todo/write", seq: 10, data: { todos: [{ content: "test", status: "completed" }] } },
+  ]);
+  const service = await makeService(home);
+  const options = { dshHome: home };
+  assert.equal((await runObservationScan(service, options)).created, 1);
+  const first = service.snapshot().tasks[0];
+  assert.equal(first.title, "用户标题");
+  assert.equal(first.progress, 100);
+  assert.equal(first.subtasks.length, 1);
+  assert.deepEqual(first.nextSteps, []);
+  const revision = service.snapshot().revision;
+  assert.equal((await runObservationScan(service, options)).skipped, 1);
+  assert.equal(service.snapshot().revision, revision, "idle timer must not rotate ledger backups");
+  assert.equal((await runObservationScan(service, { ...options, mode: "full" })).updated, 0);
+  assert.equal(service.snapshot().tasks[0].version, first.version);
+  fs.appendFileSync(file, zstdCompressSync(JSON.stringify({
+    type: "user/message", seq: 11, time: TIME + 10, data: { content: "追加需求" },
+  }) + "\n"));
+  assert.equal((await runObservationScan(service, options)).updated, 1);
+  const updated = service.snapshot().tasks[0];
+  assert.equal(updated.sessions[0].seqEnd, 11);
+  assert.equal(updated.lastActivityAt, TIME + 10);
+  assert.equal(updated.evidence.at(-1).text, "追加需求");
+});
+
+test("only owner work reaches AI: exclude delegated, synthetic, inherited and incomplete messages", async (t) => {
+  const home = makeHome(t);
+  const user = (content, kind = "user") => ({ type: "user/message", data: { content, source: { kind } } });
+  const log = (id, header, ...rows) => writeLog(home, id, [{ type: "session", data: { id, ...header } }, ...rows]);
+  log("sub", { origin: "subagent" }, user("delegation"));
+  log("deep", { delegationDepth: 1 }, user("worker"));
+  log("marker", {}, user("[dsh-mnemon:delegated review]\nmaintenance"));
+  log("sync", { title: "title only" }, user("schedule", "schedule"), user("wake", "goal"), user("agent", "agent-message"));
+  log("fork", { isSeeded: true, origin: "side", parentSession: "root" }, user("parent work"),
+    { type: "session/end-seed", data: { inherited: true } }, user("<system-reminder>hidden</system-reminder>new work"));
+  log("copy", { isSeeded: true }, user("uncommitted branch"));
+  log("child", {}, user("team work"));
+  const projections = path.join(home, "storages", "session_projcache", "sessions");
+  fs.mkdirSync(projections, { recursive: true });
+  fs.writeFileSync(path.join(projections, "fork.json"), JSON.stringify({
+    record: { rows: { agentTeam: { val: { members: [{ id: "child" }] } } } },
+  }));
+  const file = writeLog(home, "tail", [{ type: "session", id: "tail" }], false);
+  fs.appendFileSync(file, JSON.stringify(user("not yet committed")));
+  const service = await makeService(home);
+  const inputs = [];
+  const options = { dshHome: home, llm: (s) => { inputs.push(...s.userMessages.map((m) => m.text)); } };
+  assert.equal((await runObservationScan(service, options)).created, 1);
+  assert.deepEqual(inputs, ["new work"]);
+  fs.appendFileSync(file, "\n");
+  assert.equal((await runObservationScan(service, options)).created, 1);
+  assert.deepEqual(inputs, ["new work", "not yet committed"]);
+});
+
+test("trashed, ignored, suppressed and legacy execution sessions are skipped before AI, including full scans", async (t) => {
+  const home = makeHome(t);
+  writeV4(home, "trash", { messages: ["original"] });
+  const service = await makeService(home);
+  await runObservationScan(service, { dshHome: home });
+  const task = service.snapshot().tasks[0];
+  await service.dispatch("task.delete", { id: task.id, ifVersion: task.version });
+  await service.store.mutate("fixture", (draft) => {
+    draft.ignoredSessions = ["ignored"];
+    draft.suppressedSessions = ["suppressed"];
+  });
+  fs.writeFileSync(path.join(home, "dsh-taskboard.json"), JSON.stringify({
+    schemaVersion: 1, tasks: [{ execution: { reuseSessionId: "legacy" } }],
+  }));
+  for (const id of ["ignored", "suppressed", "trash", "legacy"]) writeV4(home, id, { messages: ["do not send"] });
+  const report = await runObservationScan(service, { dshHome: home, mode: "full", llm: () => ({ title: "unexpected" }) });
+  assert.equal(report.skipped, 4);
+  assert.equal(report.aiCalls, 0);
+  assert.equal(service.snapshot().tasks.length, 1);
+  assert.ok(service.snapshot().tasks[0].trashedAt);
+});
+
+test("scanning supplements execution cards without replacing manual content or a user's in-flight edits", async (t) => {
+  const home = makeHome(t);
+  const service = await makeService(home);
+  await service.dispatch("task.create", { title: "manual", description: "owned", execution: { mode: "claim", reuseSessionId: "exec" } });
+  writeV4(home, "exec", { messages: ["execution prompt"] });
+  writeV4(home, "auto", { messages: ["original"] });
+  await runObservationScan(service, { dshHome: home });
+  const [manual, auto] = service.snapshot().tasks;
+  assert.equal(manual.title, "manual");
+  assert.equal(manual.description, "owned");
+  assert.equal(manual.sessions[0].id, "exec");
+  writeV4(home, "auto", { messages: ["original", "new"] });
+  await runObservationScan(service, { dshHome: home, llm: async () => {
+    await service.dispatch("task.update", { id: auto.id, ifVersion: auto.version, patch: { title: "mine" } });
+    return { title: "model", description: "updated" };
+  } });
+  assert.equal(service.snapshot().tasks[1].title, "mine");
+  assert.equal(service.snapshot().tasks[1].description, "updated");
+  await runObservationScan(service, { dshHome: home, mode: "full" });
+  assert.equal(service.snapshot().tasks[1].title, "mine");
+});
+
+test("SQLite head replacement is visible at unchanged event count/time; cold heads shadow old JSONL", async (t) => {
+  const home = makeHome(t);
+  writeV4(home, "sql", { messages: ["obsolete"] });
+  const file = writeSqlite(home, "sql", { messages: ["original"] });
+  const db = new DatabaseSync(file);
+  t.after(() => db.close());
+  db.exec(`UPDATE session_events SET seq=seq-2;
+    CREATE TABLE cold_segments(segment_id INTEGER);
+    CREATE VIEW session_heads AS SELECT *, 'head-'||head_segment_id AS head_segment_uuid,
+      (SELECT count(*) FROM session_events e WHERE e.session_id=s.session_id) AS event_count FROM sessions s;
+    CREATE VIEW session_summary AS SELECT session_id, max(time) AS last_event_time FROM session_events GROUP BY session_id;`);
+  const service = await makeService(home);
+  const options = { dshHome: home };
+  assert.equal((await runObservationScan(service, options)).created, 1);
+  assert.equal(service.snapshot().tasks[0].title, "original");
+  db.exec("UPDATE sessions SET head_segment_id=2");
+  db.prepare("UPDATE session_events SET codec=0,data=? WHERE type='user/message'").run(JSON.stringify({ content: "replacement" }));
+  assert.equal((await runObservationScan(service, { ...options, llm: () => ({ progress: 55 }) })).updated, 1);
+  assert.equal(service.snapshot().tasks[0].title, "replacement");
+  assert.equal(service.snapshot().tasks[0].progress, 55);
+  db.exec("INSERT INTO cold_segments VALUES (2)");
+  assert.equal(discoverSessionSources(home).sessions.length, 0);
+});
+
+test("a stale answer is retried on the next scan; bad model fields cannot break other cards or invent evidence", async (t) => {
+  const home = makeHome(t);
+  const service = await makeService(home);
+  writeV4(home, "a", { messages: ["old input"] });
+  writeV4(home, "b", { title: "password=private123", messages: ["source B"] });
+  const report = await runObservationScan(service, {
+    dshHome: home, llm: (session) => {
+      if (session.id === "a") {
+        writeV4(home, "a", { messages: ["replacement input"] });
+        return { title: "stale" };
+      }
+      return { title: {}, progress: 300, nextSteps: "oops", evidence: [{ quote: "not in this session" }] };
+    },
+  });
+  assert.equal(report.state, "done");
+  assert.equal(report.created, 1);
+  assert.equal(report.aiFallbacks, 1);
+  assert.equal(service.snapshot().tasks[0].evidence[0].quote, "source B");
+  assert.doesNotMatch(JSON.stringify(service.snapshot()), /private123|stale/);
+  assert.equal((await runObservationScan(service, { dshHome: home })).created, 1);
+  assert.equal(service.snapshot().tasks[1].title, "replacement input");
 });

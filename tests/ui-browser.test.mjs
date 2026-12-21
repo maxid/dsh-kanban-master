@@ -530,12 +530,15 @@ test("Chrome: maintenance view exposes a strict settings panel that persists via
   assert.equal(fixture.service.snapshot().settings.unified.maxConcurrent, 5);
 });
 
-test("Chrome: serial/parallel execution groups are created for a chosen workspace, with no card checkboxes", async (t) => {
+test("Chrome: workspace execution previews only eligible tasks and requires confirmation before dispatch", async (t) => {
   const fixture = await startFixture(t, [
     { id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" },
     { id: "ws-other", title: "Other Workspace", path: "/Users/demo/other" },
   ]);
   const other = (await fixture.service.dispatch("task.create", { title: "Other ws task", workspaceId: "ws-other", status: "todo" })).data;
+  fixture.service.executionEngine = new ExecutionEngine({ service: fixture.service, backend: {
+    async start() { return { sessionId: "test-group", completion: Promise.resolve({ ok: true }) }; },
+  } });
   const browser = await launch(t);
   if (browser === null) return;
   t.after(() => browser.close());
@@ -550,6 +553,11 @@ test("Chrome: serial/parallel execution groups are created for a chosen workspac
   await bar.waitFor();
   await bar.getByLabel("执行组工作区").selectOption("ws-ui");
   await bar.locator('[data-action="group-serial"]').click();
+  const preview = page.getByRole("dialog", { name: "核对执行组" });
+  await preview.waitFor();
+  assert.doesNotMatch(await preview.innerText(), /Other ws task|Theta scheduled/);
+  assert.equal(fixture.service.snapshot().settings.executionGroups?.length ?? 0, 0);
+  await preview.getByRole("button", { name: "确认执行" }).click();
   for (let i = 0; i < 200; i += 1) {
     const groups = fixture.service.snapshot().settings?.executionGroups ?? [];
     if (groups.length === 1) break;
@@ -559,12 +567,14 @@ test("Chrome: serial/parallel execution groups are created for a chosen workspac
   assert.equal(groups.length, 1);
   assert.equal(groups[0].policy, "serial");
   assert.equal(groups[0].workspaceId, "ws-ui");
-  const wsUiIds = fixture.service.snapshot().tasks.filter((task) => task.workspaceId === "ws-ui" && task.trashedAt === undefined && !["canceled", "archived"].includes(task.status)).map((task) => task.id);
+  assert.ok(groups[0].startedAt);
+  const wsUiIds = fixture.service.snapshot().tasks.filter((task) => task.workspaceId === "ws-ui" && !task.trashedAt && task.status === "todo" && task.execution?.mode !== "scheduled").map((task) => task.id);
   assert.deepEqual(groups[0].taskIds, wsUiIds);
   assert.equal(groups[0].taskIds.includes(other.id), false, "group must not include tasks from another workspace");
 
   await bar.getByLabel("执行组工作区").selectOption("ws-other");
   await bar.locator('[data-action="group-parallel"]').click();
+  await preview.getByRole("button", { name: "确认执行" }).click();
   for (let i = 0; i < 200; i += 1) {
     const next = fixture.service.snapshot().settings?.executionGroups ?? [];
     if (next.length === 2) break;
@@ -581,6 +591,11 @@ test("Chrome: serial/parallel execution groups are created for a chosen workspac
   const text = await page.locator('[data-section="groups"]').innerText();
   assert.match(text, /串行/);
   assert.match(text, /并行/);
+  const entry = page.locator(`[data-group-id="${groups[1].id}"]`);
+  await entry.getByText("暂停调度").click();
+  await entry.getByText("继续调度").waitFor();
+  await entry.getByText("取消后续调度").click();
+  await entry.getByText(/已取消/).waitFor();
 });
 
 test("Chrome: unified UI screenshot capture (set KM_CAPTURE_UI_SCREENSHOTS=1)", async (t) => {
@@ -709,6 +724,54 @@ test("Chrome: new-task dialog can create a planning (backlog) task with workspac
   const columnDialog = page.getByRole("dialog", { name: "新建任务" });
   await columnDialog.waitFor();
   assert.equal(await columnDialog.getByLabel("初始状态").inputValue(), "backlog");
+});
+
+test("Chrome: project scan, scoped task defaults, prerequisites, scheduling and recycle bin recovery", async (t) => {
+  const fixture = await startFixture(t, [{ id: "other", title: "Other workspace" }, { id: "ws-ui", title: "UI workspace" }]);
+  await fixture.service.dispatch("settings.update", { patch: { defaultPermission: "read-only", defaultIsolation: "worktree" } });
+  const scans = [];
+  fixture.service.observationRunner = {
+    async start(mode, workspaceId) {
+      scans.push({ mode, workspaceId });
+      return { state: "done", created: 1, updated: 0, total: 1, processed: 1, skipped: 0 };
+    },
+  };
+  const browser = await launch(t);
+  if (!browser) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  page.setDefaultTimeout(5000);
+  await page.goto(fixture.base + "/?view=projects");
+  const project = page.locator("li.km-row").filter({ hasText: "UI workspace" });
+  await project.getByText("扫描此工作区").click();
+  await page.getByText(/扫描完成：新增 1/).waitFor();
+  assert.deepEqual(scans, [{ mode: "incremental", workspaceId: "ws-ui" }]);
+  await project.getByText("UI workspace").click();
+  await page.locator('[data-action="new-task"]').click();
+  const dialog = page.getByRole("dialog", { name: "新建任务" });
+  assert.equal(await dialog.getByLabel("任务工作区").inputValue(), "ws-ui");
+  assert.equal(await dialog.getByLabel("执行权限").inputValue(), "read-only");
+  assert.equal(await dialog.getByLabel("隔离方式").inputValue(), "worktree");
+  await dialog.getByLabel("任务标题").fill("Scheduled dependent");
+  await dialog.getByLabel("初始状态").selectOption("todo");
+  await dialog.getByLabel("添加前置任务").selectOption("t-ui-todo");
+  await dialog.getByLabel("编辑 cron").fill("0 9 * * 1-5");
+  await dialog.getByRole("button", { name: "创建任务" }).click();
+  await page.getByRole("button", { name: "Scheduled dependent", exact: true }).click();
+  const row = fixture.service.snapshot().tasks.find((task) => task.title === "Scheduled dependent");
+  assert.equal(row.workspaceId, "ws-ui");
+  assert.deepEqual(row.blockedBy, ["t-ui-todo"]);
+  assert.equal(row.execution.cron, "0 9 * * 1-5");
+  await page.getByText("移入回收站").click();
+  await page.getByText("恢复任务").waitFor();
+  await page.reload();
+  await page.getByRole("tab", { name: "维护" }).click();
+  await page.locator('[data-section="trash"]').getByText("Scheduled dependent").click();
+  assert.ok(await page.getByText("编辑任务").isDisabled());
+  await page.getByText("恢复任务").click();
+  await page.getByText("已从回收站恢复任务。").waitFor();
+  assert.equal((await fixture.service.getTask(row.id)).data.trashedAt, undefined);
 });
 
 test("Chrome: maintenance import/export panel downloads JSON+CSV and merges a legacy taskboard ledger", async (t) => {

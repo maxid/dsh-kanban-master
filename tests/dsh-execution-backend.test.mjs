@@ -8,6 +8,7 @@ import { completionFromSessionEvents, createDshExecutionBackend } from "../lib/h
 import { ExecutionEngine } from "../lib/host/execution.js";
 import { LedgerStore } from "../lib/host/ledger-store.js";
 import { TaskCenterService } from "../lib/host/task-center.js";
+import { classifyError } from "../lib/host/retry-policy.js";
 
 const task = (overrides = {}) => ({
   schemaVersion: 3, id: "t-dsh", title: "DSH backend task", description: "", prompt: "do the thing", workspaceId: "ws", status: "todo",
@@ -32,8 +33,12 @@ function fakeAgents() {
     async resume(options) { calls.resume.push(options); return handle; },
     get(id) { return id === agent.id ? agent : undefined; },
   };
-  return { agents, calls, resolveIdle: () => resolveIdle?.(), setEvents: (next) => { events = next; } };
+  return { agents, agent, calls, resolveIdle: () => resolveIdle?.(), setEvents: (next) => { events = next; } };
 }
+
+const startRequest = (overrides = {}) => ({
+  task: task(), executionId: "e-test", attempt: 1, continuationRound: 0, prompt: "do the thing", ...overrides,
+});
 
 test("completionFromSessionEvents maps completed, error, max-tokens and aborted", () => {
   assert.deepEqual(completionFromSessionEvents([{ type: "turn/end", data: { reason: { kind: "completed" } } }]), { ok: true });
@@ -43,7 +48,7 @@ test("completionFromSessionEvents maps completed, error, max-tokens and aborted"
   assert.match(completionFromSessionEvents([]).error, /no turn\/end/);
 });
 
-test("backend creates an agent with model/cwd, follows up, reads the turn end, disposes and supports cancel/isAlive", async () => {
+test("backend creates an agent with model/cwd, sends an identified user message, reads the turn end and disposes", async () => {
   const fake = fakeAgents();
   const backend = createDshExecutionBackend({ agents: fake.agents });
   const handle = await backend.start({ task: task(), executionId: "e-1", attempt: 1, continuationRound: 0, prompt: "do the thing" });
@@ -53,10 +58,10 @@ test("backend creates an agent with model/cwd, follows up, reads the turn end, d
   assert.equal(fake.calls.create[0].meta.cwd, "/synthetic/ws");
   assert.equal(fake.calls.create[0].agentOptions.provider, "fixture");
   assert.equal(fake.calls.create[0].agentOptions.reasoningEffort, "high");
-  assert.equal(fake.calls.followup[0].content[0].text, "do the thing");
+  const [message] = fake.calls.followup;
+  assert.ok(typeof message.id === "string" && message.id.length > 0);
+  assert.deepEqual(message, { id: message.id, role: "user", source: { kind: "user" }, content: [{ type: "text", text: "do the thing" }] });
   assert.equal(backend.isAlive("sess-fake-1"), true);
-  handle.cancel();
-  assert.deepEqual(fake.calls.cancel, [{ kind: "user" }]);
   let settled = false;
   const completion = handle.completion.then((value) => { settled = true; return value; });
   fake.resolveIdle();
@@ -67,14 +72,81 @@ test("backend creates an agent with model/cwd, follows up, reads the turn end, d
 test("backend resumes the previous session when possible and falls back to create on resume failure", async () => {
   const fake = fakeAgents();
   const backend = createDshExecutionBackend({ agents: fake.agents });
-  await backend.start({ task: task(), executionId: "e-1", attempt: 1, continuationRound: 0, prompt: "again", resumeSessionId: "sess-old" });
+  const first = await backend.start({ task: task(), executionId: "e-1", attempt: 1, continuationRound: 0, prompt: "again", resumeSessionId: "sess-old" });
   assert.equal(fake.calls.resume.length, 1); assert.equal(fake.calls.resume[0].resumeSessionId, "sess-old"); assert.equal(fake.calls.create.length, 0);
   fake.resolveIdle();
+  await first.completion;
   const failingResume = { ...fake.agents, resume: async () => { throw new Error("session is gone"); }, get: () => undefined };
   const backend2 = createDshExecutionBackend({ agents: failingResume });
-  await backend2.start({ task: task(), executionId: "e-2", attempt: 2, continuationRound: 1, prompt: "new session", resumeSessionId: "sess-old" });
-  await new Promise((resolve) => setTimeout(resolve, 10)); // allow background completion to settle
+  const second = await backend2.start({ task: task(), executionId: "e-2", attempt: 2, continuationRound: 1, prompt: "new session", resumeSessionId: "sess-old" });
+  fake.resolveIdle();
+  assert.deepEqual(await second.completion, { ok: true });
   assert.equal(fake.calls.create.length, 1, "failed resume falls back to a new session");
+  assert.notEqual(fake.calls.followup[0].id, fake.calls.followup[1].id);
+});
+
+test("host defaults supply model and mounted preset; pinned model overrides replay on resume", async () => {
+  const fake = fakeAgents();
+  const calls = [];
+  const defaults = { provider: "host", model: "default", reasoningEffort: "medium" };
+  const services = {
+    agentDefaultModel: { currentSelection() { calls.push("model"); return defaults; } },
+    agentPresets: {
+      async resolve(id) { calls.push(["resolve", id]); return { id: id || "host-preset" }; },
+      async mount(ctx, id) { calls.push(["mount", ctx, id]); },
+    },
+  };
+  fake.agent.model = { select(model) { calls.push(["select", model]); } };
+  for (const op of ["create", "resume"]) {
+    const factory = fake.agents[op];
+    fake.agents[op] = async (options) => {
+      await options.setup(`${op}-scope`, fake.agent);
+      return factory(options);
+    };
+  }
+  const backend = createDshExecutionBackend({ agents: fake.agents, getService: (name) => services[name] });
+  const first = await backend.start(startRequest({ task: task({ model: null, presetId: "" }) }));
+  assert.deepEqual(fake.calls.create[0].agentOptions, defaults);
+  assert.deepEqual(fake.calls.create[0].meta, { cwd: "/synthetic/ws", agentPreset: "host-preset" });
+  assert.ok(calls.some((call) => call[0] === "mount" && call[1] === "create-scope" && call[2] === "host-preset"));
+  fake.resolveIdle();
+  await first.completion;
+  const second = await backend.start(startRequest({ resumeSessionId: "sess-old" }));
+  assert.deepEqual(fake.calls.resume[0].agentOptions, task().model);
+  assert.deepEqual(calls.slice(-3), [["resolve", "standard"], ["mount", "resume-scope", "standard"], ["select", task().model]]);
+  assert.equal(calls.filter((call) => call === "model").length, 1);
+  fake.resolveIdle();
+  await second.completion;
+});
+
+test("resume ignores historical turn ends and cannot run in a previous worktree", async () => {
+  const fake = fakeAgents();
+  const reads = [];
+  fake.agent.session = {
+    seq: 44, header: { cwd: "/synthetic/ws", agentPreset: "standard" },
+    readEvents: async (from) => { reads.push(from); return from === 44 ? [] : [{ type: "turn/end", data: { reason: { kind: "completed" } } }]; },
+  };
+  const backend = createDshExecutionBackend({ agents: fake.agents });
+  const handle = await backend.start(startRequest({ resumeSessionId: "sess-old" }));
+  fake.resolveIdle();
+  assert.match((await handle.completion).error, /no turn\/end/);
+  assert.deepEqual(reads, [44]);
+  fake.agent.session.header.cwd = "/different/worktree";
+  await assert.rejects(fake.calls.resume[0].setup({}, fake.agent), /workspace or preset changed/);
+  const next = await backend.start(startRequest({ resumeSessionId: "sess-old" }));
+  assert.equal(fake.calls.create.length, 1);
+  assert.equal(fake.calls.create[0].meta.cwd, "/synthetic/ws");
+  assert.equal(fake.calls.dispose, 2, "incompatible owned handle released before fallback");
+  fake.resolveIdle();
+  await next.completion;
+});
+
+test("permission setup errors abort before dispatch and release the owned handle", async () => {
+  const fake = fakeAgents();
+  const backend = createDshExecutionBackend({ agents: fake.agents, async applyPermission() { throw new Error("permission denied"); } });
+  await assert.rejects(backend.start(startRequest({ task: task({ permission: "read-only" }) })), /permission denied/);
+  assert.equal(fake.calls.followup.length, 0);
+  assert.equal(fake.calls.dispose, 1);
 });
 
 test("fake-agents Engine end-to-end: execution.start → in_review → done, and error outcome waits for human", async (t) => {
@@ -155,6 +227,78 @@ test("goal-armed backend creates a Goal instead of followup, waits across rounds
   assert.equal(settled, true); assert.equal(fake.calls.dispose, 1);
 });
 
+test("rejected goal falls back to one user prompt only if no armed goal was committed", async () => {
+  for (const committed of [false, true]) {
+    const fake = fakeAgents();
+    let current;
+    const goals = {
+      get: () => current,
+      create() {
+        if (committed) current = { id: "goal-1", phase: "active", activation: "armed" };
+        throw new Error("goal service rejected request");
+      },
+    };
+    const backend = createDshExecutionBackend({ agents: fake.agents, goals });
+    if (committed) {
+      await assert.rejects(backend.start(startRequest()), /goal service rejected/);
+      assert.equal(fake.calls.followup.length, 0);
+    } else {
+      const handle = await backend.start(startRequest());
+      assert.equal(fake.calls.followup.length, 1);
+      assert.equal(fake.calls.followup[0].role, "user");
+      fake.resolveIdle();
+      assert.deepEqual(await handle.completion, { ok: true });
+    }
+    assert.equal(fake.calls.dispose, 1);
+  }
+});
+
+test("idle between goal rounds: cancel disarms the driver and wins over a completed turn", async () => {
+  const fake = fakeAgents();
+  const goal = { id: "goal-1", revision: 1, phase: "active", activation: "armed", roundsStarted: 1 };
+  const goals = {
+    create: () => goal, get: () => goal,
+    disarm() { goal.activation = "disarmed"; },
+  };
+  const backend = createDshExecutionBackend({ agents: fake.agents, goals });
+  const handle = await backend.start(startRequest());
+  handle.cancel();
+  assert.equal(goal.activation, "disarmed");
+  assert.deepEqual(fake.calls.cancel, [{ kind: "user" }]);
+  fake.resolveIdle();
+  assert.deepEqual(await handle.completion, { ok: false, error: "user cancelled" });
+  assert.equal(fake.calls.dispose, 1);
+});
+
+test("goal settlement fails closed on disarm, stalled driver, lost/replaced goal and respects current turn errors", async () => {
+  const goal = { id: "goal-1", revision: 1, phase: "active", activation: "armed", roundsStarted: 1 };
+  for (const [current, reason, expected] of [
+    [{ ...goal, activation: "disarmed" }, "completed", /disarmed/],
+    [goal, "completed", /no progress/],
+    [{ ...goal, roundsStarted: 0 }, "completed", /driver did not start/],
+    [{ ...goal, phase: "paused" }, "completed", /paused/],
+    [undefined, "completed", /missing|cleared/],
+    [{ ...goal, id: "other", phase: "complete" }, "completed", /replaced/],
+    [{ ...goal, activation: "disarmed" }, "max-tokens", /max-tokens/],
+    [{ ...goal, phase: "complete" }, "error", /429/],
+    [{ ...goal, phase: "blocked", blockedReason: { code: "round-limit", message: "Goal reached its configured limit of 20 rounds." } }, "completed", /round-limit/],
+  ]) {
+    const fake = fakeAgents();
+    fake.agent.whenIdle = async () => {};
+    fake.setEvents([{ type: "turn/end", data: { reason: { kind: reason, error: { code: "rate_limit", message: "429" } } } }]);
+    let created = false;
+    const goals = { create() { created = true; return goal; }, get: () => created ? current : undefined };
+    const backend = createDshExecutionBackend({ agents: fake.agents, goals, goalPollMs: 1, goalIdleGraceMs: 3 });
+    const handle = await backend.start(startRequest());
+    const result = await handle.completion;
+    assert.equal(result.ok, false);
+    assert.match(result.error, expected);
+    if (current?.phase === "blocked") assert.equal(classifyError(result.error), "context");
+    assert.equal(fake.calls.followup.length, 0);
+    assert.equal(fake.calls.dispose, 1);
+  }
+});
+
 test("backend applies the task permission to the created session when a hook is provided", async () => {
   const fake = fakeAgents();
   const applied = [];
@@ -173,13 +317,16 @@ test("host entry passes workspace cwd, applies permission and starts the schedul
   const mod = await import("../lib/index.js");
   const fake = fakeAgents();
   const applied = [];
+  const attached = [];
   let service;
   mod.apply({
     logger: { info() {}, warn() {} }, provide: (_name, value) => { service = value; }, effect: () => {},
     inject: (deps, callback) => {
       if (deps[0] === "workspaceRegistry") {
         callback({
-          workspaceRegistry: { get: (id) => (id === "ws-real" ? { id, path: "/synthetic/workspace-root", title: "Real" } : undefined), list: () => [] },
+          workspaceRegistry: { get: (id) => (id === "ws-real" ? {
+            id, path: "/synthetic/workspace-root", title: "Real", attachSession: async (sessionId) => { attached.push(sessionId); },
+          } : undefined), list: () => [] },
           effect: (inner) => { inner(); },
         });
       }
@@ -214,4 +361,5 @@ test("host entry passes workspace cwd, applies permission and starts the schedul
   assert.equal(applied[0].permission, "read-only");
   fake.resolveIdle();
   await service.executionEngine.waitForIdle();
+  assert.deepEqual(attached, ["sess-fake-1"]);
 });

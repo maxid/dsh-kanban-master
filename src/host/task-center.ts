@@ -12,10 +12,13 @@ import { parseCron, parseRunAt, type SchedulerService } from "./scheduler.js";
 import type { GitIsolationCoordinator } from "./git-execution.js";
 import { applySettingsPatch, readUnifiedSettings, DEFAULT_UNIFIED_SETTINGS } from "../shared/settings.js";
 import { resetRetryBudget } from "./retry-policy.js";
-import { cancelGroup, createGroup, planGroups, readExecutionGroups, removeTaskFromGroups, updateGroup, type ExecutionGroup } from "./execution-group.js";
+import { gateBlock, gateSettings } from "../shared/gates.js";
+import { groupCandidates } from "./group-selection.js";
+import { cancelGroup, createGroup, planGroups, readExecutionGroups, removeTaskFromGroups, updateGroup, workFingerprint, type ExecutionGroup } from "./execution-group.js";
 import { TASK_ISOLATIONS, TASK_ORIGINS, TASK_PERMISSIONS, TASK_PRIORITIES, TASK_STATUSES } from "../shared/task-v3.js";
 import {
   TaskDomainError,
+  assertStatusTransition,
   claimTask,
   transitionTask,
   validateBlockedBy,
@@ -69,6 +72,35 @@ function wantsVersionBump(payload: Record<string, unknown>): boolean {
 
 function taskNotFound(id: string): never {
   throw new TaskCenterError("not-found", `task ${id} not found`, 404);
+}
+
+function assertEditable(task: TaskV3, idle = false): void {
+  if (task.trashedAt !== undefined) invalid("请先从回收站恢复任务");
+  if (idle && task.executions.some((run) => run.outcome === "queued" || run.outcome === "running")) {
+    throw new TaskCenterError("conflict", "任务正在排队或执行，请先停止执行", 409);
+  }
+}
+
+function validateExecutionFields(input: Record<string, unknown>): void {
+  if (input.permission !== undefined && !TASK_PERMISSIONS.includes(input.permission as never)) invalid("permission must be read-only | workspace-write | danger-full-access");
+  if (input.isolation !== undefined && !TASK_ISOLATIONS.includes(input.isolation as never)) invalid("isolation must be none | worktree");
+  if (input.presetId !== undefined && (typeof input.presetId !== "string" || input.presetId.length > 100)) invalid("presetId must be a string of at most 100 chars");
+  const model = input.model;
+  if (model != null && (!isRecord(model) || typeof model.provider !== "string" || !model.provider.trim()
+    || typeof model.model !== "string" || !model.model.trim()
+    || (model.reasoningEffort !== undefined && typeof model.reasoningEffort !== "string"))) {
+    invalid("model must be {provider, model, reasoningEffort?} with non-empty strings");
+  }
+  const execution = input.execution;
+  if (execution === undefined) return;
+  if (!isRecord(execution)) invalid("execution must be an object");
+  if (execution.mode !== "claim" && execution.mode !== "scheduled") invalid("execution.mode must be claim | scheduled");
+  if (execution.mode === "scheduled") {
+    if ((execution.cron === undefined) === (execution.runAt === undefined)) invalid("定时任务必须且只能选择 cron 或一次性运行时间");
+    if (execution.cron !== undefined && (typeof execution.cron !== "string" || parseCron(execution.cron) === null)) invalid("execution.cron is not a valid five-field cron");
+    if (execution.runAt !== undefined && parseRunAt(execution.runAt) === null) invalid("execution.runAt must be a timestamp or date string");
+    if (execution.periodicCompletion !== undefined && !["spawn", "rearm"].includes(String(execution.periodicCompletion))) invalid("periodicCompletion must be spawn | rearm");
+  }
 }
 
 export class TaskCenterService {
@@ -137,10 +169,14 @@ export class TaskCenterService {
         case "execution.resume": return await this.#executionResume(payload);
         case "settings.get": return { data: { settings: readUnifiedSettings(this.store.snapshot), defaults: DEFAULT_UNIFIED_SETTINGS }, revision: this.store.snapshot.revision };
         case "settings.update": return await this.#settingsUpdate(payload);
+        case "group.preview": {
+          const rows = groupCandidates(this.store.snapshot, requireString(payload.workspaceId, "workspaceId"));
+          return { data: rows.map(({ id, title, version, isolation, permission }) => ({ id, title, version, isolation, permission })), revision: this.revision };
+        }
         case "group.create": return await this.#groupCreate(payload);
         case "group.update": return await this.#groupUpdate(payload);
         case "group.cancel": return await this.#groupCancel(payload);
-        case "group.plan": return { data: planGroups({ groups: readExecutionGroups(this.store.snapshot), tasks: this.store.snapshot.tasks, globalMaxConcurrency: 3 }), revision: this.store.snapshot.revision };
+        case "group.plan": return { data: planGroups({ groups: readExecutionGroups(this.store.snapshot), tasks: this.store.snapshot.tasks, globalMaxConcurrency: readUnifiedSettings(this.store.snapshot).maxConcurrent }), revision: this.store.snapshot.revision };
         case "task.delete": return await this.#delete(payload);
         case "task.restore": return await this.#restore(payload);
         case "git.merge": return await this.#gitMerge(payload);
@@ -151,7 +187,9 @@ export class TaskCenterService {
           if (this.observationRunner === undefined) {
             throw new TaskCenterError("not-configured", "observation engine is not attached", 501);
           }
-          const report = await this.observationRunner.start(payload.mode === "full" ? "full" : "incremental");
+          if (this.observationRunner.running) throw new TaskCenterError("conflict", "已有会话扫描正在运行", 409);
+          const workspaceId = payload.workspaceId === undefined ? undefined : requireString(payload.workspaceId, "workspaceId");
+          const report = await this.observationRunner.start(payload.mode === "full" ? "full" : "incremental", workspaceId);
           return { data: report, revision: this.store.snapshot.revision };
         }
         case "observation.scan.cancel": {
@@ -175,6 +213,7 @@ export class TaskCenterService {
     options: { actorKind?: ActorKind; sessionId?: string } = {},
   ): Promise<DispatchResult<TaskV3>> {
     const title = requireString(payload.title, "title");
+    validateExecutionFields(payload);
     const status = payload.status === undefined ? "backlog" : payload.status;
     if (status !== "backlog" && status !== "todo") invalid("task.create status must be backlog or todo");
     const priority = payload.priority ?? "P2";
@@ -266,7 +305,7 @@ export class TaskCenterService {
     const unknown = Object.keys(patch).filter((key) => !allowed.has(key));
     if (unknown.length > 0) invalid(`unsupported fields: ${unknown.join(", ")}`);
     if (actorKind !== "user") {
-      const executionFields = ["model", "presetId", "isolation", "execution"].filter((key) => key in patch);
+      const executionFields = ["model", "presetId", "permission", "isolation", "execution"].filter((key) => key in patch);
       if (executionFields.length > 0) invalid(`only the user can edit execution fields: ${executionFields.join(", ")}`);
     }
     if (patch.title !== undefined) requireString(patch.title, "title");
@@ -277,39 +316,20 @@ export class TaskCenterService {
     if (patch.waitingForHuman !== undefined && typeof patch.waitingForHuman !== "boolean") invalid("waitingForHuman must be a boolean");
     if (patch.waitingReason !== undefined && typeof patch.waitingReason !== "string") invalid("waitingReason must be a string");
     if (patch.blocked !== undefined && typeof patch.blocked !== "boolean") invalid("blocked must be a boolean");
-    if (patch.permission !== undefined && !TASK_PERMISSIONS.includes(patch.permission as never)) invalid("permission must be read-only | workspace-write | danger-full-access");
-    if (patch.isolation !== undefined && !TASK_ISOLATIONS.includes(patch.isolation as never)) invalid("isolation must be none | worktree");
-    if (patch.presetId !== undefined && (typeof patch.presetId !== "string" || patch.presetId.length > 100)) invalid("presetId must be a string of at most 100 chars");
-    if (patch.model !== undefined && patch.model !== null) {
-      const model = patch.model as Record<string, unknown>;
-      if (!isRecord(model) || typeof model.provider !== "string" || model.provider.length === 0
-        || typeof model.model !== "string" || model.model.length === 0
-        || (model.reasoningEffort !== undefined && typeof model.reasoningEffort !== "string")) {
-        invalid("model must be {provider, model, reasoningEffort?} with non-empty strings");
-      }
-    }
-    if (patch.execution !== undefined) {
-      if (!isRecord(patch.execution)) invalid("execution must be an object");
-      const execution = patch.execution as Record<string, unknown>;
-      if (execution.mode !== undefined && execution.mode !== "claim" && execution.mode !== "scheduled") invalid("execution.mode must be claim | scheduled");
-      if (execution.mode === "scheduled") {
-        if (execution.cron === undefined && execution.runAt === undefined) invalid("scheduled execution needs cron or runAt");
-        if (execution.cron !== undefined && (typeof execution.cron !== "string" || parseCron(execution.cron) === null)) invalid("execution.cron is not a valid five-field cron");
-        if (execution.runAt !== undefined && parseRunAt(execution.runAt) === null) invalid("execution.runAt must be a timestamp or date string");
-      }
-    }
+    validateExecutionFields(patch);
     const out = await this.store.mutateTask(id, ifVersion, "task.update", (task, draft) => {
+      assertEditable(task, ["execution", "model", "presetId", "isolation", "permission", "blockedBy"].some((key) => key in patch));
       if (Array.isArray(patch.blockedBy)) {
         patch.blockedBy = validateBlockedBy(draft, task.id, patch.blockedBy as string[]);
       } else if (patch.blockedBy !== undefined) {
         invalid("blockedBy must be an array");
       }
       for (const key of allowed) {
-        if (patch[key] !== undefined && !task.lockedFields.includes(key)) {
-          if (actorKind !== "user" && task.lockedFields.includes(key)) continue;
+        if (patch[key] !== undefined && (actorKind === "user" || (!task.lockedFields.includes(key) && key !== "lockedFields"))) {
           (task as unknown as Record<string, unknown>)[key] = patch[key];
         }
       }
+      if (patch.waitingForHuman === false) delete task.waitingReason;
       task.updatedAt = this.#now();
       task.version += 1;
       task.updatedBy = actorKind === "user" ? { kind: "user" } : { kind: "agent", sessionId: payload.sessionId as string | undefined };
@@ -323,8 +343,11 @@ export class TaskCenterService {
     const ifVersion = requireIfVersion(payload);
     const to = payload.to;
     if (typeof to !== "string" || !TASK_STATUSES.includes(to as TaskStatus)) invalid("to must be a Task v3 status");
+    if (to === "done") return this.#accept(payload, actorKind);
     const out = await this.store.mutateTask(id, ifVersion, "task.move", (task) => {
+      assertEditable(task, true);
       transitionTask(task, to as TaskStatus, actorKind, this.#now());
+      if (to !== "in_progress") { delete task.claimedBy; delete task.claimedAt; }
       task.updatedBy = actorKind === "user" ? { kind: "user" } : { kind: "agent", sessionId: payload.sessionId as string | undefined };
       return structuredClone(task);
     });
@@ -336,7 +359,11 @@ export class TaskCenterService {
     const ifVersion = requireIfVersion(payload);
     const sessionId = requireString(payload.sessionId, "sessionId");
     const workspaceId = requireString(payload.workspaceId, "workspaceId");
-    const out = await this.store.mutateTask(id, ifVersion, "task.claim", (task) => {
+    const out = await this.store.mutateTask(id, ifVersion, "task.claim", (task, draft) => {
+      assertEditable(task, true);
+      if (task.blocked) throw new TaskCenterError("conflict", "任务处于阻塞状态", 409);
+      const gate = gateBlock(draft.tasks, task, "agent", draft.settings);
+      if (!gate.allowed) throw new TaskCenterError(gate.code ?? "conflict", gate.reason ?? "blocked", 409);
       claimTask(task, { workspaceId, sessionId, now: this.#now() });
       task.updatedBy = { kind: "agent", sessionId };
       return structuredClone(task);
@@ -349,6 +376,7 @@ export class TaskCenterService {
     const ifVersion = requireIfVersion(payload);
     const body = requireString(payload.body, "body");
     const out = await this.store.mutateTask(id, ifVersion, "task.comment_add", (task) => {
+      assertEditable(task);
       const author: TaskActor = actorKind === "user"
         ? { kind: "user" }
         : { kind: "agent", sessionId: payload.sessionId as string | undefined };
@@ -373,6 +401,7 @@ export class TaskCenterService {
     const action = payload.action;
     if (action !== "add" && action !== "check" && action !== "uncheck") invalid("action must be add | check | uncheck");
     const out = await this.store.mutateTask(id, ifVersion, "task.checklist", (task) => {
+      assertEditable(task);
       if (task.status === "archived") invalid("archived tasks are immutable");
       const checklist = [...(task.checklist ?? [])];
       if (action === "add") {
@@ -411,13 +440,18 @@ export class TaskCenterService {
     const ifVersion = requireIfVersion(payload);
     const confirmUnchecked = payload.confirmUnchecked === true;
     const out = await this.store.mutateTask(id, ifVersion, "task.accept", (task) => {
+      assertEditable(task, true);
+      assertStatusTransition(task.status, "done", actorKind);
       if (task.status === "in_review" && (task.checklist ?? []).some((item) => !item.checked) && !confirmUnchecked) {
         throw new TaskCenterError("unchecked-checklist", "acceptance checklist has unchecked items; pass confirmUnchecked:true to accept anyway", 409);
       }
       transitionTask(task, "done", "user", this.#now());
+      delete task.claimedBy; delete task.claimedAt; delete task.waitingReason;
+      task.waitingForHuman = false;
+      task.attention = null;
       const reportExecution = [...task.executions].reverse().find((execution: any) => execution?.report) as Record<string, any> | undefined;
       task.review = {
-        ...(task.review ?? {}), acceptedAt: this.#now(), acceptedBy: "user",
+        ...(task.review ?? {}), requiresHuman: false, acceptedAt: this.#now(), acceptedBy: "user",
         ...(reportExecution ? { reportExecutionId: reportExecution.id } : {}),
       };
       task.history = [...(task.history ?? []), {
@@ -437,7 +471,10 @@ export class TaskCenterService {
     const reason = requireString(payload.reason, "reason");
     if (reason.length > 4000) invalid("reason must be at most 4000 characters");
     const out = await this.store.mutateTask(id, ifVersion, "task.reject", (task) => {
+      assertEditable(task, true);
+      if (task.status !== "in_review") invalid("只能退回待验收任务");
       transitionTask(task, "in_progress", "user", this.#now());
+      delete task.claimedBy; delete task.claimedAt;
       task.review = { ...(task.review ?? {}), lastRejectionReason: reason, rejectedAt: this.#now(), rejectedBy: "user" };
       task.history = [...(task.history ?? []), { kind: "rejected", by: "user", at: this.#now(), note: reason }];
       task.updatedBy = { kind: "user" };
@@ -497,6 +534,7 @@ export class TaskCenterService {
     const id = requireString(payload.id, "id");
     const ifVersion = requireIfVersion(payload);
     const out = await this.store.mutateTask(id, ifVersion, "task.release", (task) => {
+      assertEditable(task, true);
       if (task.status !== "in_progress" || task.claimedBy === undefined) {
         throw new TaskCenterError("conflict", "task has no active claim to release", 409);
       }
@@ -552,6 +590,29 @@ export class TaskCenterService {
     const title = requireString(payload.title, "title");
     const policy = payload.policy === "parallel" ? "parallel" : payload.policy === "serial" ? "serial" : undefined;
     if (policy === undefined) invalid("group policy must be serial | parallel");
+    if (payload.run === true) {
+      const workspaceId = requireString(payload.workspaceId, "workspaceId");
+      this.#execution(workspaceId);
+      const out = await this.store.mutate("group.start", (draft) => {
+        const rows = groupCandidates(draft, workspaceId);
+        if (!rows.length) invalid("当前工作区没有可执行的待办任务");
+        const confirmed = payload.confirmed;
+        if (!Array.isArray(confirmed) || confirmed.length !== rows.length
+          || rows.some((row, i) => confirmed[i]?.id !== row.id || confirmed[i]?.version !== row.version)) {
+          throw new TaskCenterError("conflict", "待办任务已变化，请重新核对执行列表", 409);
+        }
+        const now = this.#now();
+        const group = createGroup({
+          title, policy, workspaceId, taskIds: rows.map((task) => task.id),
+          gateOn: gateSettings(draft.settings).gateOn, onFailure: "halt",
+        }, now);
+        group.startedAt = now;
+        group.confirmedWork = Object.fromEntries(rows.map((task) => [task.id, workFingerprint(task)]));
+        draft.settings = { ...draft.settings, executionGroups: [...readExecutionGroups(draft), group] };
+        return structuredClone(group);
+      });
+      return { data: out.result, revision: out.revision };
+    }
     let workspaceId: string | undefined;
     let taskIds: unknown;
     if (typeof payload.workspaceId === "string" && payload.workspaceId.length > 0) {
@@ -595,6 +656,10 @@ export class TaskCenterService {
       const groups = readExecutionGroups(draft);
       const existing = groups.find((group) => group.id === id);
       if (existing === undefined) throw new TaskCenterError("not-found", `group ${id} not found`, 404);
+      if (existing.startedAt !== undefined && (Object.keys(patch).some((key) => key !== "paused")
+        || typeof (patch as Record<string, unknown>).paused !== "boolean" || existing.cancelledAt !== undefined || existing.finishedAt !== undefined)) {
+        invalid("已启动的执行组只可暂停或继续，已结束的组不可修改");
+      }
       const next = updateGroup(groups, id, patch as any, this.#now());
       draft.settings = { ...(draft.settings ?? {}), executionGroups: next };
       return structuredClone(next.find((group) => group.id === id)!);
@@ -618,6 +683,7 @@ export class TaskCenterService {
     const id = requireString(payload.id, "id");
     const ifVersion = requireIfVersion(payload);
     const out = await this.store.mutateTask(id, ifVersion, "task.delete", (task) => {
+      assertEditable(task, true);
       task.trashedAt = this.#now();
       task.updatedAt = this.#now();
       task.version += 1;
@@ -636,6 +702,7 @@ export class TaskCenterService {
   }
 
   #gitConfigured(task: TaskV3): { coordinator: GitIsolationCoordinator; workspacePath: string } {
+    assertEditable(task, true);
     if (this.gitIsolation === undefined) throw new TaskCenterError("not-configured", "git isolation is not configured", 501);
     const workspacePath = this.#gitWorkspacePath(task);
     if (workspacePath === undefined) invalid("task workspace path is unavailable");

@@ -61,6 +61,26 @@ test("createObservationLlm rejects non-JSON output and failed stream finishes", 
   assert.equal(await createObservationLlm({ llm: () => failing, model: () => "p/m" })(session), undefined);
 });
 
+test("model input is redacted, cancellation reaches the host, and incomplete streams cannot write proposals", async () => {
+  const abort = new AbortController();
+  let request;
+  const llm = createObservationLlm({ model: () => "p/m", llm: () => ({
+    async *stream(options) {
+      request = options;
+      yield { type: "text-delta", text: '{"title":"partial"}' };
+      abort.abort();
+      yield { type: "finish", reason: { kind: "stop" } };
+    },
+  }) });
+  assert.equal(await llm({ ...session, title: "token=secretvalue" }, abort.signal), undefined);
+  assert.equal(request.signal.aborted, true);
+  assert.doesNotMatch(JSON.stringify(request.messages), /secretvalue/);
+  const partial = createObservationLlm({ model: () => "p/m", llm: () => ({
+    async *stream() { yield { type: "text-delta", text: '{"title":"partial"}' }; },
+  }) });
+  assert.equal(await partial(session), undefined);
+});
+
 test("observation scan accepts dynamic aiEnabled and maxAiCalls functions", async (t) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "kanban-obs-llm-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
@@ -121,7 +141,7 @@ test("host entry wires the observation LLM and an incremental auto scan timer", 
   ];
   fs.writeFileSync(path.join(directory, "session.v4.jsonl.zstd"), zstdCompressSync(Buffer.from(events.map((e) => JSON.stringify(e)).join("\n") + "\n")));
   fs.writeFileSync(path.join(home, "dsh-kanban-master.json"), JSON.stringify({
-    schemaVersion: 3, revision: 0, tasks: [], settings: { unified: { model: "prov/mdl", aiBudget: 5, scanEnabled: true } },
+    schemaVersion: 3, revision: 0, tasks: [], settings: { unified: { model: "prov/mdl", aiEnabled: true, aiBudget: 5, scanEnabled: true } },
   }));
   const mod = await import("../lib/index.js");
   const llmCalls = [];
@@ -136,7 +156,7 @@ test("host entry wires the observation LLM and an incremental auto scan timer", 
   mod.apply({
     logger: { info() {}, warn() {} },
     provide: (_name, value) => { service = value; },
-    effect: () => {},
+    effect: (setup) => { const dispose = setup(); if (dispose) t.after(dispose); },
     get: (name) => (name === "llm" ? llmService : undefined),
     inject: () => {},
   });

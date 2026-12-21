@@ -38,14 +38,16 @@ export interface ObservationProposal {
 }
 export interface ObservationScanOptions {
     dshHome: string;
+    workspaceId?: string;
     mode?: "incremental" | "full";
     signal?: AbortSignal;
     aiEnabled?: boolean | (() => boolean);
     maxAiCalls?: number | (() => number);
-    llm?: (session: ObservedSession) => Promise<ObservationProposal | undefined | null> | ObservationProposal | undefined | null;
+    llm?: (session: ObservedSession, signal?: AbortSignal) => Promise<ObservationProposal | undefined | null> | ObservationProposal | undefined | null;
     now?: () => number;
 }
 export interface ObservationScanReport {
+    workspaceId?: string;
     state: "done" | "cancelled" | "error";
     mode: "incremental" | "full";
     total: number;
@@ -60,7 +62,7 @@ export interface ObservationScanReport {
     errors: string[];
 }
 export declare const redactSecrets: (text: string) => string;
-/** Discover sessions from both DSH source formats. Dedupe by id, SQLite wins. */
+/** Discover both formats without consulting the ledger's incremental cache. */
 export declare function discoverSessionSources(dshHome: string): {
     sessions: ObservedSession[];
     issues: string[];
@@ -72,7 +74,7 @@ export declare function runObservationScan(service: TaskCenterService, options: 
 /** Read the latest observation/scan state from the ledger (no writes). */
 export declare function observationState(service: TaskCenterService): Record<string, unknown> | undefined;
 export interface ObservationRunner {
-    start(mode?: "incremental" | "full"): Promise<ObservationScanReport>;
+    start(mode?: "incremental" | "full", workspaceId?: string): Promise<ObservationScanReport>;
     cancel(): boolean;
     readonly running: boolean;
 }

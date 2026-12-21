@@ -54,6 +54,28 @@ test("cron parsing accepts five fields and computed next times are local-time co
   assert.equal(parseRunAt("nope"), null);
 });
 
+test("invalid schedules fail at creation and blocking a due task keeps the schedule without churning backups", async (t) => {
+  const { service, create } = await setup(t);
+  for (const options of [{ cron: "invalid" }, { runAt: "never" }, {}, { cron: "* * * * *", runAt: 1 }]) {
+    await assert.rejects(create("Bad", { mode: "scheduled", ...options }), { code: "invalid-input" });
+  }
+  const task = await create("Hold", { mode: "scheduled", runAt: 5000 });
+  const block = (blocked, ifVersion) => service.dispatch("task.update", { id: task.id, ifVersion, patch: { blocked } });
+  await block(true, task.version);
+  const rec = recorder();
+  const scheduler = new SchedulerService({ service, dispatch: rec.dispatch });
+  const before = service.revision;
+  await scheduler.tick(4000);
+  assert.equal(service.revision, before);
+  await scheduler.tick(5000);
+  await scheduler.tick(6000);
+  assert.deepEqual(rec.calls, []);
+  assert.equal(service.revision, before + 1);
+  await block(false, task.version + 1);
+  await scheduler.tick(7000);
+  assert.deepEqual(rec.calls, [task.id]);
+});
+
 test("a one-shot runAt fires once when due and is consumed; no duplicate after restart", async (t) => {
   const { service, create } = await setup(t);
   const now = Date.now();

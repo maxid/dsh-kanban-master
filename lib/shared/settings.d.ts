@@ -11,6 +11,7 @@ export interface UnifiedSettings {
     defaultPermission: UnifiedPermission;
     defaultIsolation: UnifiedIsolation;
     scanEnabled: boolean;
+    aiEnabled: boolean;
     aiBudget: number;
     dataPath: string;
     /** Done column renders at most this many cards before "show all" (search ignores the cap). */

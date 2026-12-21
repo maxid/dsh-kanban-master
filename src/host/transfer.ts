@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import { parseLedgerV3 } from "../shared/ledger-v3.js";
 import type { TaskLedgerV3 } from "../shared/ledger-v3.js";
 import type { LedgerStore } from "./ledger-store.js";
+import { pauseRestoredWork } from "./group-selection.js";
+import { readExecutionGroups } from "./execution-group.js";
 
 export const EXPORT_FORMAT = "dsh-kanban-master/export@1";
 export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
@@ -80,16 +82,28 @@ export function previewImport(current: TaskLedgerV3, input: string | unknown, mo
 export async function applyImport(store: LedgerStore, input: string | unknown, mode: "merge" | "replace"): Promise<ImportResult> {
   const parsed = parseImport(input);
   if (!parsed.ok || !parsed.ledger) throw new Error(parsed.error ?? "invalid import");
-  const incomingLedger = parsed.ledger;
+  const incomingLedger = structuredClone(parsed.ledger);
   const before = previewImport(store.snapshot, input, mode);
   if (!before.ok) throw new Error(before.error ?? "invalid import");
-  const currentRevision = store.snapshot.revision;
   const beforeBackups = new Set(await store.listBackups());
   const out = await store.mutate(`import.${mode}`, (draft) => {
+    if (mode === "merge") {
+      const current = new Map(draft.tasks.map((task) => [task.id, task]));
+      incomingLedger.tasks = incomingLedger.tasks.filter((task) => JSON.stringify(current.get(task.id)) !== JSON.stringify(task));
+    }
+    const imported = new Set(incomingLedger.tasks.map((task) => task.id));
+    if (draft.tasks.some((task) => (mode === "replace" || imported.has(task.id)) && task.executions.some((run) => run.outcome === "queued" || run.outcome === "running"))) {
+      throw new Error("请先停止正在排队或执行的任务，再导入台账");
+    }
+    if (mode === "merge" && readExecutionGroups(draft).some((group) => group.startedAt !== undefined &&
+      group.finishedAt === undefined && group.cancelledAt === undefined && group.taskIds.some((id) => imported.has(id)))) {
+      throw new Error("导入会改写已确认的执行组任务，请先取消对应执行组");
+    }
+    pauseRestoredWork(incomingLedger);
     if (mode === "replace") {
-      const incoming = structuredClone(incomingLedger) as any;
+      const currentRevision = draft.revision;
       for (const key of Object.keys(draft)) if (key !== "revision" && key !== "schemaVersion") delete (draft as any)[key];
-      Object.assign(draft, incoming);
+      Object.assign(draft, incomingLedger);
       draft.revision = currentRevision;
     } else {
       const index = new Map(draft.tasks.map((task, i) => [task.id, i]));

@@ -15,6 +15,7 @@ import { createObservationRunner } from "./host/observation.js";
 import { createObservationLlm } from "./host/observation-llm.js";
 import { readUnifiedSettings } from "./shared/settings.js";
 import { ExecutionEngine } from "./host/execution.js";
+import { startGroupRunner } from "./host/group-runner.js";
 import { SchedulerService } from "./host/scheduler.js";
 import { createGitIsolation } from "./host/git-execution.js";
 import type { TaskV3 } from "./shared/task-v3.js";
@@ -97,7 +98,7 @@ export function apply(ctx: HostContext): void {
   service.observationRunner = createObservationRunner(service, {
     dshHome,
     llm: observationLlm,
-    aiEnabled: () => { const settings = readSettings(); return settings !== undefined && settings.aiBudget > 0 && Boolean(settings.model); },
+    aiEnabled: () => { const settings = readSettings(); return settings?.aiEnabled === true && settings.aiBudget > 0 && Boolean(settings.model); },
     maxAiCalls: () => readSettings()?.aiBudget ?? 10,
   });
 
@@ -120,7 +121,7 @@ export function apply(ctx: HostContext): void {
   (scanInterval as unknown as { unref?: () => void }).unref?.();
   const scanInitial = setTimeout(runAutoScan, Math.max(10, Math.min(15_000, scanIntervalMs)));
   (scanInitial as unknown as { unref?: () => void }).unref?.();
-  ctx.effect?.(() => () => { clearInterval(scanInterval); clearTimeout(scanInitial); }, "dsh-kanban-master: observation auto scan");
+  ctx.effect?.(() => () => { clearInterval(scanInterval); clearTimeout(scanInitial); service.observationRunner?.cancel(); }, "dsh-kanban-master: observation auto scan");
 
   // Stable Cordis service for other plugins: reads/subscriptions and dispatch.
   try { ctx.provide?.("taskCenter", service); } catch { ctx.logger?.warn?.("[dsh-kanban-master] taskCenter service unavailable"); }
@@ -128,6 +129,7 @@ export function apply(ctx: HostContext): void {
   ctx.effect?.(() => () => { void service.close(); }, "dsh-kanban-master: service lifetime");
 
   let activeWorkspaces: WorkspaceFace | undefined;
+  let registry: { get(id: string): { path?: string; attachSession?(id: string): Promise<void> } | undefined } | undefined;
   const workspacePathForTask = (task: TaskV3): string | undefined => {
     try {
       const workspacePath = activeWorkspaces?.get(task.workspaceId)?.path;
@@ -138,7 +140,11 @@ export function apply(ctx: HostContext): void {
   service.workspacePathForTask = workspacePathForTask;
   service.gitIsolation = createGitIsolation();
   ctx.inject?.(["workspaceRegistry"], (wsCtx) => {
-    try { activeWorkspaces = workspaceFace(wsCtx.workspaceRegistry); } catch { activeWorkspaces = undefined; }
+    registry = wsCtx.workspaceRegistry as typeof registry;
+    activeWorkspaces = workspaceFace(registry);
+    wsCtx.effect?.(() => () => {
+      if (registry === wsCtx.workspaceRegistry) { registry = undefined; activeWorkspaces = undefined; }
+    }, "dsh-kanban-master: workspace registry");
   });
 
   ctx.inject?.(["tools", "systemPrompt"], (toolCtx) => {
@@ -168,19 +174,28 @@ export function apply(ctx: HostContext): void {
     try {
       const backend = testBackend ? createDeterministicTestExecutionBackend() : createDshExecutionBackend({
         agents: agents as DshAgentsLike,
+        getService: (name) => agentCtx.get?.(name),
         goals: () => {
           try { return (agentCtx as unknown as { get?: (name: string) => unknown }).get?.("goals") as DshGoalsLike | undefined; }
           catch { return undefined; }
         },
-        cwdForTask: (task) => workspacePathForTask(task as TaskV3),
-        applyPermission: (sessionId, permission) => {
-          try {
-            const get = (agentCtx as unknown as { get?: (name: string) => any }).get;
-            const permissionPresets = get?.("permissionPresets");
-            const sessions = get?.("sessions");
-            const session = sessions?.get?.(sessionId);
-            if (session !== undefined && typeof permissionPresets?.set === "function") permissionPresets.set(session, permission);
-          } catch { /* permission application is best effort */ }
+        cwdForTask: (task) => {
+          const root = task.isolation === "worktree" && task.workspacePath ? task.workspacePath : workspacePathForTask(task as TaskV3);
+          if (!root) throw new Error("工作区路径不可用，请检查 DSH 工作区是否仍存在");
+          return root;
+        },
+        attachSession: async (task, sessionId) => {
+          const workspace = registry?.get(task.workspaceId);
+          // DSH only accepts sessions whose cwd matches the registered root exactly.
+          if (task.isolation === "worktree" && task.workspacePath !== workspace?.path) return;
+          await workspace?.attachSession?.(sessionId);
+        },
+        applyPermission: async (sessionId, permission) => {
+          const presets = agentCtx.get?.("permissionPresets") as { set(session: unknown, permission: string): unknown } | undefined;
+          const sessions = agentCtx.get?.("sessions") as { get(id: string): unknown } | undefined;
+          const session = sessions?.get?.(sessionId);
+          if (!session || !presets?.set) throw new Error(`无法应用执行权限 ${permission}，已中止启动`);
+          await presets.set(session, permission);
         },
       });
       const engine = new ExecutionEngine({
@@ -190,17 +205,26 @@ export function apply(ctx: HostContext): void {
       const supervisor = new RunSupervisor({ service, engine, backend });
       engine.supervisor = supervisor;
       service.executionEngine = engine;
-      const scheduler = new SchedulerService({ service, dispatch: (taskId) => engine.startTask(taskId) });
+      const scheduler = new SchedulerService({ service, dispatch: (taskId) => engine.startTask(taskId, { scheduled: true }) });
+      let stopGroups: (() => void) | undefined;
       service.scheduler = scheduler;
       scheduler.start();
       if (typeof agentCtx.effect === "function") {
         agentCtx.effect(() => () => {
+          stopGroups?.();
           scheduler.dispose();
           if (service.scheduler === scheduler) delete service.scheduler;
           if (service.executionEngine === engine) delete service.executionEngine;
         }, "dsh-kanban-master: execution engine");
       }
-      void supervisor.reconcile().then(async () => { try { await engine.reconcile(); } catch { /* queued runs can be retried after host restart */ } try { engine.schedulePendingRetries(); } catch { /* best effort */ } }).catch(() => { /* host recovery is best effort */ });
+      void (async () => {
+        await service.ready();
+        await supervisor.reconcile();
+        await engine.reconcile();
+        if (service.executionEngine !== engine) return;
+        engine.schedulePendingRetries();
+        stopGroups = startGroupRunner(service, engine);
+      })().catch((error) => ctx.logger?.warn?.(`[dsh-kanban-master] execution recovery failed: ${String(error)}`));
     } catch { ctx.logger?.warn?.("[dsh-kanban-master] execution engine wiring failed"); }
   });
 
