@@ -44,3 +44,12 @@
 - **HTTP 路由隔离**：`createTaskCenterRoutes` 新增 `compat?: boolean`（默认 true）。host 入口传 `compat:false`，只注册 `/kanban-master/api`；不抢占旧插件 `/dsh-taskboard`、`/super-kanban/api`。兼容只读路径仍可由直接构造 routes 的 API 测试使用。
 - `index.ts` 不再用旧 taskboard_* 注册；`plugin_manager` 同时启用 dsh-kanban-master 和 dsh-taskboard 后，`kanban_list` 返回新账本（36 todo）且 `taskboard_list` 返回旧账本（36 todo），两者均成功（实机验证）。
 - 新 host 入口测试断言唯一 route `/kanban-master/api`、十个 `kanban_*` 工具名为唯一且 protocol 文本提到 kanban_list；`npm test` 154 tests /153 pass /1 skip。
+
+## 旧任务提示词迁移（INT-327）
+
+本机新账本里的 90 条旧 dsh-taskboard 导入任务，其 `prompt` 仍写了旧工具名 `taskboard_get` / `taskboard_execution_report` 等。新增 `src/host/prompt-migration.ts` 的 `rewriteLegacyTaskPrompt`（只把 `taskboard_`→`kanban_`，保留 `dsh-taskboard` 来源仓库文字），以及 `scripts/migrate-task-prompts.mjs`：
+- 只读 dry-run 默认；`--apply` 才写。
+- 本机执行：41 个 task.prompt、81 处替换；rev 786→787；后台备份 `~/.dsh/dsh-kanban-master.json.before-prompt-migration.bak.json`；no-op 重跑 candidates=0。
+- 旧 `~/.dsh/dsh-taskboard.json` md5 未变；未改 comments/checklists/keyFacts/描述等历史记录。
+- `tests/prompt-migration.test.mjs` 1 项（`dsh-taskboard` 不替换，`taskboard_*`→`kanban_*`），npm test 158 tests/157 pass/1 skip。
+- 注意：还有 9 条 description 中保留旧 `taskboard_`（部分古旧模板）；它们是任务描述/历史说明，不属于本轮 prompt。若需要可另做数据清理。
