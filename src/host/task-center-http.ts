@@ -9,6 +9,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { TaskLedgerV3 } from "../shared/ledger-v3.js";
 import type { TaskV3 } from "../shared/task-v3.js";
+import { blockedByDependency } from "../shared/gates.js";
 import { ownerAdmission, unauthorizedMessage, type OwnerAdmissionConnection } from "./owner-auth.js";
 import { TaskCenterService, taskCenterErrorStatus } from "./task-center.js";
 import { applyImport, exportCsv, exportLedger, previewImport } from "./transfer.js";
@@ -212,6 +213,7 @@ function createMainHandler(service: TaskCenterService, workspaces?: TaskCenterWo
         sendJson(res, 200, {
           ok: true, revision: ledger.revision, ledger, workspaces: workspaceRows(workspaces),
           scanRunning: service.observationRunner?.running === true,
+          dependencyBlocks: blockedByDependency(ledger.tasks, ledger.settings),
           groupPlans: activeGroupPlans(ledger, service.executionEngine?.maxConcurrent),
         });
         return;

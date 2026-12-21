@@ -8,6 +8,10 @@ Try a read-only run in a test workspace with a model configured in DSH. For a wa
 2. Enter “Verify read-only execution” as the title and “Reply only with OK. Do not modify any files.” as the prompt.
 3. Select read-only permission, add “Reply is OK and no files changed” to the checklist and save.
 
+<img src="/screenshots/ui-new-task.png" alt="The new task dialog separates workspace and run settings from the description, prompt and acceptance checklist" width="1280" height="720">
+
+Manual execution is the default. Choose a one-time run or a recurring schedule to run later. Only Todo tasks run automatically. Clicking outside leaves the form open. Press Esc to cancel or Cmd/Ctrl + Enter to create the card.
+
 ## Run and review
 
 Open the card, verify the workspace, model and permissions, then select Run now. Model usage may incur charges. Open the linked session for the reply and check Timeline for start and end times.

@@ -9,6 +9,11 @@ The **Board** groups tasks by status. Open a card to inspect its session and che
 <img class="light-only" src="/screenshots/ui-board-light.png" alt="The light board shows the PNG export task in review" width="1280" height="720">
 <img class="dark-only" src="/screenshots/ui-board-dark.png" alt="The dark board shows the PNG export task in review" width="1280" height="720">
 
+The **Blocked** lane below In progress shows manual blocks and unmet prerequisites. Select **Blocked only** to expand it across the board. Each card appears once and keeps its original status.
+
+- Dragging a card into Blocked marks it without stopping an active session. Select Unblock or drag the card back to its original lane to remove the manual flag.
+- Dependency blocks clear automatically when prerequisites are met. The card returns once both causes are resolved. Waiting for human input remains a separate flag.
+
 ## Projects, List, and Hierarchy: what comes first?
 
 **Projects** shows each workspace’s status distribution. Open its **List** to compare priorities, checklists, and dates. Expand **Hierarchy** to inspect prerequisites. Sharing needs PNG export, and recording the tutorial needs sharing.

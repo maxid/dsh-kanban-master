@@ -35,6 +35,7 @@ window.__ModuleLoader__.load({
       "任务列表": "Task list", "任务": "Tasks", "状态": "Status", "验收清单": "Checklist", "截止日期": "Due date",
       "全部": "All", "执行": "Runs", "评论": "Comments", "交付物": "Deliverables", "改动文件": "Changes", "执行报告": "Reports", "证据": "Evidence",
       "等待人工": "Waiting for you", "已阻塞": "Blocked", "需要关注": "Needs attention", "创建任务": "Created", "更新任务": "Updated",
+      "解除阻塞": "Unblock", "手动阻塞": "Manually blocked", "等待前置": "Waiting on", "没有匹配的阻塞任务。": "No matching blocked tasks.",
       "添加评论": "Comment", "开始执行": "Started", "执行成功": "Succeeded", "执行失败": "Failed", "任务变更": "Changed",
       "会话": "Sessions", "会话更新": "Session updated", "新增产出": "Output added", "新增证据": "Evidence added",
       "停止执行": "Stopped", "执行中断": "Interrupted", "结束执行": "Finished", "状态变更": "Status changed", "计划重试": "Retry scheduled", "编辑任务": "Edit task",
@@ -191,7 +192,7 @@ window.__ModuleLoader__.load({
     .km-cl-note { color:var(--km-muted); }
     .km-actions { display:flex; flex-wrap:wrap; gap:6px; }
     .km-detail-meta { display:flex; flex-wrap:wrap; gap:6px 12px; font-size:12px; color:var(--km-muted); }
-    .km-toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:var(--dsw-alias-bg-overlay,var(--km-ink)); color:var(--dsw-alias-label-primary,var(--km-paper)); border:1px solid var(--km-border); border-radius:8px; padding:8px 14px; z-index:1200; max-width:min(620px,90vw); font-size:12.5px; }
+    .km-toast { position:fixed; pointer-events:none; left:50%; bottom:22px; transform:translateX(-50%); background:var(--dsw-alias-bg-overlay,var(--km-ink)); color:var(--dsw-alias-label-primary,var(--km-paper)); border:1px solid var(--km-border); border-radius:8px; padding:8px 14px; z-index:1200; max-width:min(620px,90vw); font-size:12.5px; }
     .km-loading { padding:42px 8px; font-size:13px; color:var(--km-muted); }
     .km-inline { display:inline-block; margin-left:4px; font-size:12px; }
     :focus-visible { outline:2px solid var(--km-teal); outline-offset:2px; }
@@ -200,9 +201,12 @@ window.__ModuleLoader__.load({
     .km-root.km-embedded .km-head { margin-bottom:8px; padding-bottom:8px; }
     .km-root.km-embedded .km-sub { display:none; }
     .km-root.km-embedded .km-board { grid-template-columns:repeat(2,minmax(170px,1fr)); }
-    .km-header-entry { border:1px solid var(--km-border); background:var(--km-panel); color:inherit; font:inherit; padding:4px 8px; cursor:pointer; border-radius:6px; }
-    .km-float { position:fixed; right:18px; bottom:18px; z-index:900; color:var(--km-ink); font-family:inherit; }
-    .km-float-btn { width:40px; height:40px; border-radius:50%; border:1px solid var(--km-border); background:var(--km-panel); color:var(--km-ink); cursor:pointer; box-shadow:0 2px 10px rgba(0,0,0,.15); font-size:18px; }
+    .km-mark { display:block; flex:none; }
+    .km-header-entry { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--dsw-alias-border-l1,#80808033); background:transparent; color:inherit; font:inherit; padding:4px 8px; cursor:pointer; border-radius:7px; }
+    .km-header-entry:hover { background:var(--dsw-bg-hover,#80808018); }
+    .km-float { position:fixed; right:18px; bottom:18px; z-index:900; color:var(--dsw-alias-label-primary,CanvasText); font-family:inherit; --km-panel:var(--dsw-alias-bg-layer-1,Canvas); --km-border:var(--dsw-alias-border-l1,#80808033); }
+    .km-float-btn { display:grid; place-items:center; width:40px; height:40px; border-radius:13px; border:1px solid #ffffff38; background:#365ced; color:#fff; cursor:pointer; box-shadow:0 3px 10px #20388a33; }
+    .km-float-btn:hover { background:#2848cb; }
     .km-float-card { position:absolute; right:0; bottom:50px; width:240px; background:var(--dsw-alias-bg-overlay,var(--km-panel)); border:1px solid var(--km-border); border-radius:10px; padding:10px 12px; box-shadow:0 8px 24px rgba(0,0,0,.18); }
     .km-float-card h3 { margin:0 0 6px; font-size:14px; font-weight:600; }
     .km-float-card p { margin:3px 0; font-size:11px; color:var(--km-muted); }
@@ -221,6 +225,53 @@ window.__ModuleLoader__.load({
     .km-field input, .km-field select, .km-field textarea { width:100%; font:inherit; color:var(--km-ink); background:var(--km-panel); border:1px solid var(--km-border); border-radius:7px; padding:6px 8px; color-scheme:light dark; }
     .km-field textarea { resize:vertical; min-height:62px; }
     .km-field input:focus, .km-field select:focus, .km-field textarea:focus { border-color:var(--km-teal); outline:2px solid color-mix(in srgb,var(--km-teal) 35%, transparent); outline-offset:1px; }
+    .km-composer { position:fixed; inset:0; margin:auto; padding:0; width:min(1056px,100vw - 40px); max-width:none; max-height:calc(100dvh - 40px); overflow:hidden; box-shadow:0 18px 70px #08112536; }
+    .km-composer::backdrop { background:rgba(17,24,39,.36); }
+    .km-composer form { display:flex; flex-direction:column; max-height:calc(100dvh - 42px); margin:0; }
+    .km-composer-top,.km-composer-foot { display:flex; align-items:center; flex:none; gap:10px; padding:13px 20px; }
+    .km-composer-top { border-bottom:1px solid var(--km-rule); }
+    .km-composer-top h2 { margin:0; font-size:16px; font-weight:650; }
+    .km-composer-top small { color:var(--km-muted); font-size:12px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+    .km-app-tile { display:grid; place-items:center; width:31px; height:31px; border-radius:9px; color:white; background:#365ced; flex:none; }
+    .km-composer-close { display:grid; place-items:center; padding:7px; color:var(--km-muted); background:transparent; border:0; border-radius:7px; cursor:pointer; margin-left:auto; }
+    .km-composer-close:hover { background:var(--km-hover); color:var(--km-ink); }
+    .km-composer-body { min-height:0; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.08fr); gap:20px; padding:18px 20px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+    .km-composer-options,.km-composer-notes { display:flex; flex-direction:column; min-width:0; gap:12px; }
+    .km-composer-options { padding-right:20px; border-right:1px solid var(--km-rule); }
+    .km-composer-pair { display:grid; gap:12px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .km-composer .km-field { min-width:0; color:var(--km-ink); font-weight:550; gap:5px; }
+    .km-composer .km-field :is(input,textarea,select) { font-size:13px; font-weight:400; min-width:0; line-height:1.5; color-scheme:inherit; }
+    .km-composer .km-field :is(input,select) { height:34px; }
+    .km-composer .km-field :is(input,textarea)::placeholder { color:var(--km-faint); }
+    .km-root .km-composer .km-field :is(input,textarea,select):focus-visible { outline:3px solid color-mix(in srgb,var(--km-teal) 15%,transparent); outline-offset:0; }
+    .km-composer .km-actions .km-btn[aria-pressed=true] { color:var(--km-teal); border-color:currentColor; }
+    .km-composer .km-field label { display:grid; min-width:0; gap:5px; grid-template-columns:minmax(0,1fr); }
+    .km-composer .km-field .km-btn { text-align:left; white-space:normal; overflow-wrap:anywhere; }
+    .km-composer-notes .km-field { flex:1; }
+    .km-composer-notes textarea { flex:1; min-height:78px; padding:9px 11px; line-height:1.65; }
+    .km-composer-notes .km-field:nth-child(-n+2) { flex:1.35; }
+    .km-composer .km-field small { color:var(--km-muted); font-weight:400; font-size:11px; }
+    .km-composer em,.km-composer [role=alert] { color:var(--km-red); font-style:normal; }
+    .km-mode-picker { display:flex; gap:3px; background:var(--km-inset); border-radius:9px; padding:3px; }
+    .km-mode-picker button { flex:1; padding:7px 2px; color:var(--km-muted); background:none; border:1px solid transparent; border-radius:7px; cursor:pointer; font:inherit; }
+    .km-mode-picker button[aria-pressed=true] { color:var(--km-teal); background:var(--km-panel); border-color:var(--km-border); box-shadow:0 1px 3px #0000000d; }
+    .km-mode-picker button:hover { color:var(--km-ink); }
+    .km-composer-foot { border-top:1px solid var(--km-rule); font-size:12px; color:var(--km-muted); }
+    .km-composer-foot .km-btn { padding:7px 16px; font-size:13px; color:var(--km-ink); }
+    .km-composer-foot .km-btn-primary { color:white; }
+    .km-composer-hint { margin-right:auto; min-width:0; overflow-wrap:anywhere; }
+    @media (max-width:780px) {
+      .km-composer { width:calc(100vw - 16px); max-height:calc(100dvh - 16px); }
+      .km-composer form { max-height:calc(100dvh - 18px); }
+      .km-composer-body { grid-template-columns:minmax(0,1fr); padding:14px; gap:14px; }
+      .km-composer-options { padding:0; border:0; }
+      .km-composer-top,.km-composer-foot { padding:10px 14px; gap:8px; }
+      .km-composer-foot { flex-wrap:wrap; justify-content:flex-end; }
+      .km-composer-hint { flex:1 0 100%; font-size:11px; }
+      .km-composer-hint:empty { display:none; }
+      .km-composer-notes .km-field { flex:auto; }
+    }
+    @media (max-width:360px) { .km-composer-pair { grid-template-columns:minmax(0,1fr); } }
     .km-transfer textarea.km-select { width:100%; min-height:80px; margin-top:8px; }
     .km-transfer .km-import-preview { margin-top:10px; border:1px solid var(--km-border); border-radius:8px; padding:10px; background:var(--km-inset); font-size:12px; white-space:pre-wrap; }
     .km-transfer .km-import-preview.km-red { color:var(--km-red); }
@@ -303,6 +354,22 @@ window.__ModuleLoader__.load({
     .km-groupbar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:12px; margin-bottom:6px; color:var(--km-muted); }
     .km-groupbar .km-btn { color:var(--km-ink); }
     .km-column { border-top:2px solid var(--lane,#9299a6); }
+    .km-progress-stack { min-width:0; min-height:0; display:grid; grid-template-rows:repeat(2,minmax(0,1fr)); gap:10px; scroll-snap-align:start; }
+    .km-progress-stack[data-empty=true] { grid-template-rows:minmax(0,1fr) auto; }
+    .km-blocked-lane { display:flex; flex-direction:column; min-height:0; min-width:0; overflow:hidden; padding:8px; border-radius:10px; border:1px solid var(--km-rule); border-top:2px solid var(--km-p0); background:color-mix(in srgb,var(--km-p0) 5%,var(--km-paper)); }
+    .km-blocked-lane .km-colhead h2::before { background:var(--km-p0); }
+    .km-blocked-lane.km-drop { outline:2px dashed var(--km-p0); outline-offset:-3px; }
+    .km-progress-stack[data-empty=true] .km-blocked-lane .km-colhead { margin:0; }
+    .km-blocked-lane .km-card { background:var(--km-panel); }
+    .km-blocked-lane .km-card:hover { border-color:var(--km-border-strong); }
+    .km-blocked-lane .km-grouphead { background:var(--km-paper); }
+    .km-block-note { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin-top:6px; color:var(--km-muted); font-size:11.5px; }
+    .km-block-note span { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; flex:1; }
+    .km-block-note .km-btn { padding:2px 7px; font-size:11px; }
+    .km-root .km-board.km-blocked-only { grid-template-columns:minmax(0,1fr); }
+    .km-blocked-only :is(.km-cards,.km-groupitems) { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr)); align-items:start; align-content:start; gap:8px; }
+    .km-blocked-only .km-ws-group { grid-column:1/-1; }
+    .km-blocked-only .km-card { margin:0; }
     .km-root [data-status="todo"] { --lane:var(--km-p2); }
     .km-root [data-status="in_progress"] { --lane:var(--km-p1); }
     .km-root [data-status="in_review"] { --lane:#9b69dd; }
@@ -417,6 +484,14 @@ window.__ModuleLoader__.load({
     }
     `;
 
+    // Monochrome so the sidebar's selected, hover and disabled colors carry through.
+    function KanbanIcon({ size = 18 }) {
+      return h("svg", { className: "km-mark", width: size, height: size, viewBox: "0 0 24 24", fill: "currentColor", "aria-hidden": true, focusable: false },
+        h("rect", { x: 2, y: 3, width: 5, height: 18, rx: 1.6 }),
+        h("rect", { x: 9.5, y: 3, width: 5, height: 11, rx: 1.6 }),
+        h("rect", { x: 17, y: 3, width: 5, height: 7, rx: 1.6 }),
+        h("path", { d: "m11 18 3.2 3 7-7.5", fill: "none", stroke: "currentColor", strokeWidth: 2.5, strokeLinecap: "round", strokeLinejoin: "round" }));
+    }
     function priorityLabel(value) { return tr(PRIORITY_LABEL[value] || value || ""); }
     function statusLabel(value) { return tr(STATUS_LABEL[value] || value); }
     function fmtTime(value) { if (value === undefined || value === null) return ""; const date = new Date(Number.isFinite(Number(value)) ? Number(value) : value); return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString(); }
@@ -490,7 +565,21 @@ window.__ModuleLoader__.load({
       }
       return { text: "未登记（可能无文件改动）", registered: false };
     }
-    function TaskCard({ task, onOpen, onDragStart, onOpenSession, onAccept, onReject }) {
+    function tasksWithBlockers({ ledger, dependencyBlocks }) {
+      const tasks = ledger?.tasks || [];
+      if (!dependencyBlocks?.length) return tasks;
+      // Derived from the complete ledger, before search or workspace filtering.
+      const byId = new Map(dependencyBlocks.map((row) => [row.taskId, row.waiting]));
+      return tasks.map((task) => byId.has(task.id) ? { ...task, waitingOn: byId.get(task.id) } : task);
+    }
+    function isBlocked(task) {
+      return task.trashedAt == null && !["done", "archived", "canceled"].includes(task.status)
+        && (task.blocked === true || !!task.waitingOn?.length);
+    }
+    function blockReason(task) {
+      return [task.blocked && tr("手动阻塞"), task.waitingOn?.length && `${tr("等待前置")}：${task.waitingOn.map((row) => row.title).join("、")}`].filter(Boolean).join(" · ");
+    }
+    function TaskCard({ task, onOpen, onDragStart, onOpenSession, onAccept, onReject, onUnblock, busy }) {
       const status = task.status;
       const [rejectOpen, setRejectOpen] = useState(false);
       const [rejectNote, setRejectNote] = useState("");
@@ -499,7 +588,9 @@ window.__ModuleLoader__.load({
       const unchecked = checklist.length - checked;
       const sessionId = task.claimedBy || taskSessionIds(task)[0];
       const priorityChip = h("span", { className: `km-chip km-prio-${task.priority || "P3"}`, key: "priority", "data-priority-chip": task.priority || "" }, priorityLabel(task.priority));
-      const blockedChip = task.blocked ? h("span", { className: "km-chip km-red", key: "blocked", title: "存在未满足的依赖" }, "blocked") : null;
+      const blocked = isBlocked(task);
+      const reason = blocked ? blockReason(task) : "";
+      const blockedChip = blocked ? h("span", { className: "km-chip km-red", key: "blocked", title: reason }, statusLabel(task.status)) : null;
       const waitingChip = task.waitingForHuman && status !== "done" ? h("span", { className: "km-chip km-gold", key: "wait", title: task.waitingReason || "等待人工处理" }, "待人工") : null;
       const checklistChip = checklist.length > 0 && (status === "backlog" || status === "todo" || status === "in_progress") ? h("span", { className: "km-chip km-teal", key: "check" }, `☑ ${checked}/${checklist.length}`) : null;
       const sessionChip = sessionId ? h("button", { type: "button", className: "km-chip km-session-link", key: "session-link", title: `打开会话 ${sessionId}`, "aria-label": `打开任务关联会话 ${displayId(sessionId)}`, onClick: (event) => { event.stopPropagation(); if (onOpenSession) onOpenSession(sessionId); } }, `会话: ${displayId(sessionId)}`) : null;
@@ -508,6 +599,7 @@ window.__ModuleLoader__.load({
       const chips = reviewMode
         ? [
           priorityChip,
+          blockedChip,
           status === "done" ? h("span", { className: "km-chip km-ok", key: "done" }, "已完成") : null,
           task.model && task.model.model ? h("span", { className: "km-chip", key: "model", title: `模型 ${task.model.provider || ""}/${task.model.model}` }, `${task.model.model}${task.model.reasoningEffort ? `(${task.model.reasoningEffort})` : ""}`) : null,
           task.permission ? h("span", { className: "km-chip", key: "permission", title: `执行权限 ${task.permission}` }, permissionText(task.permission)) : null,
@@ -546,7 +638,7 @@ window.__ModuleLoader__.load({
             h("button", { type: "button", className: "km-btn km-card-action", "data-act": "done", "data-action": "card-accept", onClick: (event) => { event.stopPropagation(); if (unchecked > 0 || !onAccept) onOpen(task.id); else void onAccept(task, false); } }, "✓ 完成"),
             h("button", { type: "button", className: "km-btn km-card-action", "data-act": "reject", "data-action": "card-reject", onClick: (event) => { event.stopPropagation(); setRejectOpen(true); } }, "✗ 退回"));
       return h("article", {
-        className: "km-card", "data-task-id": task.id, "data-priority": task.priority, "data-status": status, "data-blocked": task.blocked ? "true" : "false",
+        className: "km-card", "data-task-id": task.id, "data-priority": task.priority, "data-status": status, "data-blocked": blocked,
         draggable: !rejectOpen, onDragStart: (event) => onDragStart(event, task),
         onClick: (event) => { if (event.target.closest("button,a,input,textarea")) return; onOpen(task.id); },
       },
@@ -555,6 +647,9 @@ window.__ModuleLoader__.load({
           h("button", { type: "button", className: "km-card-open", onClick: () => onOpen(task.id), style: { all: "unset", cursor: "pointer" } }, task.title || "未命名任务")),
         deliverable,
         h("div", { className: "km-card-meta" }, chips),
+        blocked ? h("div", { className: "km-block-note" },
+          h("span", { title: reason }, reason),
+          task.blocked ? h("button", { type: "button", className: "km-btn", disabled: busy, onClick: () => onUnblock(task) }, tr("解除阻塞")) : null) : null,
         actions);
     }
 
@@ -574,7 +669,7 @@ window.__ModuleLoader__.load({
       const checklist = task.checklist || [];
       return h("li", { className: `km-row${extra ? "" : " km-table-line"}`, "data-task-id": task.id, onClick: () => onOpen(task.id) },
         h("button", { type: "button", className: "km-plain km-row-title" }, task.title || tr("未命名任务"),
-          task.blocked ? h("span", { className: "km-chip km-red" }, "阻塞") : null),
+          isBlocked(task) ? h("span", { className: "km-chip km-red", title: blockReason(task) }, tr("已阻塞")) : null),
         taskState(task),
         h("span", { className: `km-prio-text km-prio-${task.priority || "P3"}` }, priorityLabel(task.priority)),
         extra || h(React.Fragment, null,
@@ -587,7 +682,7 @@ window.__ModuleLoader__.load({
       const groups = new Map(["待验收", "等待人工", "已阻塞", "需要关注"].map((label) => [label, []]));
       for (const task of tasks) {
         if (["done", "archived", "canceled"].includes(task.status)) continue;
-        const reason = task.status === "in_review" ? "待验收" : task.waitingForHuman ? "等待人工" : task.blocked ? "已阻塞"
+        const reason = task.status === "in_review" ? "待验收" : task.waitingForHuman ? "等待人工" : isBlocked(task) ? "已阻塞"
           : task.attention && task.attention !== "none" ? "需要关注" : null;
         if (reason) groups.get(reason).push(task);
       }
@@ -599,7 +694,7 @@ window.__ModuleLoader__.load({
             rows.map((task) => {
               const pending = task.checklist?.filter((item) => !item.checked).length;
               const hint = task.waitingReason || task.executions?.at(-1)?.errorMessage ||
-                (pending ? `还有 ${pending} 项清单待确认` : task.blocked ? "核对阻塞原因后再继续" : task.executions?.at(-1)?.report?.summary);
+                (isBlocked(task) ? blockReason(task) : pending ? `还有 ${pending} 项清单待确认` : task.executions?.at(-1)?.report?.summary);
               return h("button", { key: task.id, type: "button", className: "km-plain km-inbox-line", "data-task-id": task.id, onClick: () => onOpen(task.id) },
                 h("span", { className: `km-chip km-prio-${task.priority}` }, task.priority),
                 h("span", null, task.title, h("small", null, [workspaceName(task.workspaceId), hint, fmtShortTime(task.updatedAt)].filter(Boolean).join(" · "))),
@@ -906,7 +1001,7 @@ window.__ModuleLoader__.load({
         chip("version", `v${task.version}`),
         task.workspaceId ? chip("workspace", task.workspaceId) : null,
         primarySessionId ? h("button", { type: "button", className: "km-chip km-session-link", "data-action": "open-session", title: `打开会话 ${primarySessionId}`, "aria-label": `打开关联会话 ${primarySessionId}`, onClick: () => onOpenSession(primarySessionId) }, "打开会话") : null,
-        task.blocked ? chip("blocked", "blocked", "km-red") : null,
+        isBlocked(task) ? chip("blocked", tr("已阻塞"), "km-red") : null,
         task.waitingForHuman ? chip("waiting", `等待人工：${task.waitingReason || ""}`, "km-gold") : null,
         task.completionBasis === "ai-suggestion" ? chip("completion", "AI 建议 · 待人工确认", "km-gold") : null,
         task.review && task.review.requiresHuman ? chip("review", "审核待确认") : null,
@@ -938,12 +1033,12 @@ window.__ModuleLoader__.load({
             (() => {
               const latest = executions[executions.length - 1];
               if (readOnly || (!active && !["todo", "in_progress", "in_review"].includes(task.status))) return null;
-              const canStart = !task.blocked && !task.claimedBy && !active && (task.status === "todo" || (task.status === "in_progress" && !latest));
+              const canStart = !isBlocked(task) && !task.claimedBy && !active && (task.status === "todo" || (task.status === "in_progress" && !latest));
               const canStop = active !== undefined;
-              const failed = !active && !task.blocked && !task.claimedBy && ["failed", "interrupted", "canceled"].includes(latest?.outcome);
+              const failed = !active && !isBlocked(task) && !task.claimedBy && ["failed", "interrupted", "canceled"].includes(latest?.outcome);
               const canContinue = failed && task.waitingForHuman;
               const canRetry = failed && !canContinue;
-              const canResume = !task.blocked && !active && latest?.outcome === "succeeded" && (!task.claimedBy || task.claimedBy === latest.sessionId);
+              const canResume = !isBlocked(task) && !active && latest?.outcome === "succeeded" && (!task.claimedBy || task.claimedBy === latest.sessionId);
               const canRelease = !active && task.status === "in_progress" && !!task.claimedBy;
               if (!canStart && !canStop && !canContinue && !canRetry && !canResume && !canRelease) return null;
               return h("span", { className: "km-actions", "data-section": "execution-actions" },
@@ -1101,23 +1196,39 @@ window.__ModuleLoader__.load({
         h("button", { type: "button", className: "km-btn", disabled: page >= pageCount, onClick: () => setPage(page + 1), "aria-label": "下一页" }, "下一页"));
     }
 
-    function useSchedule(execution = {}) {
+    function useSchedule(execution = {}, creating = false) {
+      const [mode, setMode] = useState("manual");
       const [cron, setCron] = useState(execution.cron || "");
       const [runAt, setRunAt] = useState(String(execution.runAt ?? ""));
       const [periodic, setPeriodic] = useState(execution.periodicCompletion || "spawn");
-      const scheduled = !!(cron.trim() || runAt.trim());
+      // Keep drafts when switching modes, but never submit the inactive field.
+      const showCron = !creating || mode === "periodic";
+      const showTime = !creating || mode === "once";
+      const expression = showCron ? cron.trim() : "";
+      const time = showTime ? runAt.trim() : "";
+      const scheduled = creating ? mode !== "manual" : !!(expression || time);
       const value = scheduled ? { mode: "scheduled",
-        ...(cron.trim() ? { cron: cron.trim(), periodicCompletion: periodic } : {}),
-        ...(runAt.trim() ? { runAt: runAt.trim() } : {}) } : { mode: "claim" };
+        ...(expression ? { cron: expression, periodicCompletion: periodic } : {}),
+        ...(time ? { runAt: creating ? Date.parse(time) : time } : {}) } : { mode: "claim" };
       let error = "";
-      if (cron.trim() && runAt.trim()) error = "请只填 cron 或一次性运行时间中的一项。";
-      else if (runAt.trim() && !Number.isFinite(Number(runAt)) && Number.isNaN(Date.parse(runAt))) error = "一次性运行时间无效。";
+      if (expression && time) error = "请只填 cron 或一次性运行时间中的一项。";
+      else if (creating && mode === "once" && !(Date.parse(time) > Date.now())) error = "请选择未来的执行时间。";
+      else if (creating && mode === "periodic" && expression.split(/\s+/).length !== 5) error = "请填写五段 cron 或选择常用周期。";
+      else if (time && !Number.isFinite(Number(time)) && Number.isNaN(Date.parse(time))) error = "一次性运行时间无效。";
       const changed = cron !== (execution.cron || "") || runAt !== String(execution.runAt ?? "") || periodic !== (execution.periodicCompletion || "spawn");
       return { scheduled, value, changed, error, fields: h(React.Fragment, null,
-        h("label", { className: "km-field" }, "周期执行（五段 cron）", h("input", { name: "cron", "aria-label": "编辑 cron", value: cron, onChange: (e) => setCron(e.target.value), maxLength: 120, placeholder: "如 0 9 * * 1-5" })),
-        h("label", { className: "km-field" }, "一次性运行时间（与 cron 二选一）", h("input", { name: "runAt", "aria-label": "编辑 runAt", value: runAt, onChange: (e) => setRunAt(e.target.value), maxLength: 120, placeholder: "YYYY-MM-DD HH:mm 或毫秒时间戳" })),
-        cron.trim() ? h("label", { className: "km-field" }, "周期完成策略", h("select", { name: "periodicCompletion", "aria-label": "周期完成策略", value: periodic, onChange: (e) => setPeriodic(e.target.value) }, h("option", { value: "spawn" }, "保留本卡并新建下一轮"), h("option", { value: "rearm" }, "回到待办等待下一轮"))) : null,
-        scheduled ? h("small", { className: "km-field-wide" }, "仅待办任务会自动执行。两个时间字段均留空表示手动执行。") : null) };
+        creating ? h("div", { className: "km-field" }, "执行方式",
+          h("div", { className: "km-mode-picker", role: "group", "aria-label": "执行方式" },
+            [["manual", "手动执行"], ["once", "定时执行"], ["periodic", "周期执行"]].map(([id, label]) =>
+              h("button", { key: id, type: "button", "aria-pressed": mode === id, onClick: () => setMode(id) }, label)))) : null,
+        showTime ? h("label", { className: "km-field" }, creating ? "执行时间（本地时间）" : "一次性运行时间（与 cron 二选一）",
+          h("input", { type: creating ? "datetime-local" : "text", name: "runAt", "aria-label": "编辑 runAt", value: runAt, onChange: (e) => setRunAt(e.target.value), maxLength: 120, placeholder: "YYYY-MM-DD HH:mm 或毫秒时间戳" })) : null,
+        showCron ? h("label", { className: "km-field" }, "周期执行（五段 cron）", h("input", { name: "cron", "aria-label": "编辑 cron", value: cron, onChange: (e) => setCron(e.target.value), maxLength: 120, placeholder: "如 0 9 * * 1-5" })) : null,
+        creating && showCron ? h("div", { className: "km-actions" },
+          [["每天 9:00", "0 9 * * *"], ["工作日 9:00", "0 9 * * 1-5"], ["每周一 9:00", "0 9 * * 1"]].map(([label, rule]) =>
+            h("button", { type: "button", key: rule, className: "km-btn", "aria-pressed": expression === rule, onClick: () => setCron(rule) }, label))) : null,
+        expression ? h("label", { className: "km-field" }, "周期完成策略", h("select", { name: "periodicCompletion", "aria-label": "周期完成策略", value: periodic, onChange: (e) => setPeriodic(e.target.value) }, h("option", { value: "spawn" }, "保留本卡并新建下一轮"), h("option", { value: "rearm" }, "回到待办等待下一轮"))) : null,
+        !creating && scheduled ? h("small", { className: "km-field-wide" }, "仅待办任务会自动执行。两个时间字段均留空表示手动执行。") : null) };
     }
 
     function Dependencies({ tasks, workspaceId, taskId, ids, setIds }) {
@@ -1129,7 +1240,39 @@ window.__ModuleLoader__.load({
         ids.map((id) => h("button", { key: id, type: "button", className: "km-btn", onClick: () => setIds(ids.filter((value) => value !== id)) }, `移除前置：${tasks.find((row) => row.id === id)?.title || id} ×`)));
     }
 
+    // Host services are optional; keep manual entry available even if a catalog fails to load.
+    function useTaskCatalogs() {
+      const [models, setModels] = useState([]);
+      const [presets, setPresets] = useState([]);
+      useEffect(() => {
+        let active = true;
+        const service = (key) => runtimeCtx?.get?.(key) ?? runtimeCtx?.[key];
+        async function load(sources, map, set) {
+          for (const source of sources) {
+            try {
+              const response = await source();
+              if (!active) return;
+              const rows = map(response?.result?.value ?? response?.value ?? response);
+              if (rows?.length) { set(rows); return; }
+            } catch { /* try the next host interface */ }
+          }
+        }
+        void load([
+          () => service("modelDirectories")?.catalog?.load?.(),
+          () => service("remote")?.session?.modelCatalog?.(),
+          () => service("remote")?.llm?.models?.({}),
+          () => service("connection")?.api?.llm?.models?.({}),
+        ], (data) => data?.groups?.flatMap((group) => group.models.map((item) => ({ id: `${group.id}/${item.id}`, name: item.name }))), setModels);
+        void load([() => service("remote")?.agentPresets?.list?.()], (data) => data?.presets, setPresets);
+        return () => { active = false; };
+      }, []);
+      return { models, presets };
+    }
+
     function NewTaskDialog({ workspaces, tasks, defaults, initialWorkspace, initialStatus = "backlog", initialDueDate = "", busy, onClose, onCreate }) {
+      const dialogRef = useRef(null);
+      const catalogId = React.useId();
+      const { models, presets } = useTaskCatalogs();
       const [title, setTitle] = useState("");
       const [dueDate, setDueDate] = useState(initialDueDate);
       const [description, setDescription] = useState("");
@@ -1139,7 +1282,7 @@ window.__ModuleLoader__.load({
       const [priority, setPriority] = useState("P2");
       const [workspaceId, setWorkspaceId] = useState(initialWorkspace || workspaces[0]?.id || "inbox");
       const [blockedBy, setBlockedBy] = useState([]);
-      const schedule = useSchedule();
+      const schedule = useSchedule({}, true);
       const [modelInput, setModelInput] = useState("");
       const [promptText, setPromptText] = useState("");
       const [presetId, setPresetId] = useState("");
@@ -1147,7 +1290,16 @@ window.__ModuleLoader__.load({
       const [isolation, setIsolation] = useState(defaults?.defaultIsolation || "none");
       const [submitting, setSubmitting] = useState(false);
       const [error, setError] = useState("");
-      useEffect(() => { const onKey = (event) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } }; window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey); }, [onClose]);
+      React.useLayoutEffect(() => {
+        const dialog = dialogRef.current;
+        dialog.showModal();
+        dialog.querySelector('[name="title"]').focus();
+        return () => dialog.close();
+      }, []);
+      const checklist = checklistText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+      const hint = schedule.scheduled
+        ? status === "backlog" ? "待规划任务不会自动运行，移至待办后才会按计划执行。" : "到达计划时间后，将按所选权限自动执行。"
+        : "创建后不会自动执行。";
       const submit = async (event) => {
         event.preventDefault();
         if (submitting || busy) return;
@@ -1162,10 +1314,9 @@ window.__ModuleLoader__.load({
         }
         if (schedule.error) { setError(schedule.error); return; }
         if (workspaces.length && !workspaces.some((ws) => ws.id === workspaceId)) { setError("请选择有效工作区。"); return; }
-        const checklist = checklistText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
         if (checklist.length > 30 || checklist.some((item) => item.length > 200)) { setError("验收清单最多 30 项，每项不超过 200 字。"); return; }
         setSubmitting(true); setError("");
-        const ok = await onCreate({ title: title.trim(), description: description.trim(), workspaceId, status, priority,
+        const failure = await onCreate({ title: title.trim(), description: description.trim(), workspaceId, status, priority,
           blockedBy, ...(dueDate ? { dueDate } : {}), ...(schedule.scheduled ? { execution: schedule.value } : {}),
           ...(promptText.trim() ? { prompt: promptText.trim() } : {}),
           ...(model ? { model } : {}),
@@ -1173,32 +1324,63 @@ window.__ModuleLoader__.load({
           permission, isolation,
           ...(criteria.trim() ? { acceptanceCriteria: criteria.trim() } : {}), ...(checklist.length ? { checklist } : {}) });
         setSubmitting(false);
-        if (ok) onClose(); else setError("创建失败，请查看页面提示。");
+        if (failure) setError(failure); else onClose();
       };
-      return h("div", { className: "km-scrim km-modal-scrim", onMouseDown: (event) => { if (event.target === event.currentTarget) onClose(); } },
-        h("form", { className: "km-modal", role: "dialog", "aria-modal": "true", "aria-label": "新建任务", onSubmit: submit },
-          h("div", { className: "km-drawer-top" },
-            h("div", null, h("div", { className: "km-kicker" }, "NEW TASK"), h("h2", null, "新建任务")),
-            h("button", { type: "button", className: "km-btn", "aria-label": "关闭新建任务", onClick: onClose }, "取消")),
-          h("div", { className: "km-form-grid" },
-            h("label", { className: "km-field km-field-wide" }, "标题", h("input", { name: "title", "aria-label": "任务标题", value: title, onChange: (e) => setTitle(e.target.value), maxLength: 300, required: true, autoFocus: true })),
-            h("label", { className: "km-field km-field-wide" }, "描述", h("textarea", { name: "description", "aria-label": "任务描述", value: description, onChange: (e) => setDescription(e.target.value), maxLength: 8000 })),
-            h("label", { className: "km-field" }, "工作区", h("select", { name: "workspaceId", "aria-label": "任务工作区", value: workspaceId, onChange: (e) => { setWorkspaceId(e.target.value); setBlockedBy([]); } }, workspaces.length === 0 ? h("option", { value: "inbox" }, "inbox") : workspaces.map((ws) => h("option", { key: ws.id, value: ws.id }, ws.title || ws.path || displayId(ws.id))))),
-            h("label", { className: "km-field" }, "初始状态", h("select", { name: "status", "aria-label": "初始状态", value: status, onChange: (e) => setStatus(e.target.value) }, h("option", { value: "backlog" }, "待规划"), h("option", { value: "todo" }, "待办"))),
-            h("label", { className: "km-field" }, "优先级", h("select", { name: "priority", "aria-label": "任务优先级", value: priority, onChange: (e) => setPriority(e.target.value) }, ["P0", "P1", "P2", "P3"].map((p) => h("option", { key: p, value: p }, priorityLabel(p))))),
-            h("label", { className: "km-field" }, "验收标准", h("textarea", { name: "acceptanceCriteria", "aria-label": "验收标准", value: criteria, onChange: (e) => setCriteria(e.target.value) })),
-            h("label", { className: "km-field km-field-wide" }, "执行提示", h("textarea", { name: "prompt", "aria-label": "执行提示", value: promptText, onChange: (e) => setPromptText(e.target.value), maxLength: 8000, placeholder: "交给执行会话的任务指令（留空使用描述或标题）" })),
-            h("label", { className: "km-field" }, "任务模型", h("input", { name: "model", "aria-label": "任务模型", value: modelInput, onChange: (e) => setModelInput(e.target.value), maxLength: 200, placeholder: "provider/model（留空跟随设置）" })),
-            h("label", { className: "km-field" }, "执行模式（preset）", h("input", { name: "presetId", "aria-label": "执行模式（preset）", value: presetId, onChange: (e) => setPresetId(e.target.value), maxLength: 100 })),
-            h("label", { className: "km-field" }, "执行权限", h("select", { name: "permission", "aria-label": "执行权限", value: permission, onChange: (e) => setPermission(e.target.value) }, h("option", { value: "read-only" }, "只读"), h("option", { value: "workspace-write" }, "工作区写入"), h("option", { value: "danger-full-access" }, "完全访问"))),
-            h("label", { className: "km-field" }, "隔离方式", h("select", { name: "isolation", "aria-label": "隔离方式", value: isolation, onChange: (e) => setIsolation(e.target.value) }, h("option", { value: "none" }, "不隔离"), h("option", { value: "worktree" }, "Git worktree"))),
-            h("label", { className: "km-field km-field-wide" }, "验收清单（每行一项）", h("textarea", { name: "checklist", "aria-label": "验收清单", value: checklistText, onChange: (e) => setChecklistText(e.target.value), placeholder: "例如：看板出现新任务" })),
-            h("label", { className: "km-field" }, tr("截止日期"), h("input", { type: "date", value: dueDate, onChange: (event) => setDueDate(event.target.value) })),
-            h(Dependencies, { tasks, workspaceId, ids: blockedBy, setIds: setBlockedBy }),
-            schedule.fields),
-          error ? h("div", { role: "alert", style: { color: "var(--km-red)", marginTop: "10px", fontSize: "12px" } }, error) : null,
-          h("div", { className: "km-actions", style: { marginTop: "14px" } },
-            h("button", { type: "submit", className: "km-btn km-btn-primary", "data-action": "submit-new-task", disabled: busy || submitting || !title.trim() }, submitting ? "创建中…" : "创建任务"))));
+      const field = (label, control) => h("label", { className: "km-field" }, label, control);
+      const pair = (...children) => h("div", { className: "km-composer-pair" }, ...children);
+      const options = (items) => items.map(([value, label]) => h("option", { key: value, value }, label));
+      const catalog = (name, label, value, change, choices, placeholder) => field(label, h(React.Fragment, null,
+        h("input", { name, list: catalogId + name, "aria-label": label, value, onChange: (e) => change(e.target.value), maxLength: name === "model" ? 200 : 100, placeholder }),
+        h("datalist", { id: catalogId + name }, options(choices.map((item) => [item.id, item.name || item.id])))));
+      const workspace = workspaces.find((ws) => ws.id === workspaceId);
+      return h("dialog", { className: "km-modal km-composer", ref: dialogRef, "aria-label": "新建任务",
+        onCancel: (event) => { event.preventDefault(); if (!submitting) onClose(); } },
+        h("form", { onSubmit: submit, onChange: () => setError(""), onClick: (event) => {
+          if (event.target.closest("button[type=button]")) setError("");
+        }, onKeyDown: (event) => {
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            event.currentTarget.requestSubmit();
+          }
+        } },
+          h("header", { className: "km-composer-top" },
+            h("span", { className: "km-app-tile" }, h(KanbanIcon, { size: 19 })),
+            h("h2", null, "新建任务"),
+            h("small", null, workspace?.title || workspace?.path || displayId(workspaceId)),
+            h("button", { type: "button", className: "km-composer-close", "aria-label": "关闭新建任务", disabled: submitting, onClick: onClose },
+              h("svg", { width: 16, height: 16, viewBox: "0 0 16 16", "aria-hidden": true }, h("path", { d: "m3 3 10 10M3 13 13 3", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" })))),
+          h("div", { className: "km-composer-body" },
+            h("div", { className: "km-composer-options" },
+              field(h("span", null, "任务标题 ", h("em", { "aria-hidden": true }, "*")),
+                h("input", { name: "title", "aria-label": "任务标题", value: title, onChange: (e) => setTitle(e.target.value), maxLength: 300, required: true, placeholder: "用一句话说明要完成的事" })),
+              pair(
+                field("工作区", h("select", { name: "workspaceId", "aria-label": "任务工作区", value: workspaceId, onChange: (e) => { setWorkspaceId(e.target.value); setBlockedBy([]); } },
+                  options(workspaces.length ? workspaces.map((ws) => [ws.id, ws.title || ws.path || displayId(ws.id)]) : [["inbox", "inbox"]]))),
+                field("初始状态", h("select", { name: "status", value: status, onChange: (e) => setStatus(e.target.value) }, options([["backlog", "待规划"], ["todo", "待办"]])))),
+              pair(
+                field("优先级", h("select", { name: "priority", "aria-label": "任务优先级", value: priority, onChange: (e) => setPriority(e.target.value) },
+                  options([["P0", "P0 · 紧急"], ["P1", "P1 · 高"], ["P2", "P2 · 普通"], ["P3", "P3 · 低"]]))),
+                field(tr("截止日期"), h("input", { name: "dueDate", type: "date", value: dueDate, onChange: (event) => setDueDate(event.target.value) }))),
+              h(Dependencies, { tasks, workspaceId, ids: blockedBy, setIds: setBlockedBy }),
+              pair(
+                catalog("model", "任务模型", modelInput, setModelInput, models, defaults?.model || (models.length ? "跟随默认模型" : "默认模型或 provider/model")),
+                catalog("presetId", "执行预设", presetId, setPresetId, presets, "跟随宿主默认预设")),
+              pair(
+                field("执行权限", h("select", { name: "permission", value: permission, onChange: (e) => setPermission(e.target.value) },
+                  options(["read-only", "workspace-write", "danger-full-access"].map((value) => [value, permissionText(value)])))),
+                field("隔离方式", h("select", { name: "isolation", value: isolation, onChange: (e) => setIsolation(e.target.value) },
+                  options([["none", "不隔离"], ["worktree", "Git worktree"]])))),
+              schedule.fields),
+            h("div", { className: "km-composer-notes" },
+              field("任务描述", h("textarea", { name: "description", value: description, onChange: (e) => setDescription(e.target.value), maxLength: 8000, placeholder: "任务背景、目标和范围" })),
+              field("执行提示", h("textarea", { name: "prompt", value: promptText, onChange: (e) => setPromptText(e.target.value), maxLength: 8000, placeholder: "交给 Agent 的具体指令，留空使用描述或标题" })),
+              field("验收标准", h("textarea", { name: "acceptanceCriteria", value: criteria, onChange: (e) => setCriteria(e.target.value), placeholder: "怎样的结果可以验收通过？" })),
+              field(h("span", { className: "km-between" }, "验收清单", h("small", null, `${checklist.length} / 30`)),
+                h("textarea", { name: "checklist", "aria-label": "验收清单", value: checklistText, onChange: (e) => setChecklistText(e.target.value), placeholder: "每行一项，最多 30 项" })))),
+          h("footer", { className: "km-composer-foot" },
+            h("span", { className: "km-composer-hint", role: error ? "alert" : "status" }, error || hint),
+            h("button", { type: "button", className: "km-btn", disabled: submitting, onClick: onClose }, "取消"),
+            h("button", { type: "submit", className: "km-btn km-btn-primary", "data-action": "submit-new-task", title: "创建任务（⌘ / Ctrl + Enter）", disabled: busy || submitting || !title.trim() }, submitting ? "创建中…" : "创建任务"))));
     }
 
     function EditTaskDialog({ task, tasks, busy, onClose, onSave }) {
@@ -1375,7 +1557,7 @@ window.__ModuleLoader__.load({
           const payload = await requestJson("/kanban-master/api/state");
           setState((current) => current.revision > payload.revision ? current : {
             loading: false, error: null, ledger: payload.ledger, revision: payload.revision,
-            scanRunning: payload.scanRunning, groupPlans: payload.groupPlans || [],
+            scanRunning: payload.scanRunning, groupPlans: payload.groupPlans || [], dependencyBlocks: payload.dependencyBlocks,
             workspaces: Array.isArray(payload.workspaces) ? payload.workspaces : [],
           });
         } catch (error) {
@@ -1406,7 +1588,7 @@ window.__ModuleLoader__.load({
       }, []);
 
       uiLocale = state.ledger && state.ledger.settings && state.ledger.settings.unified && state.ledger.settings.unified.locale === "en" ? "en" : "zh";
-      const tasks = useMemo(() => (state.ledger && Array.isArray(state.ledger.tasks) ? state.ledger.tasks : []), [state.ledger]);
+      const tasks = useMemo(() => tasksWithBlockers(state), [state.ledger, state.dependencyBlocks]);
       const workspaces = useMemo(() => {
         const rows = Array.isArray(state.workspaces) ? state.workspaces : [];
         const byId = new Map(rows.map((row) => [String(row.id), row]));
@@ -1426,7 +1608,7 @@ window.__ModuleLoader__.load({
         const needle = query.trim().toLowerCase();
         let list = tasks.filter((task) => task.trashedAt == null);
         if (workspaceFilter) list = list.filter((task) => task.workspaceId === workspaceFilter);
-        if (blockedOnly) list = list.filter((task) => task.blocked === true);
+        if (blockedOnly) list = list.filter(isBlocked);
         if (needle) list = list.filter((task) => [task.id, task.title, task.description, task.prompt, ...taskSessionIds(task),
           ...(task.artifacts || []).flatMap((item) => [item.name, item.path, item.absPath, item.description]),
           ...(task.executions || []).flatMap((run) => [run.report?.summary, run.report?.changedFiles, run.report?.artifacts]),
@@ -1641,7 +1823,7 @@ window.__ModuleLoader__.load({
         finally { setBusy(false); }
       };
       const createTask = async (draft) => {
-        if (busy) return false;
+        if (busy) return "正在处理其他操作，请稍后再试。";
         setBusy(true);
         try {
           const payload = await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.create", payload: draft }) });
@@ -1650,8 +1832,8 @@ window.__ModuleLoader__.load({
           setQuery(""); setBlockedOnly(false); setPage(1); setView("board");
           setCollapsedGroups((previous) => { const next = new Set(previous); next.delete(`${draft.status}:${draft.workspaceId}`); return next; });
           await load(true);
-          return true;
-        } catch (error) { setToast(`创建失败：${error instanceof Error ? error.message : String(error)}`); return false; }
+          return null;
+        } catch (error) { return `创建失败：${error instanceof Error ? error.message : String(error)}`; }
         finally { setBusy(false); }
       };
       const jumpToSession = async (sessionId) => {
@@ -1680,7 +1862,30 @@ window.__ModuleLoader__.load({
         finally { setBusy(false); }
       };
       const onDragStart = (event, task) => { setDragging(task.id); try { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.effectAllowed = "move"; } catch { /* ignore */ } };
-      const onDrop = async (event, status) => { event.preventDefault(); setDropTarget(null); const id = dragging || event.dataTransfer.getData("text/plain"); setDragging(null); const task = tasks.find((candidate) => candidate.id === id); if (task && task.status !== status) await moveTask(task, status); };
+      const endDrag = () => { setDropTarget(null); setDragging(null); };
+      const setBlock = async (task, blocked) => {
+        if (await updateTask(task, { blocked })) {
+          setToast(blocked ? "已标记阻塞，任务状态不变。" : task.waitingOn?.length ? "已解除手动阻塞，仍需等待前置任务。" : `已解除阻塞，任务回到${statusLabel(task.status)}。`);
+        }
+      };
+      const onDrop = async (event, lane) => {
+        event.preventDefault();
+        endDrag();
+        const id = dragging || event.dataTransfer.getData("text/plain");
+        const task = filtered.find((candidate) => candidate.id === id);
+        if (!task || busy) return;
+        if (lane === "blocked") {
+          if (task.status === "done") { setToast("已完成的任务不能标记阻塞。"); return; }
+          if (!isBlocked(task)) await setBlock(task, true);
+          return;
+        }
+        if (isBlocked(task)) {
+          if (task.blocked && task.status === lane) await setBlock(task, false);
+          else setToast(task.waitingOn?.length ? blockReason(task) : `请先解除阻塞，或拖回${statusLabel(task.status)}。`);
+          return;
+        }
+        if (task.status !== lane) await moveTask(task, lane);
+      };
       const focusTask = focusId ? tasks.find((task) => task.id === focusId) : null;
 
       const columns = VIEWS.map(([id, label], index) => h("button", {
@@ -1700,16 +1905,17 @@ window.__ModuleLoader__.load({
       else if (state.error) body = h("div", { className: "km-error", role: "alert" }, h("p", null, `无法读取任务台账：${state.error}`), h("button", { type: "button", className: "km-btn", onClick: () => void load() }, "重试"));
       else if (tasks.length === 0 && view === "board") body = h("div", { className: "km-empty" }, h("p", null, "还没有任务。"), scanButton(workspaceFilter || undefined, "扫描会话"), h("button", { type: "button", className: "km-btn km-btn-primary", "data-action": "new-task-empty", onClick: () => setCreateStatus("backlog") }, "＋ 新建任务"));
       else if (view === "board") {
-        body = h(React.Fragment, null,
-          h("div", { className: "km-groupbar", "data-section": "workspace-group-actions" },
+        const blockedRows = filtered.filter(isBlocked);
+        const groupBar = h("div", { className: "km-groupbar", "data-section": "workspace-group-actions" },
             h("span", null, "按工作区执行："),
             h("select", { className: "km-select", "aria-label": "执行组工作区", value: effectiveGroupWorkspaceId, disabled: busy || !!workspaceFilter || workspaceOptions.length === 0, onChange: (event) => setGroupWorkspaceId(event.target.value) },
               workspaceOptions.length === 0 ? h("option", { value: "" }, "暂无工作区") : workspaceOptions.map((option) => h("option", { key: option.id, value: option.id }, option.label))),
             h("button", { type: "button", className: "km-btn", disabled: busy || !effectiveGroupWorkspaceId, "data-action": "group-serial", onClick: () => void previewGroup("serial") }, "串行执行"),
             h("button", { type: "button", className: "km-btn", disabled: busy || !effectiveGroupWorkspaceId, "data-action": "group-parallel", onClick: () => void previewGroup("parallel") }, "并行执行"),
-            h("span", { className: "km-inline" }, "仅工作区可执行待办，确认后启动")),
-          h("div", { className: "km-board", "aria-label": "任务看板" }, STATUSES.map((status) => {
-            const rows = filtered.filter((task) => task.status === status);
+            h("span", { className: "km-inline" }, "仅工作区可执行待办，确认后启动"));
+        const renderLane = (status) => {
+            const blockedLane = status === "blocked";
+            const rows = blockedLane ? blockedRows : filtered.filter((task) => task.status === status && !isBlocked(task));
             const doneLimitRaw = state.ledger && state.ledger.settings && state.ledger.settings.unified ? state.ledger.settings.unified.doneColumnLimit : undefined;
             const doneLimit = Number.isInteger(doneLimitRaw) && doneLimitRaw >= 10 && doneLimitRaw <= 500 ? doneLimitRaw : 50;
             const collapsed = status === "done" && doneCollapsed;
@@ -1717,7 +1923,7 @@ window.__ModuleLoader__.load({
             const rendered = capped
               ? rows.slice().sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0)).slice(0, doneLimit)
               : rows;
-            const cardFor = (task) => h(TaskCard, { key: task.id, task, onOpen: openTask, onDragStart, onOpenSession: jumpToSession, onAccept: acceptTask, onReject: rejectTask });
+            const cardFor = (task) => h(TaskCard, { key: task.id, task, onOpen: openTask, onDragStart, onOpenSession: jumpToSession, onAccept: acceptTask, onReject: rejectTask, busy, onUnblock: (row) => setBlock(row, false) });
             const groupedCards = (list) => {
               const byWorkspace = new Map();
               for (const task of list) { const wsId = task.workspaceId || ""; if (!byWorkspace.has(wsId)) byWorkspace.set(wsId, []); byWorkspace.get(wsId).push(task); }
@@ -1734,20 +1940,32 @@ window.__ModuleLoader__.load({
                   collapsed ? null : h("div", { className: "km-groupitems" }, items.map(cardFor)));
               });
             };
-            return h("section", { key: status, className: `km-column${dropTarget === status ? " km-drop" : ""}`, "data-status": status,
+            const laneClass = blockedLane ? `km-blocked-lane${blockedOnly ? " km-column" : ""}` : "km-column";
+            return h("section", { key: status, className: `${laneClass}${dropTarget === status ? " km-drop" : ""}`, "data-lane": status, "data-status": blockedLane ? undefined : status,
               onDragOver: (event) => { event.preventDefault(); if (dropTarget !== status) setDropTarget(status); }, onDragLeave: () => { if (dropTarget === status) setDropTarget(null); },
               onDrop: (event) => void onDrop(event, status) },
-              h("div", { className: "km-colhead" }, h("h2", null, statusLabel(status)), h("span", { className: "km-count" }, String(rows.length)),
+              h("div", { className: "km-colhead", title: blockedLane ? "拖入卡片可标记阻塞，不改变原状态，也不会停止正在运行的会话。" : undefined },
+                h("h2", null, blockedLane ? tr("已阻塞") : statusLabel(status)), h("span", { className: "km-count" }, String(rows.length)),
+                blockedLane ? h("button", { className: "km-coladd", type: "button", "aria-label": blockedOnly ? "返回全部泳道" : "展开阻塞泳道", onClick: () => setBlockedOnly(!blockedOnly) },
+                  h("svg", { width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
+                    h("path", { d: blockedOnly ? "M2 6h4V2M14 10h-4v4" : "M6 2H2v4m8 8h4v-4" }))) : null,
                 status === "done" ? h("button", { type: "button", className: "km-coladd", "data-action": "toggle-done-collapsed", "aria-label": doneCollapsed ? "展开已完成列" : "折叠已完成列", onClick: () => setDoneCollapsed((value) => !value) }, doneCollapsed ? "▸" : "▾") : null,
                 (status === "backlog" || status === "todo") ? h("button", { type: "button", className: "km-coladd", "data-action": "new-task-column", "aria-label": `在${statusLabel(status)}中新建任务`, onClick: () => setCreateStatus(status) }, "＋") : null),
               collapsed
                 ? h("div", { className: "km-empty", "data-section": "done-collapsed" }, `已完成列已折叠 · 共 ${rows.length} 张`)
+                : blockedLane && !rows.length ? (blockedOnly ? empty(tr("没有匹配的阻塞任务。")) : null)
                 : rows.length === 0 ? empty(({ backlog: "从会话扫描或新建任务开始。", todo: "将准备好的任务移到这里。", in_progress: "暂无正在执行的任务。", in_review: "待验收的结果会显示在这里。", done: "验收通过的任务会保留在这里。" })[status])
                   : h(React.Fragment, null,
                     capped ? h("div", { className: "km-colnote", "data-section": "done-cap" }, `仅显示最近 ${doneLimit} / 共 ${rows.length} 张 `, h("button", { type: "button", className: "km-btn", "data-action": "show-all-done", onClick: () => setShowAllDone(true) }, "显示全部")) : null,
                     h("div", { className: "km-cards" }, !workspaceFilter ? groupedCards(rendered) : rendered.map(cardFor))));
-          })),
-          (() => {
+        };
+        body = h(React.Fragment, null,
+          !blockedOnly && groupBar,
+          h("div", { className: `km-board${blockedOnly ? " km-blocked-only" : ""}`, "aria-label": "任务看板", onDragEnd: endDrag },
+            blockedOnly ? renderLane("blocked") : STATUSES.map((status) => status !== "in_progress" ? renderLane(status) :
+              h("div", { key: status, className: "km-progress-stack", "data-empty": !blockedRows.length },
+                renderLane(status), renderLane("blocked")))),
+          !blockedOnly && (() => {
             const others = filtered.filter((task) => task.status === "canceled" || task.status === "archived");
             const trash = tasks.filter((task) => task.trashedAt !== undefined);
             if (others.length === 0 && trash.length === 0) return null;
@@ -1875,23 +2093,23 @@ window.__ModuleLoader__.load({
         try { const layout = runtimeCtx?.get?.("layout"); if (layout && typeof layout.selectPanel === "function") { layout.selectPanel(PANEL_ID); return; } } catch { /* fall through */ }
         try { window.dispatchEvent(new CustomEvent("dsh-kanban-master:open")); } catch { /* ignore */ }
       };
-      return h("button", { type: "button", className: "km-header-entry", "data-km-entry": "header", "aria-label": "打开任务看板", title: "打开任务看板", onClick: open }, "▦ 任务");
+      return h("button", { type: "button", className: "km-header-entry", "data-km-entry": "header", "aria-label": "打开任务看板", title: "打开任务看板", onClick: open }, h(KanbanIcon, { size: 15 }), "任务");
     }
     function FloatingEntry() {
       const [summary, setSummary] = useState(null);
       const [open, setOpen] = useState(false);
       useEffect(() => {
         let alive = true;
-        const read = async () => { try { const payload = await requestJson("/kanban-master/api/state"); if (alive) setSummary(payload.ledger.tasks || []); } catch { /* quiet */ } };
+        const read = async () => { try { const payload = await requestJson("/kanban-master/api/state"); if (alive) setSummary(tasksWithBlockers(payload)); } catch { /* quiet */ } };
         void read();
         const timer = setInterval(read, 15000);
         return () => { alive = false; clearInterval(timer); };
       }, []);
       const openMain = () => { setOpen(false); try { const layout = runtimeCtx?.get?.("layout"); if (layout && typeof layout.selectPanel === "function") layout.selectPanel(PANEL_ID); else window.dispatchEvent(new CustomEvent("dsh-kanban-master:open")); } catch { /* ignore */ } };
       const rows = summary || [];
-      const counts = { review: rows.filter((task) => task.status === "in_review").length, waiting: rows.filter((task) => task.waitingForHuman || task.blocked).length, running: rows.filter((task) => task.status === "in_progress").length, recent: rows.length };
+      const counts = { review: rows.filter((task) => task.status === "in_review").length, waiting: rows.filter((task) => task.waitingForHuman || isBlocked(task)).length, running: rows.filter((task) => task.status === "in_progress").length, recent: rows.length };
       return h("div", { className: "km-float", "data-km-entry": "floating" },
-        h("button", { type: "button", className: "km-float-btn", "aria-label": "任务看板悬浮入口", "aria-expanded": open ? "true" : "false", onClick: () => setOpen((value) => !value) }, "▦"),
+        h("button", { type: "button", className: "km-float-btn", "aria-label": "任务看板悬浮入口", "aria-expanded": open ? "true" : "false", onClick: () => setOpen((value) => !value) }, h(KanbanIcon, { size: 23 })),
         open ? h("div", { className: "km-float-card", role: "dialog", "aria-label": "任务看板悬浮摘要" },
           h("h3", null, "任务看板"),
           h("p", null, `待验收 ${counts.review} · 待处理 ${counts.waiting}`),
@@ -1909,8 +2127,7 @@ window.__ModuleLoader__.load({
       ctx.slots.inject("main", function* registerMain() {
         yield ctx.slots.register({ name: "main", key: PANEL_ID, locale: "dsh-kanban-master" }, BoardPage);
       });
-      ctx.slots.inject("sidebar.panellist", () => ctx.slots.register({ name: "sidebar.panellist", id: PANEL_ID, order: 2, label: () => "任务看板", locale: "dsh-kanban-master" },
-        function KanbanIcon({ size }) { return h("span", { "aria-hidden": "true", style: { fontSize: (size || 18) + "px", lineHeight: 1 } }, "▦"); }));
+      ctx.slots.inject("sidebar.panellist", () => ctx.slots.register({ name: "sidebar.panellist", id: PANEL_ID, order: 2, label: () => "任务看板", locale: "dsh-kanban-master" }, KanbanIcon));
       ctx.slots.inject("sidebar.right.pane.tab", () => ctx.slots.register({ name: "sidebar.right.pane.tab", key: SIDE_ID }, SideBoardBody));
       ctx.slots.inject("conversation.session.header.utilities", () => ctx.slots.register({ name: "conversation.session.header.utilities", id: "dsh-kanban-master-open", order: -4 }, HeaderEntry));
       ctx.slots.inject("shell.overlay", () => ctx.slots.register({ name: "shell.overlay", id: "dsh-kanban-master-floating" }, FloatingEntry));

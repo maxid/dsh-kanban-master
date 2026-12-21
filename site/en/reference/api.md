@@ -7,7 +7,7 @@ Use the same-origin API from a DSH owner session. List Todo cards with `GET /kan
 | Route | Meaning |
 | --- | --- |
 | `GET /kanban-master/api/health` | `{ok:true,revision}` |
-| `GET /kanban-master/api/state` | `{ok,revision,ledger}` |
+| `GET /kanban-master/api/state` | ledger, revision and `dependencyBlocks` (unmet prerequisites per task, separate from the manual `task.blocked` flag) |
 | `GET /kanban-master/api/workspaces` | available host workspaces |
 | `GET /kanban-master/api/tasks` | optional `status`/`workspaceId` filters |
 | `GET /kanban-master/api/tasks/:id` | one task |

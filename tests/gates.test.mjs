@@ -64,6 +64,22 @@ test("dependency satisfaction covers in_review/done/archived-accepted; pending/c
   assert.equal(blockedByDependency([p({ status: "todo" }), task], {}).length, 1);
 });
 
+test("dashboard dependency blocks follow each task's gate and omit finished tasks", () => {
+  const tasks = [
+    makeTask("p", { status: "in_review" }),
+    makeTask("manual", { blockedBy: ["p"] }),
+    makeTask("scheduled", { blockedBy: ["p"], execution: { mode: "scheduled" } }),
+    makeTask("review", { blockedBy: ["p"], status: "in_review" }),
+    makeTask("closed", { blockedBy: ["p"], status: "done" }),
+    makeTask("deleted", { blockedBy: ["p"], trashedAt: 1 }),
+  ];
+  const ids = (settings) => blockedByDependency(tasks, settings).map((row) => row.taskId);
+  assert.deepEqual(ids({}), []);
+  assert.deepEqual(ids({ dependencyGateOn: "done" }), ["manual", "scheduled", "review"]);
+  assert.deepEqual(ids({ dependencyGateOn: "done", dependencyGates: { manual: false, review: false } }), ["scheduled"]);
+  assert.deepEqual(ids({ dependencyGateOn: "done", dependenciesEnabled: false }), []);
+});
+
 test("waitingForHuman is independent from blocked; manual gate is allowed, automatic gates block, filter uses only waitingForHuman", () => {
   const task = makeTask("t", { blocked: false });
   setWaitingForHuman(task, true, "waiting for approval", 10);

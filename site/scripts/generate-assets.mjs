@@ -54,7 +54,7 @@ const tasks = [
   task('font', '优化大字号文本换行', 'done', 'P1', 250, { ...delivered('type', '修正字间距计算。', ['src/text.ts'], 260) }),
   task('snap', '多选元素吸附到对齐线', 'backlog', 'P2', 320, { dueDate: '2026-12-23' }),
   task('guide', '录制第一张海报的制作流程', 'todo', 'P2', 430, { blockedBy: ['demo-share', 'demo-brush'], dueDate: '2026-12-24' }),
-  task('cache', '压缩画布缩略图缓存', 'in_progress', 'P1', 1480, { checklist: checklist(['调整编码', '检查内存峰值'], 1) }),
+  task('cache', '压缩画布缩略图缓存', 'in_progress', 'P1', 1480, { blocked: true, checklist: checklist(['调整编码', '检查内存峰值'], 1) }),
   task('grid', '允许隐藏画布辅助网格', 'done', 'P3', 1520, { ...delivered('grid', '支持快捷切换网格。', ['src/grid.ts'], 1540) }),
   task('print', '评估印刷色彩校样功能', 'backlog', 'P3', 1900, { primarySessionId: 'atlas-print' }),
 ]

@@ -66,8 +66,11 @@ export function prerequisiteSatisfied(prerequisite: TaskV3 | undefined, task: Ta
 export function dependencyState(
   tasks: readonly TaskV3[], task: TaskV3, options: { gateOn?: DependencyGateOn } = {},
 ): DependencyState[] {
-  const gateOn = options.gateOn ?? "in_review";
-  const byId = new Map(tasks.map((candidate) => [candidate.id, candidate]));
+  if (!task.blockedBy?.length) return [];
+  return indexedDependencyState(new Map(tasks.map((candidate) => [candidate.id, candidate])), task, options.gateOn ?? "in_review");
+}
+
+function indexedDependencyState(byId: ReadonlyMap<string, TaskV3>, task: TaskV3, gateOn: DependencyGateOn): DependencyState[] {
   return (task.blockedBy ?? []).map((id) => {
     const prerequisite = byId.get(id);
     return {
@@ -113,10 +116,13 @@ export function waitingForHumanTasks(tasks: readonly TaskV3[]): TaskV3[] {
 export function blockedByDependency(tasks: readonly TaskV3[], settings: unknown): Array<{ taskId: string; waiting: DependencyState[] }> {
   const normalized = gateSettings(settings);
   if (!normalized.enabled) return [];
+  const byId = new Map(tasks.map((task) => [task.id, task]));
   const out: Array<{ taskId: string; waiting: DependencyState[] }> = [];
   for (const task of tasks) {
-    if (task.trashedAt !== undefined) continue;
-    const waiting = dependencyState(tasks, task, { gateOn: normalized.gateOn }).filter((entry) => !entry.satisfied);
+    if (!task.blockedBy?.length || task.trashedAt !== undefined || ["done", "canceled", "archived"].includes(task.status)) continue;
+    const gate = task.execution?.mode === "scheduled" ? "scheduled" : task.status === "in_review" ? "review" : "manual";
+    if (!normalized.gates[gate]) continue;
+    const waiting = indexedDependencyState(byId, task, normalized.gateOn).filter((entry) => !entry.satisfied);
     if (waiting.length > 0) out.push({ taskId: task.id, waiting });
   }
   return out;

@@ -43,6 +43,8 @@ const APP_JS = `(function () {
       });
     },
     get(name) {
+      if (name === "modelDirectories") return window.__kmModelDirectories;
+      if (name === "remote") return window.__kmRemote;
       if (name === "layout") return { selectPanel(panel) { window.__kmOpenedPanel = panel; } };
       if (name === "uiWorkspace") return { openSession(id) { window.__kmOpenedSession = id; } };
       return undefined;
@@ -50,12 +52,12 @@ const APP_JS = `(function () {
   };
   mod.apply(ctx);
   window.__kmTest = { registrations: registrations.map(r => ({ name: r.config.name, key: r.config.key, id: r.config.id, label: typeof r.config.label === "function" ? r.config.label() : null })), sidebarTabDefs: sidebarTabDefs.map(d => ({ id: d.id, kind: d.kind, title: typeof d.title === "function" ? d.title() : d.title })) };
-  window.__kmRenderEntry = function (name) {
+  window.__kmRenderEntry = function (name, props = {}) {
     const registration = registrations.find(r => r.config.name === name);
     if (!registration) return false;
     const container = document.createElement("div"); container.id = "km-extra-" + name.replaceAll(".", "-"); container.dataset.kmExtra = name;
     document.body.appendChild(container);
-    ReactDOM.createRoot(container).render(React.createElement(registration.component, {}));
+    ReactDOM.createRoot(container).render(React.createElement(registration.component, props));
     return true;
   };
   const main = registrations.find(r => r.config.name === "main");
@@ -455,7 +457,13 @@ test("Chrome: side tab type, side pane, session-header button and floating summa
   assert.equal(tabDefs[0].kind, "dsh-kanban-master");
   assert.equal(tabDefs[0].title, "任务看板");
 
+  assert.equal(await page.evaluate(() => window.__kmRenderEntry("sidebar.panellist", { size: 22 })), true);
+  const icon = page.locator("#km-extra-sidebar-panellist svg");
+  assert.equal(await icon.getAttribute("width"), "22");
+  assert.equal(await icon.getAttribute("height"), "22");
+  assert.equal(await icon.getAttribute("aria-hidden"), "true");
   assert.equal(await page.evaluate(() => window.__kmRenderEntry("conversation.session.header.utilities")), true);
+  await page.locator(".km-header-entry svg").waitFor();
   await page.locator('[data-km-entry="header"]').click();
   assert.equal(await page.evaluate(() => window.__kmOpenedPanel), "dsh-kanban-master");
 
@@ -466,7 +474,7 @@ test("Chrome: side tab type, side pane, session-header button and floating summa
 
   assert.equal(await page.evaluate(() => window.__kmRenderEntry("shell.overlay")), true);
   const floatButton = page.locator(".km-float-btn");
-  await floatButton.waitFor();
+  await floatButton.locator("svg").waitFor();
   await floatButton.click();
   await page.locator(".km-float-card").waitFor();
   await page.waitForFunction(() => /待验收 2 · 待处理 3/.test(document.querySelector(".km-float-card")?.textContent || ""));
@@ -672,6 +680,16 @@ test("Chrome: unified UI screenshot capture (set KM_CAPTURE_UI_SCREENSHOTS=1)", 
   await page.getByLabel("按工作区筛选").selectOption("demo-workspace");
   await page.locator(".km-grouphead").first().waitFor({ state: "detached" });
   await page.screenshot({ path: out("ui-board-light.png") });
+  await page.locator('[data-action="new-task"]').click();
+  const form = page.getByRole("dialog", { name: "新建任务" });
+  await form.getByLabel("任务标题").fill("支持按图层导出透明 PNG");
+  await form.getByLabel("任务描述").fill("导出选中的图层，保留原有透明度。用户可以直接将图片放到其他画布上。");
+  await form.getByLabel("执行提示").fill("复用现有导出逻辑，增加透明背景选项。完成后提供预览文件和测试结果。");
+  await form.getByLabel("验收清单").fill("透明区域没有白色背景\n未选中的图层不出现在导出结果中");
+  await form.getByLabel("任务标题").focus();
+  await page.screenshot({ path: out("ui-new-task.png") });
+  await page.keyboard.press("Escape");
+  await form.waitFor({ state: "detached" });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.locator(".km-column").first().waitFor();
@@ -797,6 +815,59 @@ test("Chrome: new-task dialog can create a planning (backlog) task with workspac
   assert.equal(await columnDialog.getByLabel("初始状态").inputValue(), "backlog");
 });
 
+test("Chrome: new-task composer keeps actions in view, preserves drafts and only submits the active schedule", async (t) => {
+  const fixture = await startFixture(t, [{ id: "ws-ui", title: "Studio" }]);
+  const browser = await launch(t);
+  if (!browser) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  page.setDefaultTimeout(4000);
+  await page.goto(fixture.base + "/");
+  await page.locator(".km-column").first().waitFor();
+  await page.evaluate(() => {
+    window.__kmModelDirectories = { catalog: { load: async () => ({ groups: [{ id: "local", models: [{ id: "demo" }] }] }) } };
+    window.__kmRemote = { agentPresets: { list: async () => ({ ok: true, value: { presets: [{ id: "review" }] } }) } };
+  });
+  const trigger = page.locator('[data-action="new-task"]');
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "新建任务" });
+  const title = dialog.getByLabel("任务标题");
+  const submit = dialog.getByRole("button", { name: "创建任务" });
+  await title.waitFor();
+  assert.ok(await title.evaluate((el) => document.activeElement === el));
+  assert.ok((await title.boundingBox()).x < (await dialog.getByLabel("任务描述").boundingBox()).x);
+  await dialog.locator('option[value="local/demo"]').waitFor({ state: "attached" });
+  await dialog.locator('option[value="review"]').waitFor({ state: "attached" });
+  await title.fill("New scheduled task");
+  await page.mouse.click(3, 3);
+  assert.equal(await title.inputValue(), "New scheduled task");
+  assert.equal(await dialog.locator('[name="cron"], [name="runAt"]').count(), 0);
+  await dialog.getByRole("button", { name: "周期执行" }).click();
+  await dialog.getByRole("button", { name: "工作日 9:00" }).click();
+  assert.equal(await dialog.getByLabel("编辑 cron").inputValue(), "0 9 * * 1-5");
+  await dialog.getByRole("button", { name: "定时执行" }).click();
+  assert.equal(await dialog.locator('[name="cron"]').count(), 0);
+  await dialog.getByLabel("编辑 runAt").fill("2099-04-09T09:30");
+  await dialog.getByLabel("初始状态").selectOption("todo");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 390, height: 580 });
+  await dialog.getByLabel("验收清单").fill("Check output");
+  const box = await submit.boundingBox();
+  assert.ok(box.y > 0 && box.y + box.height <= 580);
+  assert.ok(await dialog.locator(".km-composer-body").evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight > el.clientHeight));
+  await submit.click();
+  await dialog.waitFor({ state: "detached" });
+  const created = fixture.service.snapshot().tasks.filter((row) => row.title === "New scheduled task");
+  assert.equal(created.length, 1);
+  assert.equal(created[0].execution.cron, undefined);
+  assert.equal(new Date(created[0].execution.runAt).getTime(), new Date("2099-04-09T09:30").getTime());
+  await trigger.click();
+  await title.waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  assert.ok(await trigger.evaluate((el) => document.activeElement === el));
+});
+
 test("Chrome: project scan, scoped task defaults, prerequisites, scheduling and recycle bin recovery", async (t) => {
   const fixture = await startFixture(t, [{ id: "other", title: "Other workspace" }, { id: "ws-ui", title: "UI workspace" }]);
   await fixture.service.dispatch("settings.update", { patch: { defaultPermission: "read-only", defaultIsolation: "worktree" } });
@@ -827,6 +898,7 @@ test("Chrome: project scan, scoped task defaults, prerequisites, scheduling and 
   await dialog.getByLabel("任务标题").fill("Scheduled dependent");
   await dialog.getByLabel("初始状态").selectOption("todo");
   await dialog.getByLabel("添加前置任务").selectOption("t-ui-todo");
+  await dialog.getByRole("button", { name: "周期执行" }).click();
   await dialog.getByLabel("编辑 cron").fill("0 9 * * 1-5");
   await dialog.getByRole("button", { name: "创建任务" }).click();
   await page.getByRole("button", { name: "Scheduled dependent", exact: true }).click();
@@ -1043,6 +1115,57 @@ test("Chrome: compact board chrome and internal vertical scrolling for overflowi
   const pane = await page.locator(".km-pane").evaluate((el) => ({ overflowY: getComputedStyle(el).overflowY, sh: el.scrollHeight, ch: el.clientHeight }));
   assert.equal(pane.overflowY, "auto");
   assert.ok(pane.sh > pane.ch, "list view scrolls vertically inside its pane: " + JSON.stringify(pane));
+});
+
+test("Chrome: blocked lane shares the running column, respects dependency gates and returns cards to their original status", async (t) => {
+  const fixture = await startFixture(t, [{ id: "ws-ui", title: "Studio" }]);
+  await fixture.service.store.mutate("blockers", (draft) => {
+    draft.tasks.find((task) => task.id === "t-ui-search").blockedBy = ["t-ui-todo"];
+    draft.tasks.find((task) => task.id === "t-ui-attention").blockedBy = ["t-ui-review"];
+    draft.tasks.find((task) => task.id === "t-ui-done").blocked = true;
+  });
+  const browser = await launch(t);
+  if (!browser) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 840 } });
+  page.setDefaultTimeout(4000);
+  await page.goto(fixture.base + "/");
+  const lane = page.locator('[data-lane="blocked"]');
+  const original = (status) => page.locator(`.km-column[data-status="${status}"]`);
+  const card = (id) => `.km-card[data-task-id="t-ui-${id}"]`;
+  await lane.waitFor();
+  assert.equal(await page.locator(".km-board > *").count(), 5);
+  const upper = await original("in_progress").boundingBox(), lower = await lane.boundingBox();
+  assert.equal(upper.x, lower.x);
+  assert.ok(upper.y + upper.height <= lower.y && Math.abs(upper.height - lower.height) < 2);
+  assert.equal(await lane.locator(".km-card").count(), 2);
+  assert.equal(await page.locator(card("search")).count(), 1);
+  assert.match(await lane.locator(card("search")).innerText(), /Beta todo task/);
+  assert.equal(await original("in_progress").locator(card("retry")).count(), 1);
+  await page.getByLabel("只看阻塞").check();
+  assert.equal(await page.locator(".km-board .km-card").count(), 2);
+  assert.ok((await lane.boundingBox()).width > 1000);
+  await page.getByLabel("搜索任务").fill("specialneedle");
+  assert.equal(await lane.locator(".km-card").count(), 1);
+  await page.getByLabel("搜索任务").fill("");
+  await page.getByLabel("只看阻塞").uncheck();
+  await lane.locator(card("backlog")).getByRole("button", { name: "解除阻塞" }).click();
+  await original("backlog").locator(card("backlog")).waitFor();
+  await fixture.service.store.mutate("deliver prerequisite", (draft) => {
+    draft.tasks.find((task) => task.id === "t-ui-todo").status = "in_review";
+  });
+  await original("todo").locator(card("search")).waitFor();
+  assert.equal(await lane.locator(".km-card").count(), 0);
+  await original("backlog").locator(card("backlog")).dragTo(lane);
+  await lane.locator(card("backlog")).waitFor();
+  const row = fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-backlog");
+  assert.equal(row.status, "backlog");
+  assert.equal(row.blocked, true);
+  await page.setViewportSize({ width: 390, height: 720 });
+  await page.getByLabel("只看阻塞").check();
+  assert.ok(await page.locator(".km-board").evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await lane.getByRole("button", { name: "解除阻塞" }).click();
+  await lane.getByText("没有匹配的阻塞任务。").waitFor();
 });
 
 test("Chrome: all-workspaces board groups cards by workspace with collapsible headers; single workspace is flat", async (t) => {

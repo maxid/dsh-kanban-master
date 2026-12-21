@@ -7,7 +7,7 @@
 | 路由 | 说明 |
 | --- | --- |
 | `GET /kanban-master/api/health` | `{ok:true,revision}` |
-| `GET /kanban-master/api/state` | `{ok,revision,ledger}` |
+| `GET /kanban-master/api/state` | 账本、版本及 `dependencyBlocks`（按任务列出的未满足前置条件，与 `task.blocked` 手动标记分开） |
 | `GET /kanban-master/api/workspaces` | 宿主工作区列表 |
 | `GET /kanban-master/api/tasks` | 可按 `status`/`workspaceId` 过滤 |
 | `GET /kanban-master/api/tasks/:id` | 单个任务 |

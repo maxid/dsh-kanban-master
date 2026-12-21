@@ -475,7 +475,7 @@
       "prompt": "",
       "workspaceId": "demo-workspace",
       "status": "in_progress",
-      "blocked": false,
+      "blocked": true,
       "priority": "P1",
       "tags": [],
       "origin": "manual",
