@@ -113,6 +113,6 @@
 ## 全部工作区分组 + 色彩层级（INT-326）
 
 - 当 `workspaceFilter === ""`（「全部工作区」）：看板每列的卡片按 `workspaceId` 分组，组头 `button.km-grouphead` 带 `aria-expanded`、chevron（▸/▾）、workspace title、数量；点击折叠/展开。按 `workspaceName` localeCompare 排序。折叠状态 `${status}:${workspaceId}` 存 localStorage `collapsedGroups`（随 UI state v1）。
-- 选中单个 workspace 时保持平铺（不渲染 grouphead）。列表视图本轮未改（分组只在看板列；是否有需要另议）。
+- 选中单个 workspace 时保持平铺（不渲染 grouphead）。列表视图在全部工作区时也按 workspace 分组（`.km-list-group-title` + `.km-ws-group`），单工作区时平铺。
 - 文字层级：新增 `--km-faint: color-mix(in srgb,var(--km-muted) 72%, transparent)`；卡片标题 ink + font-weight600，描述 secondary + 2 行 clamp，ID faint，meta muted；priority chip 带色（P0 red/P1 gold/P2 teal），详情 meta same。detail：h2 primary ink，h3 secondary muted+12px，body ink，small/时间 metadata faint。Chrome 用例断言卡片三种颜色且 weight≥600，详情 title/section/body/small colors differ。
 - API 前缀重命名：`/task-center/api` → **`/kanban-master/api`**（全局 client/tests/docs/site）避免与其它插件冲突；仅 host 实际注册它 + `/dsh-taskboard`/`/super-kanban/api` compat 仍只存在 direct API 测试路径（index compat:false 不注册）。`npm test` 156 tests/155 pass/1 skip。

@@ -194,6 +194,7 @@ window.__ModuleLoader__.load({
     .km-groupname { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .km-groupcount { margin-left:auto; font-size:11px; font-weight:400; color:var(--km-muted); font-variant-numeric:tabular-nums; }
     .km-groupitems { display:flex; flex-direction:column; }
+    .km-list-group-title { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--km-muted); margin:12px 0 4px; }
     `;
 
     function priorityLabel(value) { return tr(PRIORITY_LABEL[value] || value || ""); }
@@ -817,8 +818,16 @@ window.__ModuleLoader__.load({
           })());
       } else if (view === "list") {
         const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
-        body = h("div", { className: "km-pane" }, h("h2", { className: "km-pane-title" }, "任务列表"),
-          paged.length === 0 ? h("div", { className: "km-empty" }, "没有匹配的任务。") : h("ul", { className: "km-list" }, paged.map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask }))),
+        let listContent;
+        if (paged.length === 0) listContent = h("div", { className: "km-empty" }, "没有匹配的任务。");
+        else if (!workspaceFilter) {
+          const byWorkspace = new Map();
+          for (const task of paged) { const wsId = task.workspaceId || ""; if (!byWorkspace.has(wsId)) byWorkspace.set(wsId, []); byWorkspace.get(wsId).push(task); }
+          listContent = h(React.Fragment, null, [...byWorkspace.entries()].sort(([a], [b]) => workspaceName(a).localeCompare(workspaceName(b))).map(([wsId, items]) => h("section", { key: wsId || "none", className: "km-ws-group", "data-workspace-id": wsId },
+            h("h3", { className: "km-list-group-title" }, `${workspaceName(wsId) || "未分配"} `, h("span", { className: "km-groupcount" }, String(items.length))),
+            h("ul", { className: "km-list" }, items.map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask }))))));
+        } else listContent = h("ul", { className: "km-list" }, paged.map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask })));
+        body = h("div", { className: "km-pane" }, h("h2", { className: "km-pane-title" }, "任务列表"), listContent,
           h(Pager, { page, setPage, pageCount, total: filtered.length, pageSize }));
       } else if (view === "inbox") {
         const waiting = filtered.filter((task) => task.waitingForHuman || task.blocked || (task.attention && task.attention !== "none"));

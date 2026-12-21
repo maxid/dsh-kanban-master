@@ -84,3 +84,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - INT-325：与 dsh-taskboard 共存：host 工具改注册 `kanban_*`（旧 taskboard_* 留给旧插件），protocol 文本动态替换；host 不注册 legacy `/dsh-taskboard`、`/super-kanban/api` compat 路由（compat:false），仅留 `/kanban-master/api`；同时启用两插件后 kanban_list 与 taskboard_list 均返回成功。
 - INT-326：全部工作区时看板每列按 workspace 分组（可折叠 grouphead, aria-expanded, count, localStorage collapsedGroups），单 workspace 选择保持平铺；卡片/详情引入 primary/secondary/faint 文字色阶与 priority chip 颜色（P0 red/P1 gold/P2 teal）；新增 Chrome 分组 + 色彩层级用例。
 - API 前缀改名 `/task-center/api` → `/kanban-master/api`（client/tests/docs/site/lib 全局替换），减少与其它插件路径冲突；host 仍只注册该前缀（compat:false）。npm test 156 tests/155 pass/1 skip。
+- INT-326 补充：列表视图在全部工作区时也按 workspace 分组；新增 Chrome 列表分组测试。

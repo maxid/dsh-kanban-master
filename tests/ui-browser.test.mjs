@@ -845,3 +845,21 @@ test("Chrome: task cards and detail text use distinct primary/secondary/faint co
   assert.notEqual(detail.title, detail.section, "detail title vs section heading colors differ: " + JSON.stringify(detail));
   assert.notEqual(detail.body, detail.small, "detail body vs metadata colors differ: " + JSON.stringify(detail));
 });
+
+test("Chrome: list view groups rows by workspace when all workspaces are selected", async (t) => {
+  const fixture = await startFixture(t, [
+    { id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" },
+    { id: "ws-other", title: "Other Workspace", path: "/Users/demo/other" },
+  ]);
+  await fixture.service.store.mutate("ui-list-group-seed", (draft) => { draft.tasks.find((x) => x.id === "t-ui-todo").workspaceId = "ws-other"; });
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/?view=list", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-pane").waitFor();
+  const heads = await page.locator(".km-list-group-title").allTextContents();
+  assert.ok(heads.some((text) => /DeepSeek Workspace/.test(text)), JSON.stringify(heads));
+  assert.ok(heads.some((text) => /Other Workspace/.test(text)), JSON.stringify(heads));
+});
