@@ -37,3 +37,10 @@
 - `taskboard_create` 可带 `execution`/`model` 初始值；创建后工具 cannot update 这些 owner 配置。
 - M2 没有执行引擎时，`taskboard_execution_report` 的 synthesized execution 是过渡行为，M3 执行器
   承接后应以真实 execution id 为准。
+
+## 与 dsh-taskboard 共存（INT-325）
+
+- **工具前缀**：`registerTaskboardTools(ctx, deps, toolPrefix = "taskboard_")` 可传前缀。实际 host 入口固定注册 **`kanban_*`**（`kanban_list/get/create/update/move/comment_add/comments/delete/checklist/execution_report`），并注入把 `TASKBOARD_PROTOCOL` 的 `taskboard_` 全部替换成 `kanban_` 的 protocol 文本。旧 `dsh-taskboard` 继续拥有 `taskboard_*`，两者同时启用时不再同名冲突。直接 `registerTaskboardTools(deps, deps, "taskboard_")` 的旧测试仍可通过（默认前缀）。
+- **HTTP 路由隔离**：`createTaskCenterRoutes` 新增 `compat?: boolean`（默认 true）。host 入口传 `compat:false`，只注册 `/task-center/api`；不抢占旧插件 `/dsh-taskboard`、`/super-kanban/api`。兼容只读路径仍可由直接构造 routes 的 API 测试使用。
+- `index.ts` 不再用旧 taskboard_* 注册；`plugin_manager` 同时启用 dsh-kanban-master 和 dsh-taskboard 后，`kanban_list` 返回新账本（36 todo）且 `taskboard_list` 返回旧账本（36 todo），两者均成功（实机验证）。
+- 新 host 入口测试断言唯一 route `/task-center/api`、十个 `kanban_*` 工具名为唯一且 protocol 文本提到 kanban_list；`npm test` 154 tests /153 pass /1 skip。

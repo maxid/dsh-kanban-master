@@ -43,7 +43,7 @@ window.__ModuleLoader__.load({
     function readViewFromUrl() { try { return new URLSearchParams(window.location.search).get("view"); } catch { return null; } }
     const CSS = `
     .km-root { --km-ink:var(--dsw-alias-label-primary,#1f2328); --km-paper:var(--dsw-alias-bg-base,#ffffff); --km-panel:var(--dsw-alias-bg-layer-1,#ffffff); --km-rule:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-red:var(--dsw-alias-state-error-primary,#e5484d); --km-teal:var(--dsw-alias-brand-primary,#4d6bfe); --km-gold:var(--dsw-alias-state-warn-primary,#d9822b); --km-muted:var(--dsw-alias-label-secondary,#6b7280); --km-border:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-border-strong:var(--dsw-alias-border-l2,rgba(128,128,128,.4)); --km-inset:var(--dsw-bg-inset,rgba(128,128,128,.07)); --km-hover:var(--dsw-bg-hover,rgba(128,128,128,.12));
-      min-height:100%; box-sizing:border-box; padding:20px 24px 58px; color:var(--km-ink); background:var(--km-paper); font-family:inherit; font-size:13px; line-height:1.45; }
+      height:100%; min-height:0; max-height:100%; box-sizing:border-box; padding:10px 16px 8px; color:var(--km-ink); background:var(--km-paper); font-family:inherit; font-size:13px; line-height:1.45; display:flex; flex-direction:column; overflow:hidden; }
     .km-root * { box-sizing:border-box; }
     .km-head { border-bottom:1px solid var(--km-rule); padding-bottom:12px; margin-bottom:12px; display:flex; flex-wrap:wrap; align-items:flex-end; gap:14px; justify-content:space-between; }
     .km-kicker { font-size:11px; line-height:1.4; letter-spacing:.08em; text-transform:uppercase; color:var(--km-muted); }
@@ -162,6 +162,27 @@ window.__ModuleLoader__.load({
     @media (max-width: 760px) { .km-root { padding:16px 12px 45px; } .km-board { grid-template-columns:repeat(5, minmax(82vw, 1fr)); scroll-snap-type:x mandatory; } .km-column { scroll-snap-align:start; } .km-tabs { gap:0 12px; } .km-tabs .km-tab { font-size:12px; } .km-drawer { width:100%; padding:16px; } .km-detail-columns { grid-template-columns:minmax(0,1fr); gap:0; } .km-form-grid { grid-template-columns:minmax(0,1fr); } .km-scrim { padding:10px 8px; } }
     @media (prefers-reduced-motion: reduce) { .km-card, .km-card:hover { transition:none; transform:none; } }
     @media (prefers-color-scheme: dark) { .km-root { --km-ink:var(--dsw-alias-label-primary,#e6e8eb); --km-paper:var(--dsw-alias-bg-base,#17181b); --km-panel:var(--dsw-alias-bg-layer-1,#23252b); --km-rule:var(--dsw-alias-border-l1,#3b3d45); --km-muted:var(--dsw-alias-label-secondary,#9aa0a6); --km-border:var(--dsw-alias-border-l1,#3b3d45); --km-border-strong:var(--dsw-alias-border-l2,#50535d); --km-inset:var(--dsw-bg-inset,rgba(128,128,128,.12)); --km-hover:var(--dsw-bg-hover,rgba(128,128,128,.18)); color-scheme:dark; } }
+    /* INT-324 compact full-height board */
+    .km-head { border-bottom:0; padding-bottom:0; margin-bottom:4px; align-items:center; gap:8px 12px; }
+    .km-head-title { display:flex; align-items:baseline; gap:8px; min-width:0; }
+    .km-head-count { font-size:11px; color:var(--km-muted); white-space:nowrap; }
+    .km-kicker, .km-sub { display:none; }
+    .km-title { margin:0; font-size:18px; line-height:1.25; }
+    .km-tabs { margin:0; border-bottom:0; flex:0 0 auto; gap:0 12px; }
+    .km-tab { padding:4px 1px 5px; font-size:12px; }
+    .km-controls { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; flex:none; border-bottom:1px solid var(--km-rule); margin-bottom:6px; padding-bottom:4px; }
+    .km-toolbar { margin:0; flex:1 1 520px; min-width:0; gap:6px 8px; }
+    .km-search { padding:4px 8px; font-size:12px; }
+    .km-select { padding:4px 6px; font-size:12px; }
+    .km-root > .km-pane { flex:1 1 auto; min-height:0; max-width:100%; overflow-y:auto; padding-right:4px; }
+    .km-board { flex:1 1 auto; min-height:0; align-items:stretch; overflow-x:auto; overflow-y:hidden; padding-bottom:4px; }
+    .km-column { display:flex; flex-direction:column; min-height:0; max-height:100%; overflow:hidden; }
+    .km-colhead { flex:0 0 auto; }
+    .km-cards { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding-right:2px; scrollbar-width:thin; scrollbar-color:var(--km-border-strong) transparent; }
+    .km-cards::-webkit-scrollbar { width:8px; }
+    .km-cards::-webkit-scrollbar-thumb { background:var(--km-border-strong); border-radius:999px; }
+    .km-root.km-embedded { height:auto; max-height:none; display:block; overflow:visible; }
+    .km-error { overflow-y:auto; }
     `;
 
     function priorityLabel(value) { return tr(PRIORITY_LABEL[value] || value || ""); }
@@ -743,11 +764,11 @@ window.__ModuleLoader__.load({
       else if (tasks.length === 0 && view === "board") body = h("div", { className: "km-empty" }, h("p", null, "还没有任务。"), h("button", { type: "button", className: "km-btn km-btn-primary", "data-action": "new-task-empty", onClick: () => setCreateStatus("backlog") }, "＋ 新建任务"));
       else if (view === "board") {
         body = h(React.Fragment, null,
-          h("div", { className: "km-groupbar", "data-section": "group-actions", style: { display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center", marginBottom: "10px", fontFamily: "ui-monospace,monospace", fontSize: "12px" } },
+          selectedIds.length > 0 ? h("div", { className: "km-groupbar", "data-section": "group-actions", style: { display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center", marginBottom: "6px", flex: "0 0 auto", fontFamily: "ui-monospace,monospace", fontSize: "12px" } },
             h("span", null, `已选 ${selectedIds.length} 项（勾选卡片可建组）`),
-            h("button", { type: "button", className: "km-btn", disabled: busy || selectedIds.length === 0, "data-action": "group-serial", onClick: () => void createGroup("serial") }, "串行执行"),
-            h("button", { type: "button", className: "km-btn", disabled: busy || selectedIds.length === 0, "data-action": "group-parallel", onClick: () => void createGroup("parallel") }, "并行执行"),
-            h("button", { type: "button", className: "km-btn", disabled: busy || selectedIds.length === 0, onClick: () => setSelectedIds([]) }, "清除选择")),
+            h("button", { type: "button", className: "km-btn", disabled: busy, "data-action": "group-serial", onClick: () => void createGroup("serial") }, "串行执行"),
+            h("button", { type: "button", className: "km-btn", disabled: busy, "data-action": "group-parallel", onClick: () => void createGroup("parallel") }, "并行执行"),
+            h("button", { type: "button", className: "km-btn", disabled: busy, onClick: () => setSelectedIds([]) }, "清除选择")) : null,
           h("div", { className: "km-board", "aria-label": "任务看板" }, STATUSES.map((status) => {
             const rows = filtered.filter((task) => task.status === status);
             return h("section", { key: status, className: `km-column${dropTarget === status ? " km-drop" : ""}`, "data-status": status,
@@ -755,7 +776,7 @@ window.__ModuleLoader__.load({
               onDrop: (event) => void onDrop(event, status) },
               h("div", { className: "km-colhead" }, h("h2", null, statusLabel(status)), h("span", { className: "km-count" }, String(rows.length)),
                 (status === "backlog" || status === "todo") ? h("button", { type: "button", className: "km-coladd", "data-action": "new-task-column", "aria-label": `在${statusLabel(status)}中新建任务`, onClick: () => setCreateStatus(status) }, "＋") : null),
-              rows.length === 0 ? h("div", { className: "km-empty" }, "这一列没有任务。") : rows.map((task) => h(TaskCard, { key: task.id, task, onOpen: openTask, onDragStart, selected: selectedIds.includes(task.id), onSelect: toggleSelect, workspaceLabel: workspaceName(task.workspaceId), onOpenSession: jumpToSession })));
+              rows.length === 0 ? h("div", { className: "km-empty" }, "这一列没有任务。") : h("div", { className: "km-cards" }, rows.map((task) => h(TaskCard, { key: task.id, task, onOpen: openTask, onDragStart, selected: selectedIds.includes(task.id), onSelect: toggleSelect, workspaceLabel: workspaceName(task.workspaceId), onOpenSession: jumpToSession }))));
           })),
           (() => {
             const others = filtered.filter((task) => task.status === "canceled" || task.status === "archived");
@@ -816,12 +837,13 @@ window.__ModuleLoader__.load({
       return h("div", { className: `km-root${embedded ? " km-embedded" : ""}`, "data-super-kanban": "page", "data-view": view },
         h("style", null, CSS),
         h("header", { className: "km-head" },
-          h("div", null, h("div", { className: "km-kicker" }, tr("DSH KANBAN MASTER · 统一任务中心")), h("h1", { className: "km-title" }, tr("任务看板")), h("p", { className: "km-sub" }, tr("来自 DSH 会话的证据、可认领的执行与人工验收，归在一本账上。"))),
+          h("div", { className: "km-head-title" }, h("h1", { className: "km-title" }, tr("任务看板")), h("span", { className: "km-head-count" }, `${tasks.length} 个任务`)),
           h("div", { className: "km-head-actions" },
             h("button", { type: "button", className: "km-btn km-btn-primary", "data-action": "new-task", disabled: busy, onClick: () => setCreateStatus("backlog") }, "＋ 新建任务"),
             h("div", { className: "km-stamp" }, `台账 rev ${state.revision ?? "—"} · ${tasks.length} 张任务`))),
-        h("nav", { className: "km-tabs", role: "tablist", "aria-label": "任务视图" }, columns),
-        h(Toolbar, { query, setQuery, blockedOnly, setBlockedOnly, sortBy, setSortBy, workspaceFilter, setWorkspaceFilter, workspaces }),
+        h("div", { className: "km-controls" },
+          h("nav", { className: "km-tabs", role: "tablist", "aria-label": "任务视图" }, columns),
+          h(Toolbar, { query, setQuery, blockedOnly, setBlockedOnly, sortBy, setSortBy, workspaceFilter, setWorkspaceFilter, workspaces })),
         state.loading ? null : body,
         focusTask ? h(DetailDrawer, { task: focusTask, tasks, busy, onClose: () => setFocusId(null), onMove: moveTask, onChecklist: toggleChecklist, onComment: addComment, onAccept: acceptTask, onReject: rejectTask, onExecution: executionAction, onRelease: releaseClaim, onRetryContinue: retryContinue, onOpenSession: jumpToSession }) : null,
         createStatus !== null ? h(NewTaskDialog, { workspaces, initialStatus: createStatus, busy, onClose: () => setCreateStatus(null), onCreate: createTask }) : null,

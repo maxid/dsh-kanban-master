@@ -316,19 +316,19 @@ test("the host entry registers auth:required prefixes, taskCenter service, ten t
   assert.deepEqual(provided, ["taskCenter"]);
   assert.equal(typeof service.dispatch, "function");
   assert.equal(typeof service.subscribe, "function");
-  assert.deepEqual(registrations.map((entry) => entry.path).sort(), [
-    "/dsh-taskboard", "/super-kanban/api", "/task-center/api",
-  ].sort());
+  assert.deepEqual(registrations.map((entry) => entry.path), ["/task-center/api"], "host wiring must not claim legacy prefixes owned by coexisting plugins");
   assert.ok(registrations.every((entry) => entry.auth === "required" && entry.kind === "prefix" && typeof entry.handler === "function"));
   assert.equal(registeredTools.length, 10);
   assert.deepEqual(registeredTools.map((tool) => tool.name).sort(), [
-    "taskboard_comment_add", "taskboard_comments", "taskboard_create", "taskboard_delete",
-    "taskboard_execution_report", "taskboard_get", "taskboard_list", "taskboard_move",
-    "taskboard_update", "taskboard_checklist",
+    "kanban_comment_add", "kanban_comments", "kanban_create", "kanban_delete",
+    "kanban_execution_report", "kanban_get", "kanban_list", "kanban_move",
+    "kanban_update", "kanban_checklist",
   ].sort());
+  assert.ok(registeredTools.every((tool) => !tool.name.startsWith("taskboard_")), "dsh-taskboard owns taskboard_* names");
   assert.equal(sections.length, 1);
   assert.equal(sections[0].name, "plugin:dsh-kanban-master");
   assert.match(sections[0].text, /先读后动/);
+  assert.match(sections[0].text, /kanban_list/);
   assert.match(sections[0].text, /done/);
   assert.doesNotThrow(() => mod.apply({}));
 });

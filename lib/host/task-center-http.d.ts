@@ -27,4 +27,6 @@ export declare function createTaskCenterRoutes(options: {
     service: TaskCenterService;
     connection?: OwnerAdmissionConnection | null;
     workspaces?: TaskCenterWorkspaceSource;
+    /** Default true for compatibility tests; the host mounts false when dsh-taskboard may coexist. */
+    compat?: boolean;
 }): TaskCenterRoute[];

@@ -80,3 +80,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - INT-321 溢出修复：详情所有文本 overflow-wrap:anywhere/word-break:break-word，min-width:0；长 token/长 URL 不再撑宽，long detail 内部滚动。Chrome 注入超长文本回归用例通过；npm test 150 tests/149 pass/1 skip。
 - INT-322：任务卡片/详情/执行记录关联会话链接（uiWorkspace.openSession 优先，sessions.open fallback）；立即执行/重试/续跑/继续并重置预算按钮升级 primary 强调；DshExecutionBackend 启动时用 ctx.goals.create(objective=prompt,maxGoalRounds=20) 并由 goal-round-driver 自动续轮（无 goals 回退 followup），等 goal complete/blocked；测试 npm test 152 tests/151 pass/1 skip。
 - INT-323：看板 view/query/blockedOnly/sortBy/workspaceFilter/page 存 localStorage（URL ?view 优先）；失效 workspace 过滤自动清空；新增 Chrome reload 持久化测试；npm test 153 tests/152 pass/1 skip。
+- INT-324：参考 taskboard 压缩顶部（标题+计数单行，tabs+工具栏同行、隐藏空 groupbar），root flex 满高；每列 `.km-cards` 内部纵向滚动，列表其它 view .km-pane 内部滚动；HTML harness height:100%，Chrome 布局/滚动回归通过；npm test 154 tests/153 pass/1 skip。
+- INT-325：与 dsh-taskboard 共存：host 工具改注册 `kanban_*`（旧 taskboard_* 留给旧插件），protocol 文本动态替换；host 不注册 legacy `/dsh-taskboard`、`/super-kanban/api` compat 路由（compat:false），仅留 `/task-center/api`；同时启用两插件后 kanban_list 与 taskboard_list 均返回成功。

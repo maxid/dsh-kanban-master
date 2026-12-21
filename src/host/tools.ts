@@ -153,7 +153,8 @@ function outputErrorText(error: unknown): Array<{ type: "text"; text: string }> 
  * Register the ten taskboard_* tools on a tools registry face.
  * @returns disposers for unregistering (one per registered tool).
  */
-export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps): Array<() => void> {
+export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps, toolPrefix = "taskboard_"): Array<() => void> {
+  const toolName = (suffix: string): string => `${toolPrefix}${suffix}`;
   const disposers: Array<() => void> = [];
   const register = (tool: { name: string }): void => {
     const dispose = ctx.tools.register(tool);
@@ -163,7 +164,7 @@ export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps): Ar
 
   // ---------------------------------------------------------------- list
   register(defineTool({
-    name: "taskboard_list",
+    name: toolName("list"),
     description: "List task-board tasks. Filter by project (workspaceId), status, or urgency. Returns compact summaries (id, title, status, priority/urgency, version, claim owner). Check this before starting work to find claimable todo tasks in your project.",
     parameters: {
       workspaceId: { type: "string", description: "Filter by project: DSH workspace id, or that project's directory path." },
@@ -216,7 +217,7 @@ export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps): Ar
 
   // ----------------------------------------------------------------- get
   register(defineTool({
-    name: "taskboard_get",
+    name: toolName("get"),
     description: "Read one task in full: description, prompt, project, urgency, status, comments, executions, checklist, version. Read this (and the comments) BEFORE claiming or starting work on a task.",
     parameters: { id: { type: "string", required: true, description: "Task id from the board." } },
     output: {
@@ -234,7 +235,7 @@ export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps): Ar
 
   // -------------------------------------------------------------- create
   register(defineTool({
-    name: "taskboard_create",
+    name: toolName("create"),
     description: "Create a task on the board. Required: title, workspaceId (project), urgency (urgent/normal/relaxed). Optional: description, prompt, blockedBy, status (default todo; backlog = not approved), checklist, waitingForHuman/waitingReason, execution/model (owner configuration; read-only afterwards). Do not track trivial requests as tasks.",
     parameters: {
       title: { type: "string", required: true, description: "Short imperative line (1..200 chars)." },
@@ -281,7 +282,7 @@ export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps): Ar
 
   // -------------------------------------------------------------- update
   register(defineTool({
-    name: "taskboard_update",
+    name: toolName("update"),
     description: "Update a task. Requires id and ifVersion (the version you read; a mismatch fails without writing). Editable: title, description, prompt, urgency, blocked, blockedBy, waitingForHuman, waitingReason, permission. model and execution are owner-only and read-only to agents. blocked and waitingForHuman are independent.",
     parameters: {
       id: { type: "string", required: true, description: "Task id." },
@@ -327,7 +328,7 @@ export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps): Ar
 
   // ---------------------------------------------------------------- move
   register(defineTool({
-    name: "taskboard_move",
+    name: toolName("move"),
     description: "Move a task to a new status. Requires id, status, ifVersion. todo→in_progress is a claim: the caller's workspace must match the task's and blockedBy prerequisites must be done/archived. Agents can never move a task to done (human acceptance only). Moving out of in_progress releases the claim.",
     parameters: {
       id: { type: "string", required: true, description: "Task id." },
@@ -377,8 +378,8 @@ export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps): Ar
 
   // --------------------------------------------------------- comment_add
   register(defineTool({
-    name: "taskboard_comment_add",
-    description: "Add a comment to a task. Comments are appended atomically inside the write queue; no pre-read overwrite is possible. Comments are the latest requirements: read taskboard_comments before acting.",
+    name: toolName("comment_add"),
+    description: "Add a comment to a task. Comments are appended atomically inside the write queue; no pre-read overwrite is possible. Comments are the latest requirements: read the comments tool before acting.",
     parameters: {
       id: { type: "string", required: true, description: "Task id." },
       body: { type: "string", required: true, description: "Comment text (1..4000 chars)." },
@@ -414,7 +415,7 @@ export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps): Ar
 
   // ------------------------------------------------------------- comments
   register(defineTool({
-    name: "taskboard_comments",
+    name: toolName("comments"),
     description: "List a task's comments, oldest first. Read them before deciding to start work.",
     parameters: { id: { type: "string", required: true, description: "Task id." } },
     output: {
@@ -436,7 +437,7 @@ export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps): Ar
 
   // --------------------------------------------------------------- delete
   register(defineTool({
-    name: "taskboard_delete",
+    name: toolName("delete"),
     description: "Soft-delete a task (sets trashedAt; never removes the record). Requires id and ifVersion. The holder of an in-progress task is checked inside the write queue.",
     parameters: {
       id: { type: "string", required: true, description: "Task id." },
@@ -464,7 +465,7 @@ export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps): Ar
 
   // ------------------------------------------------------------ checklist
   register(defineTool({
-    name: "taskboard_checklist",
+    name: toolName("checklist"),
     description: "Manage a task's acceptance checklist (DoD): add item texts, check an item with an evidence note, or uncheck. Checking never completes the task — done stays user-only. Requires ifVersion.",
     parameters: {
       id: { type: "string", required: true, description: "Task id." },
@@ -532,7 +533,7 @@ export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps): Ar
 
   // ------------------------------------------------------ execution_report
   register(defineTool({
-    name: "taskboard_execution_report",
+    name: toolName("execution_report"),
     description: "Submit the structured execution report for the task you are executing (summary / changed files / checks / artifacts / risk). Submit BEFORE moving the task to in_review; a later submission overwrites the previous report. If no execution record exists yet, the report is attached to a synthesized succeeded execution while this session holds the task.",
     parameters: {
       taskId: { type: "string", description: "Optional task id when this session holds more than one task." },
@@ -547,7 +548,7 @@ export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps): Ar
       render: (_args, value) => {
         const v = value as { taskId?: string; executionId?: string; report?: { summary?: string } };
         if (v.taskId === undefined || v.report === undefined) return outputErrorText("报告提交失败。");
-        return [{ type: "text", text: `执行报告已记录到任务 ${v.taskId}（执行 ${v.executionId}）：${String(v.report.summary ?? "").slice(0, 120)}\n接下来：taskboard_move 移至待验收 in_review。` }];
+        return [{ type: "text", text: `执行报告已记录到任务 ${v.taskId}（执行 ${v.executionId}）：${String(v.report.summary ?? "").slice(0, 120)}\n接下来：${toolName("move")} 移至待验收 in_review。` }];
       },
     },
     async execute(args: Record<string, any>, exec: unknown) {

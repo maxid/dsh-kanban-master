@@ -103,3 +103,9 @@
 - 恢复时校验：view 必须在 VIEWS 内；sortBy 必须 updated/priority/title；page 必须正整数；workspaceFilter 在首次加载 ledger 后若已不在当前工作区列表（host workspaces ∪ tasks workspace ids）则自动清空（Chrome 用例写 missing-workspace-id 到 localStorage 后 reload 验证下拉恢复为空）。
 - 测试：新 Chrome 用例设置 workspaceFilter=ws-ui、query=Gamma、sortBy=title、blockedOnly=true、view=项目 → page.reload 后四项和 tab 都恢复；清空 workspaceFilter 后再次 reload 仍为 ""，query 保持 Gamma。`npm test` 153 tests / 152 pass / 1 skip。
 - 限制：持久化只针对这些筛选/视图状态；`selectedIds`、打开中的详情、滚动位置不持久化；localStorage 是每浏览器 profile 的。
+
+## 紧凑顶部 + 内部纵向滚动（INT-324）
+
+- 参考 dsh-taskboard 的紧凑布局：顶部从 ~240px 压到约 60px：隐藏 kicker/副标题，标题 18px + 任务数；`km-controls` 一行放视图 tabs + 搜索/工作区/blocked/排序；空选择时隐藏 groupbar。
+- `.km-root` 改为 `height:100%; min-height:0; display:flex; flex-direction:column; overflow:hidden`。`.km-board` 用 `flex:1; min-height:0; align-items:stretch; overflow-y:hidden`；`.km-column` 为 flex column；新增 `.km-cards { flex:1; min-height:0; overflow-y:auto; }` 包裹每列卡片；列头固定不滚。其它视图 `.km-root > .km-pane { flex:1; min-height:0; overflow-y:auto; }`。
+- 测试：Chrome 新用例 1320×900：`.km-head` height ≤60、`.km-board` top ≤120、root 高度 ≤ viewport、board 底部在窗口内、待办列 `.km-cards` overflowY=auto 且 scrollHeight>clientHeight 可设 scrollTop>0、页面 documentElement.scrollHeight ≤ viewport；列表 view 的 `.km-pane` 也 overflowY=auto 且可滚。`npm test` 154 tests / 153 pass / 1 skip。截图已重生成。

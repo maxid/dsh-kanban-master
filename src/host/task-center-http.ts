@@ -318,6 +318,8 @@ export function createTaskCenterRoutes(options: {
   service: TaskCenterService;
   connection?: OwnerAdmissionConnection | null;
   workspaces?: TaskCenterWorkspaceSource;
+  /** Default true for compatibility tests; the host mounts false when dsh-taskboard may coexist. */
+  compat?: boolean;
 }): TaskCenterRoute[] {
   const { service, connection, workspaces } = options;
   const main = createMainHandler(service, workspaces);
@@ -327,12 +329,14 @@ export function createTaskCenterRoutes(options: {
       await main(req, res);
     } },
   ];
-  for (const prefix of [SUPER_KANBAN_COMPAT_PREFIX, TASKBOARD_COMPAT_PREFIX]) {
-    const compat = createCompatHandler(service, prefix);
-    routes.push({ prefix, handler: async (req, res, peer) => {
-      if (!admissionGate(connection, req, res, peer)) return;
-      await compat(req, res);
-    } });
+  if (options.compat !== false) {
+    for (const prefix of [SUPER_KANBAN_COMPAT_PREFIX, TASKBOARD_COMPAT_PREFIX]) {
+      const compat = createCompatHandler(service, prefix);
+      routes.push({ prefix, handler: async (req, res, peer) => {
+        if (!admissionGate(connection, req, res, peer)) return;
+        await compat(req, res);
+      } });
+    }
   }
   return routes;
 }

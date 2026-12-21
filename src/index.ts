@@ -95,6 +95,7 @@ export function apply(ctx: HostContext): void {
         const disposeTools = registerTaskboardTools(
           { tools: toolCtx.tools },
           { service, workspaces: () => activeWorkspaces, now: () => Date.now() },
+          "kanban_",
         );
         const cleanup = (): void => { for (const dispose of disposeTools.splice(0)) { try { dispose(); } catch { /* ignore */ } } };
         if (typeof toolCtx.effect === "function") toolCtx.effect(() => cleanup, "dsh-kanban-master: taskboard tools");
@@ -102,7 +103,7 @@ export function apply(ctx: HostContext): void {
     } catch { ctx.logger?.warn?.("[dsh-kanban-master] taskboard tools failed to register"); }
     try {
       if (toolCtx.systemPrompt !== undefined && typeof toolCtx.systemPrompt.section === "function") {
-        const dispose = toolCtx.systemPrompt.section({ name: PROTOCOL_SECTION_NAME, order: PROTOCOL_SECTION_ORDER, text: TASKBOARD_PROTOCOL });
+        const dispose = toolCtx.systemPrompt.section({ name: PROTOCOL_SECTION_NAME, order: PROTOCOL_SECTION_ORDER, text: TASKBOARD_PROTOCOL.replaceAll("taskboard_", "kanban_") });
         if (typeof toolCtx.effect === "function") toolCtx.effect(() => dispose, "dsh-kanban-master: protocol section");
       }
     } catch { ctx.logger?.warn?.("[dsh-kanban-master] protocol section failed to register"); }
@@ -134,7 +135,7 @@ export function apply(ctx: HostContext): void {
   ctx.inject?.(["connection", "webServer"], (webCtx) => {
     const webServer = webCtx.webServer;
     if (webServer === undefined || typeof webServer.register !== "function") return;
-    for (const route of createTaskCenterRoutes({ service, connection: webCtx.connection, workspaces: () => activeWorkspaces?.list() ?? [] })) {
+    for (const route of createTaskCenterRoutes({ service, connection: webCtx.connection, workspaces: () => activeWorkspaces?.list() ?? [], compat: false })) {
       const register = (): (() => void) | void => webServer.register({
         kind: "prefix",
         path: route.prefix,

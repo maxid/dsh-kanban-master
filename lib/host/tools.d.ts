@@ -57,6 +57,6 @@ export interface ToolDeps {
  * Register the ten taskboard_* tools on a tools registry face.
  * @returns disposers for unregistering (one per registered tool).
  */
-export declare function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps): Array<() => void>;
+export declare function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps, toolPrefix?: string): Array<() => void>;
 /** Adapt the DSH workspaceRegistry to the narrow tool face (optional/lazy). */
 export declare function workspaceFace(registry: unknown): WorkspaceFace;

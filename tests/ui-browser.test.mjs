@@ -63,7 +63,7 @@ const APP_JS = `(function () {
 })();`;
 
 const HTML = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>dsh-kanban-master UI test</title>
-<style>html,body,#app { margin:0; min-height:100%; } body { background:#f5eedc; }</style></head>
+<style>html,body,#app { margin:0; height:100%; } body { background:#f5eedc; }</style></head>
 <body><div id="app"></div>
 <script src="/react.js"></script><script src="/react-dom.js"></script>
 <script>window.__ModuleLoader__ = { load(module) { window.__loadedModule = module; } };</script>
@@ -743,4 +743,45 @@ test("Chrome: board view, workspace filter, search, blocked-only and sort surviv
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.locator(".km-column").first().waitFor();
   await page.waitForFunction(() => document.querySelector('[aria-label="按工作区筛选"]')?.value === "");
+});
+
+test("Chrome: compact board chrome and internal vertical scrolling for overflowing columns", async (t) => {
+  const fixture = await startFixture(t, [{ id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" }]);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-column").first().waitFor();
+  const layout = await page.evaluate(() => {
+    const root = document.querySelector(".km-root");
+    const head = document.querySelector(".km-head");
+    const controls = document.querySelector(".km-controls");
+    const board = document.querySelector(".km-board");
+    const cards = document.querySelector('.km-column[data-status="todo"] .km-cards');
+    return {
+      rootHeight: root.getBoundingClientRect().height, viewport: window.innerHeight,
+      headHeight: head.getBoundingClientRect().height, controlsHeight: controls.getBoundingClientRect().height,
+      boardTop: board.getBoundingClientRect().top, boardBottom: board.getBoundingClientRect().bottom,
+      boardScrollHeight: board.scrollHeight, boardClientHeight: board.clientHeight,
+      cardsScrollHeight: cards.scrollHeight, cardsClientHeight: cards.clientHeight, cardsOverflowY: getComputedStyle(cards).overflowY,
+      pageScrollHeight: document.documentElement.scrollHeight,
+    };
+  });
+  assert.ok(layout.headHeight <= 60, "header compact: " + JSON.stringify(layout));
+  assert.ok(layout.boardTop <= 120, "board starts near top: " + JSON.stringify(layout));
+  assert.ok(layout.rootHeight <= layout.viewport + 1, "root fills but does not exceed viewport: " + JSON.stringify(layout));
+  assert.ok(layout.boardBottom <= layout.viewport + 2, "board fits in page height: " + JSON.stringify(layout));
+  assert.equal(layout.cardsOverflowY, "auto");
+  assert.ok(layout.cardsScrollHeight > layout.cardsClientHeight, "todo column overflows and scrolls internally: " + JSON.stringify(layout));
+  assert.ok(layout.pageScrollHeight <= layout.viewport + 2, "page itself does not extend: " + JSON.stringify(layout));
+  await page.locator('.km-column[data-status="todo"] .km-cards').evaluate((el) => { el.scrollTop = 300; });
+  assert.ok((await page.locator('.km-column[data-status="todo"] .km-cards').evaluate((el) => el.scrollTop)) > 0);
+  // The ordinary list view should scroll inside its pane instead of growing the page.
+  await page.getByRole("tab", { name: "列表" }).click();
+  await page.locator(".km-pane").waitFor();
+  const pane = await page.locator(".km-pane").evaluate((el) => ({ overflowY: getComputedStyle(el).overflowY, sh: el.scrollHeight, ch: el.clientHeight }));
+  assert.equal(pane.overflowY, "auto");
+  assert.ok(pane.sh > pane.ch, "list view scrolls vertically inside its pane: " + JSON.stringify(pane));
 });
