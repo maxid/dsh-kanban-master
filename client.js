@@ -42,7 +42,7 @@ window.__ModuleLoader__.load({
     function writeUiState(value) { try { localStorage.setItem(UI_STATE_KEY, JSON.stringify(value)); } catch { /* storage unavailable */ } }
     function readViewFromUrl() { try { return new URLSearchParams(window.location.search).get("view"); } catch { return null; } }
     const CSS = `
-    .km-root { --km-ink:var(--dsw-alias-label-primary,#1f2328); --km-paper:var(--dsw-alias-bg-base,#ffffff); --km-panel:var(--dsw-alias-bg-layer-1,#ffffff); --km-rule:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-red:var(--dsw-alias-state-error-primary,#e5484d); --km-teal:var(--dsw-alias-brand-primary,#4d6bfe); --km-gold:var(--dsw-alias-state-warn-primary,#d9822b); --km-muted:var(--dsw-alias-label-secondary,#6b7280); --km-border:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-border-strong:var(--dsw-alias-border-l2,rgba(128,128,128,.4)); --km-inset:var(--dsw-bg-inset,rgba(128,128,128,.07)); --km-hover:var(--dsw-bg-hover,rgba(128,128,128,.12));
+    .km-root { --km-ink:var(--dsw-alias-label-primary,#1f2328); --km-paper:var(--dsw-alias-bg-base,#ffffff); --km-panel:var(--dsw-alias-bg-layer-1,#ffffff); --km-rule:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-red:var(--dsw-alias-state-error-primary,#e5484d); --km-teal:var(--dsw-alias-brand-primary,#4d6bfe); --km-gold:var(--dsw-alias-state-warn-primary,#d9822b); --km-muted:var(--dsw-alias-label-secondary,#6b7280); --km-border:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-border-strong:var(--dsw-alias-border-l2,rgba(128,128,128,.4)); --km-inset:var(--dsw-bg-inset,rgba(128,128,128,.07)); --km-hover:var(--dsw-bg-hover,rgba(128,128,128,.12)); --km-faint:color-mix(in srgb,var(--km-muted) 72%, transparent);
       height:100%; min-height:0; max-height:100%; box-sizing:border-box; padding:10px 16px 8px; color:var(--km-ink); background:var(--km-paper); font-family:inherit; font-size:13px; line-height:1.45; display:flex; flex-direction:column; overflow:hidden; }
     .km-root * { box-sizing:border-box; }
     .km-head { border-bottom:1px solid var(--km-rule); padding-bottom:12px; margin-bottom:12px; display:flex; flex-wrap:wrap; align-items:flex-end; gap:14px; justify-content:space-between; }
@@ -75,8 +75,10 @@ window.__ModuleLoader__.load({
     .km-card[data-priority="P0"] { border-left:3px solid var(--km-red); }
     .km-card[data-priority="P1"] { border-left:3px solid var(--km-gold); }
     .km-card[data-blocked="true"] { background:color-mix(in srgb,var(--km-red) 7%, var(--km-panel)); }
-    .km-card h3 { margin:0 0 6px; font-size:13.5px; line-height:1.35; font-weight:500; }
+    .km-card h3 { margin:0 0 5px; font-size:13.5px; line-height:1.35; font-weight:600; color:var(--km-ink); }
+    .km-card-desc { margin:0 0 6px; font-size:12px; line-height:1.4; color:var(--km-muted); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
     .km-card-meta { display:flex; flex-wrap:wrap; gap:4px 6px; align-items:center; font-size:11px; line-height:1.35; color:var(--km-muted); }
+    .km-card-id { color:var(--km-faint); }
     .km-chip { display:inline-flex; align-items:center; border:1px solid transparent; padding:1px 7px; border-radius:999px; white-space:nowrap; background:var(--km-inset); color:var(--km-muted); }
     .km-chip.km-red { color:var(--km-red); background:color-mix(in srgb,var(--km-red) 12%,transparent); }
     .km-chip.km-teal { color:var(--km-teal); background:color-mix(in srgb,var(--km-teal) 12%,transparent); }
@@ -99,7 +101,8 @@ window.__ModuleLoader__.load({
     .km-scrim { position:fixed; inset:0; background:rgba(0,0,0,.35); z-index:1000; display:flex; justify-content:flex-end; }
     .km-drawer { width:min(720px,94vw); height:100%; overflow:auto; background:var(--km-paper); color:var(--km-ink); padding:20px 24px 50px; border-left:1px solid var(--km-rule); }
     .km-drawer h2 { margin:4px 0 8px; font-size:22px; line-height:1.25; }
-    .km-drawer h3 { font-size:13.5px; border-bottom:1px solid var(--km-rule); padding-bottom:4px; margin:20px 0 8px; }
+    .km-drawer h3 { font-size:12px; color:var(--km-muted); letter-spacing:.02em; border-bottom:1px solid var(--km-rule); padding-bottom:4px; margin:20px 0 8px; }
+    .km-drawer small { color:var(--km-faint); }
     .km-drawer p { white-space:pre-wrap; line-height:1.55; }
     .km-drawer-top { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
     .km-drawer-top > div:first-child { min-width:0; flex:1 1 auto; }
@@ -183,6 +186,14 @@ window.__ModuleLoader__.load({
     .km-cards::-webkit-scrollbar-thumb { background:var(--km-border-strong); border-radius:999px; }
     .km-root.km-embedded { height:auto; max-height:none; display:block; overflow:visible; }
     .km-error { overflow-y:auto; }
+    .km-ws-group { margin-bottom:8px; }
+    .km-ws-group + .km-ws-group { border-top:1px dashed var(--km-border); padding-top:6px; }
+    .km-grouphead { display:flex; align-items:center; gap:5px; width:100%; border:0; background:transparent; color:var(--km-muted); font:inherit; font-size:11.5px; font-weight:600; padding:2px 2px 5px; cursor:pointer; text-align:left; }
+    .km-grouphead:hover { color:var(--km-ink); }
+    .km-groupchev { flex:0 0 12px; font-size:10px; }
+    .km-groupname { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .km-groupcount { margin-left:auto; font-size:11px; font-weight:400; color:var(--km-muted); font-variant-numeric:tabular-nums; }
+    .km-groupitems { display:flex; flex-direction:column; }
     `;
 
     function priorityLabel(value) { return tr(PRIORITY_LABEL[value] || value || ""); }
@@ -222,7 +233,7 @@ window.__ModuleLoader__.load({
       const checklist = task.checklist || [];
       const checked = checklist.filter((item) => item.checked).length;
       const chips = [
-        h("span", { className: "km-chip", key: "priority" }, priorityLabel(task.priority)),
+        h("span", { className: `km-chip${task.priority === "P0" ? " km-red" : task.priority === "P1" ? " km-gold" : task.priority === "P2" ? " km-teal" : ""}`, key: "priority" }, priorityLabel(task.priority)),
         task.blocked ? h("span", { className: "km-chip km-red", key: "blocked" }, "blocked") : null,
         task.waitingForHuman ? h("span", { className: "km-chip km-gold", key: "wait" }, "待人工") : null,
         checklist.length ? h("span", { className: "km-chip km-teal", key: "check" }, `☑ ${checked}/${checklist.length}`) : null,
@@ -236,9 +247,10 @@ window.__ModuleLoader__.load({
         onClick: (event) => { if (event.target.closest("button,a,input")) return; onOpen(task.id); },
       },
         h("h3", null, h("button", { type: "button", className: "km-card-open", onClick: () => onOpen(task.id), style: { all: "unset", cursor: "pointer" } }, task.title || "未命名任务")),
+        task.description && String(task.description).trim() ? h("p", { className: "km-card-desc", title: String(task.description) }, String(task.description).trim()) : null,
         h("div", { className: "km-card-meta" },
           h("input", { type: "checkbox", className: "km-card-select", "aria-label": `选择任务 ${task.title || task.id}`, checked: selected === true, onChange: () => onSelect && onSelect(task.id) }),
-          h("span", null, displayId(task.id)), chips));
+          h("span", { className: "km-card-id" }, displayId(task.id)), chips));
     }
 
     function TaskRow({ task, onOpen, extra }) {
@@ -293,7 +305,7 @@ window.__ModuleLoader__.load({
       const chip = (key, text, tone) => h("span", { key, className: `km-chip${tone ? ` ${tone}` : ""}` }, text);
       const metaChips = [
         chip("status", statusLabel(task.status), task.status === "in_review" ? "km-gold" : undefined),
-        chip("priority", priorityLabel(task.priority)),
+        chip("priority", priorityLabel(task.priority), task.priority === "P0" ? "km-red" : task.priority === "P1" ? "km-gold" : task.priority === "P2" ? "km-teal" : undefined),
         chip("version", `v${task.version}`),
         task.workspaceId ? chip("workspace", task.workspaceId) : null,
         primarySessionId ? h("button", { type: "button", className: "km-chip km-session-link", "data-action": "open-session", title: `打开会话 ${primarySessionId}`, "aria-label": `打开关联会话 ${primarySessionId}`, onClick: () => onOpenSession(primarySessionId) }, "打开会话") : null,
@@ -527,15 +539,15 @@ window.__ModuleLoader__.load({
         return payload;
       };
       const chooseFile = async (event) => { const file = event.target.files && event.target.files[0]; if (!file) return; setFileName(file.name); setText(await file.text()); setPreview(null); setError(""); };
-      const previewNow = async () => { if (!text.trim() || working) return; setWorking(true); setError(""); try { const payload = await post("/task-center/api/import/preview", { input: text, mode }); setPreview(payload.preview); } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); setPreview(null); } finally { setWorking(false); } };
-      const applyNow = async () => { if (working || !preview || !preview.ok) return; setWorking(true); setError(""); try { const payload = await post("/task-center/api/import/apply", { input: text, mode }); setPreview(null); setText(""); setFileName(""); onNotify(`已导入：新增 ${payload.result.added.length}，更新 ${payload.result.updated.length}，未变 ${payload.result.unchanged.length}。`); await onChanged(); } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); } finally { setWorking(false); } };
+      const previewNow = async () => { if (!text.trim() || working) return; setWorking(true); setError(""); try { const payload = await post("/kanban-master/api/import/preview", { input: text, mode }); setPreview(payload.preview); } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); setPreview(null); } finally { setWorking(false); } };
+      const applyNow = async () => { if (working || !preview || !preview.ok) return; setWorking(true); setError(""); try { const payload = await post("/kanban-master/api/import/apply", { input: text, mode }); setPreview(null); setText(""); setFileName(""); onNotify(`已导入：新增 ${payload.result.added.length}，更新 ${payload.result.updated.length}，未变 ${payload.result.unchanged.length}。`); await onChanged(); } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); } finally { setWorking(false); } };
       const dirty = Boolean(preview);
       return h("section", { "data-section": "transfer", "aria-label": "导入导出", style: { marginTop: "20px", borderTop: "1px solid var(--km-rule)", paddingTop: "12px" } },
         h("h3", null, "导入 / 导出"),
         h("p", null, "导出当前台账 JSON 或 CSV。导入支持统一导出 JSON，也支持旧 dsh-taskboard 的 schemaVersion 1 账本；合并不会删除现有任务。"),
         h("div", { className: "km-actions" },
-          h("a", { className: "km-btn", style: { textDecoration: "none" }, href: "/task-center/api/export?format=json", download: "dsh-kanban-master-export.json" }, "导出 JSON"),
-          h("a", { className: "km-btn", style: { textDecoration: "none" }, href: "/task-center/api/export?format=csv", download: "dsh-kanban-master-export.csv" }, "导出 CSV")),
+          h("a", { className: "km-btn", style: { textDecoration: "none" }, href: "/kanban-master/api/export?format=json", download: "dsh-kanban-master-export.json" }, "导出 JSON"),
+          h("a", { className: "km-btn", style: { textDecoration: "none" }, href: "/kanban-master/api/export?format=csv", download: "dsh-kanban-master-export.csv" }, "导出 CSV")),
         h("div", { className: "km-actions", style: { marginTop: "10px", alignItems: "center" } },
           h("input", { type: "file", accept: ".json,application/json", "aria-label": "选择导入文件", onChange: chooseFile }),
           h("select", { className: "km-select", "aria-label": "导入模式", value: mode, onChange: (e) => { setMode(e.target.value); setPreview(null); } }, h("option", { value: "merge" }, "合并导入（保留现有任务）"), h("option", { value: "replace" }, "替换整个台账"))),
@@ -564,13 +576,14 @@ window.__ModuleLoader__.load({
       const [dragging, setDragging] = useState(null);
       const [dropTarget, setDropTarget] = useState(null);
       const [selectedIds, setSelectedIds] = useState([]);
+      const [collapsedGroups, setCollapsedGroups] = useState(() => new Set(Array.isArray(initialUi.collapsedGroups) ? initialUi.collapsedGroups.filter((value) => typeof value === "string") : []));
       const [createStatus, setCreateStatus] = useState(null);
       const pageSize = 24;
 
       const load = useCallback(async (quiet = false) => {
         if (!quiet) setState((previous) => ({ ...previous, loading: true, error: null }));
         try {
-          const payload = await requestJson("/task-center/api/state");
+          const payload = await requestJson("/kanban-master/api/state");
           setState({ loading: false, error: null, ledger: payload.ledger, revision: payload.revision, workspaces: Array.isArray(payload.workspaces) ? payload.workspaces : [] });
         } catch (error) {
           setState((previous) => ({ ...previous, loading: false, error: error instanceof Error ? error.message : String(error) }));
@@ -580,7 +593,7 @@ window.__ModuleLoader__.load({
       useEffect(() => { void load(); }, [load]);
       useEffect(() => {
         if (typeof EventSource === "undefined") return undefined;
-        const source = new EventSource("/task-center/api/events");
+        const source = new EventSource("/kanban-master/api/events");
         let timer;
         const refresh = () => { if (timer) return; timer = setTimeout(() => { timer = undefined; void load(true); }, 60); };
         source.addEventListener("snapshot", refresh);
@@ -623,18 +636,19 @@ window.__ModuleLoader__.load({
       const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
       useEffect(() => { if (page > pageCount) setPage(pageCount); }, [page, pageCount]);
       useEffect(() => { setPage(1); }, [query, blockedOnly, sortBy, workspaceFilter, view]);
-      useEffect(() => { writeUiState({ view, query, blockedOnly, sortBy, workspaceFilter, page }); }, [view, query, blockedOnly, sortBy, workspaceFilter, page]);
+      useEffect(() => { writeUiState({ view, query, blockedOnly, sortBy, workspaceFilter, page, collapsedGroups: Array.from(collapsedGroups) }); }, [view, query, blockedOnly, sortBy, workspaceFilter, page, collapsedGroups]);
       useEffect(() => {
         if (state.ledger && workspaceFilter && !workspaces.some((ws) => ws.id === workspaceFilter)) setWorkspaceFilter("");
       }, [state.ledger, workspaces, workspaceFilter]);
 
       const toggleSelect = (id) => setSelectedIds((ids) => ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id]);
+      const toggleWorkspaceGroup = (key) => setCollapsedGroups((previous) => { const next = new Set(previous); if (next.has(key)) next.delete(key); else next.add(key); return next; });
       const createGroup = async (policy) => {
         if (busy || selectedIds.length === 0) return;
         setBusy(true);
         try {
           const title = `${policy === "serial" ? "串行" : "并行"}执行组 ${new Date().toLocaleString()}`;
-          await requestJson("/task-center/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "group.create", payload: { title, policy, taskIds: selectedIds } }) });
+          await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "group.create", payload: { title, policy, taskIds: selectedIds } }) });
           setToast(`已创建${policy === "serial" ? "串行" : "并行"}执行组（${selectedIds.length} 项）。组规划尚未自动调度。`);
           setSelectedIds([]);
           await load(true);
@@ -646,7 +660,7 @@ window.__ModuleLoader__.load({
         if (busy) return;
         setBusy(true);
         try {
-          await requestJson("/task-center/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.move", payload: { id: task.id, ifVersion: task.version, to } }) });
+          await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.move", payload: { id: task.id, ifVersion: task.version, to } }) });
           setToast(`已把「${task.title || task.id}」移至${statusLabel(to)}`);
           await load(true);
         } catch (error) {
@@ -657,7 +671,7 @@ window.__ModuleLoader__.load({
         if (busy) return;
         setBusy(true);
         try {
-          await requestJson("/task-center/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.checklist", payload: { id: task.id, ifVersion: task.version, action: item.checked ? "uncheck" : "check", itemId: item.id } }) });
+          await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.checklist", payload: { id: task.id, ifVersion: task.version, action: item.checked ? "uncheck" : "check", itemId: item.id } }) });
           setToast(`验收项已${item.checked ? "取消勾选" : "勾选"}：${item.text}`);
           await load(true);
         } catch (error) { setToast(`验收项更新失败：${error instanceof Error ? error.message : String(error)}`); }
@@ -667,7 +681,7 @@ window.__ModuleLoader__.load({
         if (busy) return false;
         setBusy(true);
         try {
-          await requestJson("/task-center/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.comment_add", payload: { id: task.id, ifVersion: task.version, body } }) });
+          await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.comment_add", payload: { id: task.id, ifVersion: task.version, body } }) });
           setToast("评论已添加。");
           await load(true);
           return true;
@@ -678,7 +692,7 @@ window.__ModuleLoader__.load({
         if (busy) return false;
         setBusy(true);
         try {
-          await requestJson("/task-center/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.accept", payload: { id: task.id, ifVersion: task.version, confirmUnchecked: confirmUnchecked === true } }) });
+          await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.accept", payload: { id: task.id, ifVersion: task.version, confirmUnchecked: confirmUnchecked === true } }) });
           setToast(`已验收通过「${task.title || task.id}」——done 只能由人确认。`);
           await load(true);
           return true;
@@ -689,7 +703,7 @@ window.__ModuleLoader__.load({
         if (busy) return false;
         setBusy(true);
         try {
-          await requestJson("/task-center/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.reject", payload: { id: task.id, ifVersion: task.version, reason } }) });
+          await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.reject", payload: { id: task.id, ifVersion: task.version, reason } }) });
           setToast("已退回修改，退回原因会进入下一轮执行提示。");
           await load(true);
           return true;
@@ -701,7 +715,7 @@ window.__ModuleLoader__.load({
         setBusy(true);
         try {
           const payload = action === "start" ? { id: task.id, ifVersion: task.version } : { executionId };
-          await requestJson("/task-center/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: `execution.${action}`, payload }) });
+          await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: `execution.${action}`, payload }) });
           setToast({ start: "已加入执行队列。", stop: "已停止执行。", retry: "已重试执行。", resume: "已请求续跑。" }[action] || "执行操作已提交。");
           await load(true);
         } catch (error) { setToast(`执行操作未完成：${error instanceof Error ? error.message : String(error)}`); }
@@ -711,7 +725,7 @@ window.__ModuleLoader__.load({
         if (busy) return;
         setBusy(true);
         try {
-          await requestJson("/task-center/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.retry_continue", payload: { id: task.id, ifVersion: task.version } }) });
+          await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.retry_continue", payload: { id: task.id, ifVersion: task.version } }) });
           setToast("已重置重试/续跑预算并请求继续执行。");
           await load(true);
         } catch (error) { setToast(`继续执行未完成：${error instanceof Error ? error.message : String(error)}`); }
@@ -721,7 +735,7 @@ window.__ModuleLoader__.load({
         if (busy) return false;
         setBusy(true);
         try {
-          const payload = await requestJson("/task-center/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.create", payload: draft }) });
+          const payload = await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.create", payload: draft }) });
           setToast(`已创建任务 ${displayId(payload.data.id)}。`);
           await load(true);
           return true;
@@ -736,7 +750,7 @@ window.__ModuleLoader__.load({
         if (busy) return false;
         setBusy(true);
         try {
-          await requestJson("/task-center/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "settings.update", payload: { patch } }) });
+          await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "settings.update", payload: { patch } }) });
           setToast("设置已保存。");
           await load(true);
           return true;
@@ -747,7 +761,7 @@ window.__ModuleLoader__.load({
         if (busy) return;
         setBusy(true);
         try {
-          await requestJson("/task-center/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.release", payload: { id: task.id, ifVersion: task.version } }) });
+          await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.release", payload: { id: task.id, ifVersion: task.version } }) });
           setToast("已释放认领。");
           await load(true);
         } catch (error) { setToast(`释放未完成：${error instanceof Error ? error.message : String(error)}`); }
@@ -771,12 +785,27 @@ window.__ModuleLoader__.load({
             h("button", { type: "button", className: "km-btn", disabled: busy, onClick: () => setSelectedIds([]) }, "清除选择")) : null,
           h("div", { className: "km-board", "aria-label": "任务看板" }, STATUSES.map((status) => {
             const rows = filtered.filter((task) => task.status === status);
+            const cardFor = (task) => h(TaskCard, { key: task.id, task, onOpen: openTask, onDragStart, selected: selectedIds.includes(task.id), onSelect: toggleSelect, workspaceLabel: workspaceName(task.workspaceId), onOpenSession: jumpToSession });
+            const groupedCards = () => {
+              const byWorkspace = new Map();
+              for (const task of rows) { const wsId = task.workspaceId || ""; if (!byWorkspace.has(wsId)) byWorkspace.set(wsId, []); byWorkspace.get(wsId).push(task); }
+              return [...byWorkspace.entries()].sort(([a], [b]) => workspaceName(a).localeCompare(workspaceName(b))).map(([wsId, items]) => {
+                const groupKey = `${status}:${wsId}`;
+                const collapsed = collapsedGroups.has(groupKey);
+                return h("section", { key: wsId || "none", className: "km-ws-group", "data-workspace-id": wsId },
+                  h("button", { type: "button", className: "km-grouphead", "data-group-key": groupKey, "aria-expanded": collapsed ? "false" : "true", onClick: () => toggleWorkspaceGroup(groupKey) },
+                    h("span", { className: "km-groupchev", "aria-hidden": "true" }, collapsed ? "▸" : "▾"),
+                    h("span", { className: "km-groupname" }, workspaceName(wsId) || "未分配"),
+                    h("span", { className: "km-groupcount" }, String(items.length))),
+                  collapsed ? null : h("div", { className: "km-groupitems" }, items.map(cardFor)));
+              });
+            };
             return h("section", { key: status, className: `km-column${dropTarget === status ? " km-drop" : ""}`, "data-status": status,
               onDragOver: (event) => { event.preventDefault(); if (dropTarget !== status) setDropTarget(status); }, onDragLeave: () => { if (dropTarget === status) setDropTarget(null); },
               onDrop: (event) => void onDrop(event, status) },
               h("div", { className: "km-colhead" }, h("h2", null, statusLabel(status)), h("span", { className: "km-count" }, String(rows.length)),
                 (status === "backlog" || status === "todo") ? h("button", { type: "button", className: "km-coladd", "data-action": "new-task-column", "aria-label": `在${statusLabel(status)}中新建任务`, onClick: () => setCreateStatus(status) }, "＋") : null),
-              rows.length === 0 ? h("div", { className: "km-empty" }, "这一列没有任务。") : h("div", { className: "km-cards" }, rows.map((task) => h(TaskCard, { key: task.id, task, onOpen: openTask, onDragStart, selected: selectedIds.includes(task.id), onSelect: toggleSelect, workspaceLabel: workspaceName(task.workspaceId), onOpenSession: jumpToSession }))));
+              rows.length === 0 ? h("div", { className: "km-empty" }, "这一列没有任务。") : h("div", { className: "km-cards" }, !workspaceFilter ? groupedCards() : rows.map(cardFor)));
           })),
           (() => {
             const others = filtered.filter((task) => task.status === "canceled" || task.status === "archived");
@@ -866,7 +895,7 @@ window.__ModuleLoader__.load({
       const [open, setOpen] = useState(false);
       useEffect(() => {
         let alive = true;
-        const read = async () => { try { const payload = await requestJson("/task-center/api/state"); if (alive) setSummary(payload.ledger.tasks || []); } catch { /* quiet */ } };
+        const read = async () => { try { const payload = await requestJson("/kanban-master/api/state"); if (alive) setSummary(payload.ledger.tasks || []); } catch { /* quiet */ } };
         void read();
         const timer = setInterval(read, 15000);
         return () => { alive = false; clearInterval(timer); };

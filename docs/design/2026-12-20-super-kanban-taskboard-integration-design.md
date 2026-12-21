@@ -307,7 +307,7 @@ backlog ──► todo ──► in_progress ──► in_review ──► done 
 
 ### 4.5 接口、工具与事件（设计约束）
 
-- **HTTP**：统一新前缀（暂定 `/task-center/api`），同时保留 `/dsh-taskboard` 与 `/super-kanban/api` 的临时兼容路由/只读适配；旧客户端在过渡期不中断。
+- **HTTP**：统一新前缀（暂定 `/kanban-master/api`），同时保留 `/dsh-taskboard` 与 `/super-kanban/api` 的临时兼容路由/只读适配；旧客户端在过渡期不中断。
 - **鉴权**：所有 HTTP/SSE 路由必须显式 owner-only（`auth:"required"` + 校验 owner `PeerScope`；旧宿主回退 `connection.admit`），非 owner 401/403，不得回退到无鉴权。
 - **SSE**：事件带 `revision`（last-event-id/断线重连语义），覆盖任务变更、执行状态、扫描进度；事件体不携带凭据。
 - **Cordis 服务**：暴露稳定的 `ctx.get("taskCenter")`（暂名）读取快照、订阅、调用命令，供其他插件集成，不再要求跨插件 HTTP 调用。

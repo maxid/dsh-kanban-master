@@ -1,6 +1,6 @@
 # Task Center HTTP / SSE / service contract（INT-204）
 
-Base: `http://<DSH host>/task-center/api`。响应为 JSON（除 `/events`）。所有响应都带 `ok`；
+Base: `http://<DSH host>/kanban-master/api`。响应为 JSON（除 `/events`）。所有响应都带 `ok`；
 成功为 `{ "ok": true, ... }`，失败为 `{ "ok": false, "error": "<code>", "message": "..." }`。
 
 账本版本 `schemaVersion: 3`。`revision` 是整本账本的单调提交计数；每个 Task 的 `version` 是
@@ -8,7 +8,7 @@ Base: `http://<DSH host>/task-center/api`。响应为 JSON（除 `/events`）。
 
 ## 1. 鉴权与注册
 
-- 三个前缀（`/task-center/api`、`/super-kanban/api`、`/dsh-taskboard`）都以
+- 三个前缀（`/kanban-master/api`、`/super-kanban/api`、`/dsh-taskboard`）都以
   `auth: "required"` 注册，并在 handler 入口调用 `ownerAdmission(connection, req, peer)`。
 - DSH WebServer 提供的 `peer` 存在时以它为准：`peer.principal.kind === "owner"` 才允许；
   `peer.signal.aborted` 返回 401；其余（含畸形）403，**不会**回退到 `connection.admit`。
@@ -59,9 +59,9 @@ Base: `http://<DSH host>/task-center/api`。响应为 JSON（除 `/events`）。
 | `task.retry_continue` | `id`, `ifVersion` | 仅最近 execution failed/interrupted/canceled：重置 retry budgets、清 waitingForHuman、version+1；若 engine 已装配则 engine.retry |
 | `task.execution_report` | `id`, `ifVersion`, `summary`, optional `changedFiles[]`, `checks[]`, `artifacts[]`, `risk` | 写最新 execution.report，version+1；无 execution→409 conflict |
 - `taskboard_execution_report` agent tool 新增可选 `taskId`：同一 session 持有多个任务时显式指定目标（仍要求 `claimedBy === sessionId`；未指定时沿用原选法）。
-| HTTP `GET /task-center/api/export?format=json|csv` | — | 下载导出（JSON 信封 / CSV） |
-| HTTP `POST /task-center/api/import/preview` | `input`（v3/旧 taskboard JSON 文本）, `mode`（merge/replace） | 不写入，返回 incoming/added/updated/unchanged/attachmentsOmitted |
-| HTTP `POST /task-center/api/import/apply` | 同上 | 应用导入（merge/replace），返回 added/updated/unchanged + backup 路径；owner-only |
+| HTTP `GET /kanban-master/api/export?format=json|csv` | — | 下载导出（JSON 信封 / CSV） |
+| HTTP `POST /kanban-master/api/import/preview` | `input`（v3/旧 taskboard JSON 文本）, `mode`（merge/replace） | 不写入，返回 incoming/added/updated/unchanged/attachmentsOmitted |
+| HTTP `POST /kanban-master/api/import/apply` | 同上 | 应用导入（merge/replace），返回 added/updated/unchanged + backup 路径；owner-only |
 | `group.create` | `title`, `policy`, `taskIds[]`, `maxConcurrency?`, `gateOn?`, `onFailure?` | 创建 ExecutionGroup 写入 ledger.settings.executionGroups |
 | `group.update` | `id`, `patch`（title/taskIds/maxConcurrency/gateOn/onFailure/paused） | 更新持久组字段 |
 | `group.cancel` | `id` | 设置 paused + cancelledAt |
@@ -114,7 +114,7 @@ Base: `http://<DSH host>/task-center/api`。响应为 JSON（除 `/events`）。
 - 响应头 `x-task-center-compat: read-only`。只投影关键读路径 `/state`；投影含 v3 字段但
   **不是旧客户端完整 API 兼容**（旧写路径、其它旧路由未实现）。旧客户端只应作只读查看看板。
 - 旧前缀的写请求（非 GET）返回 `405 {ok:false,error:"read-only-compat"}`；其它路径 404。
-  写操作请使用 `POST /task-center/api/command`。
+  写操作请使用 `POST /kanban-master/api/command`。
 - 兼容层与主路由共享同一 owner 鉴权；未授权为 401/403。
 
 ## 6. 兼容与实现限制（当前）

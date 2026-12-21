@@ -10,11 +10,11 @@
 1. **准备**：把合成 legacy fixture 复制到隔离 home、运行 `node scripts/migrate-v3.mjs apply --yes --dsh-home /tmp/dsh-km-home`。结果：`ok=true`，14 个统一任务，target revision 1。添加一个合成 v4 session `sess-real-1`（标题「真实宿主扫描任务」）+ 有效 workspace registy 项 `ws-real-fixture`（`createdAt`/`updatedAt` 为 ISO 字符串；否则 DSH workspace domain 不接受）。
 2. **加载**：用隔离 home 启动 DSH web，日志显示 `[dsh-kanban-master] loaded (M2 task center)`；无 plugin 注册失败警告。
 3. **看板 API**：用 token 登录 cookie 后：
-   - `GET /task-center/api/health` → `200 {"ok":true,"revision":1}`；
-   - `GET /task-center/api/state` → `200`，台账 14 tasks。
-   - 未带 cookie 访问 `/task-center/api/state` 与 `/super-kanban/api/state` → 都返回 **401**（由 DSH WebServer auth 层拒绝）。
-4. **扫描**：`POST /task-center/api/command {"op":"observation.scan.start","payload":{"mode":"full"}}` → `200`，约 **0.0906s**；report `state=done, created=1, processed=1`。随后 state `revision=5`、`tasks=15`；新任务 `t_obs_ef721cd4ad`「真实宿主扫描任务」status backlog、workspaceId `ws-real-fixture`、evidence quote「请验证真实宿主上的观察扫描流程。」。
-5. **认领**：`POST /task-center/api/command {"op":"task.claim","payload":{"id":"t-fixture-02","ifVersion":1,"workspaceId":"ws-tb-fixture","sessionId":"sess-real-claim"}}` → `200`；任务 status `in_progress`、claimedBy `sess-real-claim`、version 2；state revision 6。
+   - `GET /kanban-master/api/health` → `200 {"ok":true,"revision":1}`；
+   - `GET /kanban-master/api/state` → `200`，台账 14 tasks。
+   - 未带 cookie 访问 `/kanban-master/api/state` 与 `/super-kanban/api/state` → 都返回 **401**（由 DSH WebServer auth 层拒绝）。
+4. **扫描**：`POST /kanban-master/api/command {"op":"observation.scan.start","payload":{"mode":"full"}}` → `200`，约 **0.0906s**；report `state=done, created=1, processed=1`。随后 state `revision=5`、`tasks=15`；新任务 `t_obs_ef721cd4ad`「真实宿主扫描任务」status backlog、workspaceId `ws-real-fixture`、evidence quote「请验证真实宿主上的观察扫描流程。」。
+5. **认领**：`POST /kanban-master/api/command {"op":"task.claim","payload":{"id":"t-fixture-02","ifVersion":1,"workspaceId":"ws-tb-fixture","sessionId":"sess-real-claim"}}` → `200`；任务 status `in_progress`、claimedBy `sess-real-claim`、version 2；state revision 6。
 6. **工具**：host-entry 测试（用 fake ctx）断言 host `ctx.inject(['tools','systemPrompt'])` 注册了全部 10 个 `taskboard_*` 工具与 protocol section（`tests/task-center-api.test.mjs` 的 entry 用例）；工具语义由 `tests/tools.test.mjs` 6 项覆盖。**未在隔离宿主里驱动模型实际调用工具**（无模型会话）；这是真实宿主验证的未覆盖项，不是既有回归。
 7. **停止**：测试后 `lsof` 确认 56792 无监听。
 

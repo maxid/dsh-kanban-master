@@ -2,7 +2,7 @@
  * INT-204 HTTP/SSE adapter for the Task Center.
  *
  * All three prefixes go through the same owner-only admission before any
- * routing or JSON parsing. The new API lives at /task-center/api; the old
+ * routing or JSON parsing. The new API lives at /kanban-master/api; the old
  * /super-kanban/api and /dsh-taskboard state routes are read-only projections.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -14,7 +14,7 @@ import { TaskCenterService, taskCenterErrorStatus } from "./task-center.js";
 import { applyImport, exportCsv, exportLedger, previewImport } from "./transfer.js";
 import { planMigration } from "./ledger-migration.js";
 
-export const TASK_CENTER_API_PREFIX = "/task-center/api";
+export const TASK_CENTER_API_PREFIX = "/kanban-master/api";
 export const SUPER_KANBAN_COMPAT_PREFIX = "/super-kanban/api";
 export const TASKBOARD_COMPAT_PREFIX = "/dsh-taskboard";
 export const TASK_CENTER_PREFIXES = [
@@ -302,7 +302,7 @@ function createCompatHandler(service: TaskCenterService, prefix: string): (req: 
     const route = url.pathname === prefix ? "/" : url.pathname.slice(prefix.length);
     if (prefix === TASKBOARD_COMPAT_PREFIX && route === "/state" || prefix === SUPER_KANBAN_COMPAT_PREFIX && route === "/state") {
       if ((req.method ?? "GET").toUpperCase() !== "GET") {
-        sendJson(res, 405, { ok: false, error: "read-only-compat", message: "legacy prefixes are read-only; use /task-center/api/command" });
+        sendJson(res, 405, { ok: false, error: "read-only-compat", message: "legacy prefixes are read-only; use /kanban-master/api/command" });
         return;
       }
       const ledger = await service.ready();

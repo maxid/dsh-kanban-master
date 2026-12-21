@@ -122,7 +122,7 @@ async function startFixture(t, workspaceList = null) {
   const routes = createTaskCenterRoutes({ service, ...(workspaceList ? { workspaces: () => workspaceList } : {}) });
   const server = http.createServer((req, res) => {
     const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
-    if (pathname.startsWith("/task-center/api/")) {
+    if (pathname.startsWith("/kanban-master/api/")) {
       const route = routes.find((candidate) => pathname === candidate.prefix || pathname.startsWith(candidate.prefix + "/"));
       if (route === undefined) { res.writeHead(404); res.end(); return; }
       void route.handler(req, res, { principal: { kind: "owner" } }).catch(() => { try { res.writeHead(500); res.end("{}"); } catch { /* closed */ } });
@@ -195,7 +195,7 @@ test("Chrome: unified task board shell, five columns, filters, paging, drag tran
 
   await page.getByRole("tab", { name: "看板" }).click();
   await page.locator(".km-column").first().waitFor();
-  const before = await (await page.request.get(fixture.base + "/task-center/api/state")).json();
+  const before = await (await page.request.get(fixture.base + "/kanban-master/api/state")).json();
   const todoBefore = before.ledger.tasks.find((task) => task.id === "t-ui-todo");
   await page.evaluate(() => {
     const card = document.querySelector('.km-card[data-task-id="t-ui-todo"]');
@@ -206,7 +206,7 @@ test("Chrome: unified task board shell, five columns, filters, paging, drag tran
     column.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
   });
   await page.waitForFunction(() => !!document.querySelector('.km-column[data-status="in_progress"] .km-card[data-task-id="t-ui-todo"]'));
-  const after = await (await page.request.get(fixture.base + "/task-center/api/state")).json();
+  const after = await (await page.request.get(fixture.base + "/kanban-master/api/state")).json();
   assert.equal(after.ledger.tasks.find((task) => task.id === "t-ui-todo").status, "in_progress");
   assert.equal(after.ledger.tasks.find((task) => task.id === "t-ui-todo").version, todoBefore.version + 1);
 
@@ -234,11 +234,11 @@ test("Chrome: unified task board shell, five columns, filters, paging, drag tran
   await page.locator(".km-drawer-close").click();
 
   // An API error is shown with a retry action; retry restores the board.
-  await page.route("**/task-center/api/state", (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "boom", message: "boom" }) }));
+  await page.route("**/kanban-master/api/state", (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "boom", message: "boom" }) }));
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.locator(".km-error").waitFor();
   assert.match(await page.locator(".km-error").innerText(), /boom/);
-  await page.unroute("**/task-center/api/state");
+  await page.unroute("**/kanban-master/api/state");
   await page.getByRole("button", { name: "重试" }).click();
   await page.locator(".km-column").first().waitFor();
 });
@@ -784,4 +784,64 @@ test("Chrome: compact board chrome and internal vertical scrolling for overflowi
   const pane = await page.locator(".km-pane").evaluate((el) => ({ overflowY: getComputedStyle(el).overflowY, sh: el.scrollHeight, ch: el.clientHeight }));
   assert.equal(pane.overflowY, "auto");
   assert.ok(pane.sh > pane.ch, "list view scrolls vertically inside its pane: " + JSON.stringify(pane));
+});
+
+test("Chrome: all-workspaces board groups cards by workspace with collapsible headers; single workspace is flat", async (t) => {
+  const fixture = await startFixture(t, [
+    { id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" },
+    { id: "ws-other", title: "Other Workspace", path: "/Users/demo/other" },
+  ]);
+  await fixture.service.store.mutate("ui-group-seed", (draft) => { draft.tasks.find((x) => x.id === "t-ui-todo").workspaceId = "ws-other"; });
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-column").first().waitFor();
+  const todo = page.locator('.km-column[data-status="todo"]');
+  const heads = await todo.locator(".km-grouphead").allTextContents();
+  assert.ok(heads.some((text) => /DeepSeek Workspace/.test(text)), JSON.stringify(heads));
+  assert.ok(heads.some((text) => /Other Workspace/.test(text)), JSON.stringify(heads));
+  const otherGroup = todo.locator('.km-ws-group[data-workspace-id="ws-other"]');
+  assert.equal(await otherGroup.locator(".km-card").count(), 1);
+  await otherGroup.locator(".km-grouphead").click();
+  assert.equal(await otherGroup.locator(".km-card").count(), 0);
+  assert.equal(await otherGroup.locator(".km-grouphead").getAttribute("aria-expanded"), "false");
+  await otherGroup.locator(".km-grouphead").click();
+  assert.equal(await otherGroup.locator(".km-card").count(), 1);
+  await page.getByLabel("按工作区筛选").selectOption("ws-other");
+  assert.equal(await todo.locator(".km-grouphead").count(), 0, "single-workspace filter uses flat cards");
+  assert.equal(await todo.locator(".km-card").count(), 1);
+});
+
+test("Chrome: task cards and detail text use distinct primary/secondary/faint color tiers", async (t) => {
+  const fixture = await startFixture(t);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-card").first().waitFor();
+  const card = page.locator('.km-card').filter({ hasText: "Zeta special window" });
+  const cardColors = await card.evaluate((el) => ({
+    title: getComputedStyle(el.querySelector("h3")).color,
+    desc: getComputedStyle(el.querySelector(".km-card-desc")).color,
+    id: getComputedStyle(el.querySelector(".km-card-id")).color,
+    meta: getComputedStyle(el.querySelector(".km-card-meta")).color,
+    weight: getComputedStyle(el.querySelector("h3")).fontWeight,
+  }));
+  assert.ok(new Set([cardColors.title, cardColors.desc, cardColors.id]).size >= 3, "card has 3 distinct text color depths: " + JSON.stringify(cardColors));
+  assert.ok(Number(cardColors.weight) >= 600);
+  await page.goto(fixture.base + "/?task=t-ui-review", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-drawer").waitFor();
+  const detail = await page.locator(".km-drawer").evaluate((el) => ({
+    title: getComputedStyle(el.querySelector("h2")).color,
+    section: getComputedStyle(el.querySelector("h3")).color,
+    body: getComputedStyle(el.querySelector("p")).color,
+    small: getComputedStyle(el.querySelector("small")).color,
+  }));
+  assert.notEqual(detail.title, detail.section, "detail title vs section heading colors differ: " + JSON.stringify(detail));
+  assert.notEqual(detail.body, detail.small, "detail body vs metadata colors differ: " + JSON.stringify(detail));
 });

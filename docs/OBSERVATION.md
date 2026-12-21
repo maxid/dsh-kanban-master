@@ -23,12 +23,12 @@
 - `ledger.observation.scan` 记录 `state`（`running|done|cancelled|error`）、`mode`、`total`、
   `processed`、`created`、`updated`、`skipped`、`aiCalls`/`aiFallbacks`/`aiBudgetSkipped`、
   `startedAt`/`finishedAt`、`errors`、`recovered`。每次进度都写 ledger ⇒ revision 增长，
-  `/task-center/api/events` 的 `change` 事件即进度信号。
+  `/kanban-master/api/events` 的 `change` 事件即进度信号。
 - 新 scan 遇到上次 `state:"running"` 会标记 `recovered:true` 并继续（重启恢复），不重复任务。
 - 取消：`runObservationScan(..., {signal})` 在会话循环检查 AbortSignal；
   `createObservationRunner(service, options)` 返回 `start(mode)/cancel()/running`，一次只允许
   一个扫描。host 把它挂在 `service.observationRunner` 上，可通过 service 命令
-  `observation.scan.start` / `observation.scan.cancel` 调用（`POST /task-center/api/command`）。
+  `observation.scan.start` / `observation.scan.cancel` 调用（`POST /kanban-master/api/command`）。
   取消后 state=cancelled，已完成会话的 cache 保留，下一次 incremental 继续未完成部分。
 
 ## 规则与 LLM 研判
@@ -63,6 +63,6 @@
 
 - 观察只产生/更新 `origin:"session"` 的 backlog 任务，不改用户/执行任务状态；没有多任务拆分或
   完整 SK 的 merge-scoring/title-heuristics。
-- `/task-center/api/command` 的 `observation.scan.start` 在当前实现中会等待扫描完成再返回；
+- `/kanban-master/api/command` 的 `observation.scan.start` 在当前实现中会等待扫描完成再返回；
   cancel 从另一路 HTTP 并发调用可中止（一次只能一个扫描）。
 - 尚无真正的 LLM provider 绑定；调用方注入 `llm` 函数（测试使用假实现）。

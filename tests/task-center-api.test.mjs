@@ -52,7 +52,7 @@ async function startServer(t, service, options = {}) {
 }
 
 const owner = { "x-test-peer": "owner", "content-type": "application/json" };
-const command = (base, op, payload, headers = owner) => fetch(base + "/task-center/api/command", {
+const command = (base, op, payload, headers = owner) => fetch(base + "/kanban-master/api/command", {
   method: "POST", headers, body: JSON.stringify({ op, payload }),
 });
 
@@ -60,25 +60,25 @@ test("all three prefixes are owner-only and a supplied peer never falls back to 
   const { service } = await makeService(t);
   const base = await startServer(t, service);
 
-  for (const pathname of ["/task-center/api/health", "/super-kanban/api/state", "/dsh-taskboard/state"]) {
+  for (const pathname of ["/kanban-master/api/health", "/super-kanban/api/state", "/dsh-taskboard/state"]) {
     const denied = await fetch(base + pathname);
     assert.equal(denied.status, 403, pathname);
     assert.equal((await denied.json()).error, "unauthorized");
   }
-  const deniedCommand = await fetch(base + "/task-center/api/command", {
+  const deniedCommand = await fetch(base + "/kanban-master/api/command", {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.create", payload: { title: "x" } }),
   });
   assert.equal(deniedCommand.status, 403);
   assert.equal((await service.ready()).tasks.length, 0, "unauthorized writes must not mutate");
 
-  const fallbackOwner = await fetch(base + "/task-center/api/health", { headers: { "x-test-admit": "owner" } });
+  const fallbackOwner = await fetch(base + "/kanban-master/api/health", { headers: { "x-test-admit": "owner" } });
   assert.equal(fallbackOwner.status, 200, "legacy connection.admit fallback works for the owner");
 
   for (const peer of ["non-owner", "malformed"]) {
-    const denied = await fetch(base + "/task-center/api/health", { headers: { "x-test-peer": peer, "x-test-admit": "owner" } });
+    const denied = await fetch(base + "/kanban-master/api/health", { headers: { "x-test-peer": peer, "x-test-admit": "owner" } });
     assert.equal(denied.status, 403, `${peer} cannot use the owner fallback`);
   }
-  const aborted = await fetch(base + "/task-center/api/health", { headers: { "x-test-peer": "aborted", "x-test-admit": "owner" } });
+  const aborted = await fetch(base + "/kanban-master/api/health", { headers: { "x-test-peer": "aborted", "x-test-admit": "owner" } });
   assert.equal(aborted.status, 401);
 });
 
@@ -86,7 +86,7 @@ test("query and command endpoints create, update, move and reject stale versions
   const { service } = await makeService(t);
   const base = await startServer(t, service);
 
-  const health = await (await fetch(base + "/task-center/api/health", { headers: owner })).json();
+  const health = await (await fetch(base + "/kanban-master/api/health", { headers: owner })).json();
   assert.deepEqual(health, { ok: true, revision: 0 });
 
   const created = await (await command(base, "task.create", { title: "API task", priority: "P1" })).json();
@@ -97,17 +97,17 @@ test("query and command endpoints create, update, move and reject stale versions
   assert.equal(created.data.version, 1);
   assert.equal(created.data.priority, "P1");
 
-  const state = await (await fetch(base + "/task-center/api/state", { headers: owner })).json();
+  const state = await (await fetch(base + "/kanban-master/api/state", { headers: owner })).json();
   assert.equal(state.revision, 1);
   assert.equal(state.ledger.tasks[0].id, id);
 
-  const listed = await (await fetch(base + "/task-center/api/tasks?status=backlog", { headers: owner })).json();
+  const listed = await (await fetch(base + "/kanban-master/api/tasks?status=backlog", { headers: owner })).json();
   assert.equal(listed.tasks.length, 1);
-  const empty = await (await fetch(base + "/task-center/api/tasks?status=done", { headers: owner })).json();
+  const empty = await (await fetch(base + "/kanban-master/api/tasks?status=done", { headers: owner })).json();
   assert.equal(empty.tasks.length, 0);
-  const byId = await (await fetch(base + `/task-center/api/tasks/${id}`, { headers: owner })).json();
+  const byId = await (await fetch(base + `/kanban-master/api/tasks/${id}`, { headers: owner })).json();
   assert.equal(byId.task.title, "API task");
-  assert.equal((await fetch(base + "/task-center/api/tasks/nope", { headers: owner })).status, 404);
+  assert.equal((await fetch(base + "/kanban-master/api/tasks/nope", { headers: owner })).status, 404);
 
   const updated = await (await command(base, "task.update", { id, ifVersion: 1, patch: { title: "Renamed", tags: ["x"] } })).json();
   assert.equal(updated.revision, 2);
@@ -139,7 +139,7 @@ test("query and command endpoints create, update, move and reject stale versions
   assert.equal(claimed.data.status, "in_progress");
   assert.equal(claimed.data.claimedBy, "session-api");
 
-  const malformed = await fetch(base + "/task-center/api/command", { method: "POST", headers: owner, body: "{" });
+  const malformed = await fetch(base + "/kanban-master/api/command", { method: "POST", headers: owner, body: "{" });
   assert.equal(malformed.status, 400);
   const unknown = await command(base, "does.not.exist", {});
   assert.equal(unknown.status, 400);
@@ -176,7 +176,7 @@ test("legacy prefixes serve read-only state and refuse writes with a clear error
 
 async function openSse(base, headers) {
   const controller = new AbortController();
-  const response = await fetch(base + "/task-center/api/events", { headers: { ...headers, accept: "text/event-stream" }, signal: controller.signal });
+  const response = await fetch(base + "/kanban-master/api/events", { headers: { ...headers, accept: "text/event-stream" }, signal: controller.signal });
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -316,7 +316,7 @@ test("the host entry registers auth:required prefixes, taskCenter service, ten t
   assert.deepEqual(provided, ["taskCenter"]);
   assert.equal(typeof service.dispatch, "function");
   assert.equal(typeof service.subscribe, "function");
-  assert.deepEqual(registrations.map((entry) => entry.path), ["/task-center/api"], "host wiring must not claim legacy prefixes owned by coexisting plugins");
+  assert.deepEqual(registrations.map((entry) => entry.path), ["/kanban-master/api"], "host wiring must not claim legacy prefixes owned by coexisting plugins");
   assert.ok(registrations.every((entry) => entry.auth === "required" && entry.kind === "prefix" && typeof entry.handler === "function"));
   assert.equal(registeredTools.length, 10);
   assert.deepEqual(registeredTools.map((tool) => tool.name).sort(), [
@@ -336,11 +336,11 @@ test("the host entry registers auth:required prefixes, taskCenter service, ten t
 test("GET state exposes the live DSH workspace list supplied by the plugin wiring", async (t) => {
   const { service } = await makeService(t);
   const base = await startServer(t, service, { workspaces: () => [{ id: "ws-1", title: "DeepSeek Project", path: "/Users/demo/project" }, { id: "ws-2", path: "/tmp/other" }] });
-  const response = await fetch(base + "/task-center/api/state", { headers: owner });
+  const response = await fetch(base + "/kanban-master/api/state", { headers: owner });
   assert.equal(response.status, 200);
   const payload = await response.json();
   assert.deepEqual(payload.workspaces, [{ id: "ws-1", title: "DeepSeek Project", path: "/Users/demo/project" }, { id: "ws-2", path: "/tmp/other" }]);
-  const list = await (await fetch(base + "/task-center/api/workspaces", { headers: owner })).json();
+  const list = await (await fetch(base + "/kanban-master/api/workspaces", { headers: owner })).json();
   assert.equal(list.workspaces.length, 2);
 });
 
@@ -348,20 +348,20 @@ test("export provides JSON+CSV and import preview/apply accepts both v3 export a
   const { service } = await makeService(t);
   const base = await startServer(t, service);
   const created = await (await command(base, "task.create", { title: "Export me", status: "backlog" })).json();
-  const jsonExport = await fetch(base + "/task-center/api/export?format=json", { headers: owner });
+  const jsonExport = await fetch(base + "/kanban-master/api/export?format=json", { headers: owner });
   assert.equal(jsonExport.status, 200);
   assert.match(jsonExport.headers.get("content-disposition") ?? "", /attachment.*\.json/);
   const envelope = await jsonExport.json();
   assert.equal(envelope.format, "dsh-kanban-master/export@1"); assert.equal(envelope.ledger.tasks.length, 1);
-  const csv = await (await fetch(base + "/task-center/api/export?format=csv", { headers: owner })).text();
+  const csv = await (await fetch(base + "/kanban-master/api/export?format=csv", { headers: owner })).text();
   assert.match(csv, /id,title,status/); assert.match(csv, /Export me/);
 
   const legacy = { schemaVersion: 1, revision: 3, tasks: [{ id: "t-legacy", title: "Legacy from taskboard", status: "todo", urgency: "normal", workspaceId: "ws-1", description: "old", priority: "P1", blocked: false, tags: [], comments: [], executions: [] }] };
-  const previewResp = await fetch(base + "/task-center/api/import/preview", { method: "POST", headers: owner, body: JSON.stringify({ input: JSON.stringify(legacy), mode: "merge" }) });
+  const previewResp = await fetch(base + "/kanban-master/api/import/preview", { method: "POST", headers: owner, body: JSON.stringify({ input: JSON.stringify(legacy), mode: "merge" }) });
   const preview = await previewResp.json(); assert.equal(preview.preview.ok, true); assert.deepEqual(preview.preview.added, ["t-legacy"]);
-  const apply = await fetch(base + "/task-center/api/import/apply", { method: "POST", headers: owner, body: JSON.stringify({ input: JSON.stringify(legacy), mode: "merge" }) });
+  const apply = await fetch(base + "/kanban-master/api/import/apply", { method: "POST", headers: owner, body: JSON.stringify({ input: JSON.stringify(legacy), mode: "merge" }) });
   assert.equal(apply.status, 200);
-  const after = await (await fetch(base + "/task-center/api/state", { headers: owner })).json();
+  const after = await (await fetch(base + "/kanban-master/api/state", { headers: owner })).json();
   assert.equal(after.ledger.tasks.some((task) => task.id === "t-legacy"), true);
   assert.equal(after.ledger.tasks.some((task) => task.id === created.data.id), true, "merge preserves existing task");
 });

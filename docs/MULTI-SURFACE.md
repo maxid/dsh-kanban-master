@@ -10,7 +10,7 @@
 | 会话页头按钮 | `conversation.session.header.utilities` id `dsh-kanban-master-open` | `▦ 任务`，点击 `ctx.get("layout").selectPanel("dsh-kanban-master")`；不可用时派发 `dsh-kanban-master:open` |
 | 悬浮入口 | `shell.overlay` id `dsh-kanban-master-floating` | 右下浮动圆钮，15s 轮询 `/state` 摘要：待验收/待处理/运行中/最近；点开卡片后可打开主页面板 |
 
-所有形态都读取同一 `/task-center/api/state`、写同一 `/task-center/api/command`。BoardPage 每次挂载各自读取 state；页面与 side pane 互不共享 React 状态（例如搜索、页码各自独立，切回主页面板不会丢主页面板的 state，因为主slot保持挂载；side pane 拆除后重新挂载是初始 state）。没有持有第二条数据源。
+所有形态都读取同一 `/kanban-master/api/state`、写同一 `/kanban-master/api/command`。BoardPage 每次挂载各自读取 state；页面与 side pane 互不共享 React 状态（例如搜索、页码各自独立，切回主页面板不会丢主页面板的 state，因为主slot保持挂载；side pane 拆除后重新挂载是初始 state）。没有持有第二条数据源。
 
 ## 测试
 
@@ -22,4 +22,4 @@ INT-309 完整规格还包括：**看板内审批**（工具/方案/CUA，含 rc
 
 ## 数据外发
 
-新增的悬浮摘要仅轮询同源 `/task-center/api/state`；header 按钮只调用本地 layout/事件。无外部 URL、无埋点、无跨 origin 请求（测试只出现同源请求）。
+新增的悬浮摘要仅轮询同源 `/kanban-master/api/state`；header 按钮只调用本地 layout/事件。无外部 URL、无埋点、无跨 origin 请求（测试只出现同源请求）。

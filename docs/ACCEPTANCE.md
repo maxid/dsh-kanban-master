@@ -1,6 +1,6 @@
 # 执行动作与验收 / 退回（INT-308）
 
-## Host 命令（POST /task-center/api/command）
+## Host 命令（POST /kanban-master/api/command）
 
 | op | payload | 语义 |
 | --- | --- | --- |

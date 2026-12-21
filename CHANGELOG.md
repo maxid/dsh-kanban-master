@@ -53,7 +53,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - INT-207：M2 迁移演练与回归——新增 `scripts/migration-rehearsal.mjs` / `npm run rehearsal`、隔离 DSH 0.3.0-rc.4 真实宿主加载/看板/扫描/认领记录、SK/TB 回归差异与迁移演练报告。
 - INT-206：Observation 引擎——v4 JSONL/zstd 与 SQLite v3 会话发现、workspace 映射、incremental cache、规则/LLM 研判、AI 预算/降级、脱敏/证据、锁定字段保护、与已有执行任务/INT-101 去重、持久化扫描状态与 AbortSignal 取消；`observation.scan.start/cancel` 命令；见 `docs/OBSERVATION.md`。
 - INT-205：把 10 个 `taskboard_*` 工具接到统一账本（工具名/参数/错误码保留、ifVersion 原子写、认领边界、done 闸、锁定/blockedBy/waitingForHuman、评论/清单/执行报告），并通过 systemPrompt 注入工作协议；见 `docs/TOOLS.md`。
-- INT-204：新增 owner-only Task Center API（`/task-center/api` 查询、命令、SSE revision 流）、Cordis `taskCenter` 服务、旧 `/super-kanban/api` 与 `/dsh-taskboard` 的只读 `/state` 兼容层；契约见 `docs/CONTRACT.md`。
+- INT-204：新增 owner-only Task Center API（`/kanban-master/api` 查询、命令、SSE revision 流）、Cordis `taskCenter` 服务、旧 `/super-kanban/api` 与 `/dsh-taskboard` 的只读 `/state` 兼容层；契约见 `docs/CONTRACT.md`。
 - INT-202：新增双账本迁移器 `src/host/ledger-migration.ts` + `scripts/migrate-v3.mjs`（dry-run/apply/rollback、manifest、逐字节备份、幂等续跑、未知字段/枚举/孤儿依赖报告）与 `docs/MIGRATION.md`。
 - INT-203：新增统一任务域规则 `src/shared/task-domain.ts`（状态机/agent 不得 done/同 workspace 认领/blockedBy 校验/等待与 blocked 独立/锁定字段保护/AI 完成建议落 in_review）。
 - INT-201：新增统一 v3 账本存储（ledger-v3 校验 + LedgerStore 单写入串行队列、原子写、备份/恢复、`ifVersion` 冲突、损坏/未知 schema 拒写）与 1,000 任务基准记录。
@@ -81,4 +81,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - INT-322：任务卡片/详情/执行记录关联会话链接（uiWorkspace.openSession 优先，sessions.open fallback）；立即执行/重试/续跑/继续并重置预算按钮升级 primary 强调；DshExecutionBackend 启动时用 ctx.goals.create(objective=prompt,maxGoalRounds=20) 并由 goal-round-driver 自动续轮（无 goals 回退 followup），等 goal complete/blocked；测试 npm test 152 tests/151 pass/1 skip。
 - INT-323：看板 view/query/blockedOnly/sortBy/workspaceFilter/page 存 localStorage（URL ?view 优先）；失效 workspace 过滤自动清空；新增 Chrome reload 持久化测试；npm test 153 tests/152 pass/1 skip。
 - INT-324：参考 taskboard 压缩顶部（标题+计数单行，tabs+工具栏同行、隐藏空 groupbar），root flex 满高；每列 `.km-cards` 内部纵向滚动，列表其它 view .km-pane 内部滚动；HTML harness height:100%，Chrome 布局/滚动回归通过；npm test 154 tests/153 pass/1 skip。
-- INT-325：与 dsh-taskboard 共存：host 工具改注册 `kanban_*`（旧 taskboard_* 留给旧插件），protocol 文本动态替换；host 不注册 legacy `/dsh-taskboard`、`/super-kanban/api` compat 路由（compat:false），仅留 `/task-center/api`；同时启用两插件后 kanban_list 与 taskboard_list 均返回成功。
+- INT-325：与 dsh-taskboard 共存：host 工具改注册 `kanban_*`（旧 taskboard_* 留给旧插件），protocol 文本动态替换；host 不注册 legacy `/dsh-taskboard`、`/super-kanban/api` compat 路由（compat:false），仅留 `/kanban-master/api`；同时启用两插件后 kanban_list 与 taskboard_list 均返回成功。
+- INT-326：全部工作区时看板每列按 workspace 分组（可折叠 grouphead, aria-expanded, count, localStorage collapsedGroups），单 workspace 选择保持平铺；卡片/详情引入 primary/secondary/faint 文字色阶与 priority chip 颜色（P0 red/P1 gold/P2 teal）；新增 Chrome 分组 + 色彩层级用例。
+- API 前缀改名 `/task-center/api` → `/kanban-master/api`（client/tests/docs/site/lib 全局替换），减少与其它插件路径冲突；host 仍只注册该前缀（compat:false）。npm test 156 tests/155 pass/1 skip。

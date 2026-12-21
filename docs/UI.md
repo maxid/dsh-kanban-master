@@ -19,7 +19,7 @@
 
 ## 交互
 
-- 卡片可拖拽（HTML5 DnD）到五列之一：发 `POST /task-center/api/command` `task.move`，带 id+ifVersion；成功后重载 state，失败在底部 toast 显示服务端 message（如 `cannot move task from todo to done`）。拖到非法列不会改变数据，错误可读。
+- 卡片可拖拽（HTML5 DnD）到五列之一：发 `POST /kanban-master/api/command` `task.move`，带 id+ifVersion；成功后重载 state，失败在底部 toast 显示服务端 message（如 `cannot move task from todo to done`）。拖到非法列不会改变数据，错误可读。
 - 点击卡片/标题打开右侧详情抽屉：标题、状态/优先级/version/workspace、waitingForHuman/blocked/trashed、描述/prompt、blockedBy 前置、checklist 勾选状态（☑/☐）、评论、executions/报告摘要、evidence quote，以及合法状态迁移按钮（发 task.move）。Esc/关闭/遮罩可关闭（关闭按钮在测试中覆盖）。
 - 当前 UI 初始加载与每次命令后重新 `GET /state`；未在客户端接入 SSE 增量（下阶段可加）。没有乐观更新，冲突直接显示错误。
 
@@ -65,10 +65,10 @@
 
 - 用户反馈：旧版“报纸/衬线/印章”风格与 DeepSeek Harness 不匹配，且工作区筛选只显示任务里出现的 ID。
 - CSS 重做：删掉羊皮纸背景、羊皮纸渐变、衬线字体、双线印章；改用 `--dsw-alias-bg-base / bg-layer-1 / label-primary / label-secondary / border-l1 / border-l2 / brand-primary / state-*` 与 `--dsw-bg-inset / bg-hover`（全部带浅/深 fallback）。圆角卡片+10px 圆角列+状态色点、胶囊 chip、浅色边框，与参考插件/DSH 壳同一套 token。
-- 工作区：`createTaskCenterRoutes` 新增 `workspaces` provider，`GET /task-center/api/state` 返回 `state.workspaces`（DSH `workspaceRegistry.list()` 的 `{id,title,path}`）；新增 `/task-center/api/workspaces`。index 传 `workspaces: () => activeWorkspaces?.list() ?? []`。
+- 工作区：`createTaskCenterRoutes` 新增 `workspaces` provider，`GET /kanban-master/api/state` 返回 `state.workspaces`（DSH `workspaceRegistry.list()` 的 `{id,title,path}`）；新增 `/kanban-master/api/workspaces`。index 传 `workspaces: () => activeWorkspaces?.list() ?? []`。
   - client 的 workspace 列表 = 真实 registry ∪ 任务里出现的 workspaceId；筛选 option 显示 `title || path || id`；项目视图显示 title/path；卡片新增 workspace chip。
   - 修复前：只从 tasks 的 workspaceId 构造；没有 title/path。
-- 实时：BoardPage 增加 `EventSource('/task-center/api/events')`，监听 snapshot/change → 60ms 去重后 `load(true)`；页面无需刷新即可看到 tool/其他客户端的改动。
+- 实时：BoardPage 增加 `EventSource('/kanban-master/api/events')`，监听 snapshot/change → 60ms 去重后 `load(true)`；页面无需刷新即可看到 tool/其他客户端的改动。
 - 测试：`tests/task-center-api.test.mjs` 新增 state 暴露 workspace；`tests/ui-browser.test.mjs` 新 Chrome 用例「real DSH workspace titles...SSE refreshes」；暗色测试 fallback 色改为新 palette（rgb(23,24,27)/rgb(230,232,235)）。`npm test` 145 tests / 144 pass / 1 skip。
 - 截图已重生成（site/public/screenshots）——仍是合成 fixture；DEVELOPMENT：`KM_CAPTURE_UI_SCREENSHOTS=1 node --test --test-name-pattern="unified UI screenshot capture" tests/ui-browser.test.mjs`。
 - 仍未验证：真实 DSH 页面 reload 后的视觉截图（本机 CUA 报 sessionLocked）；旧数据迁移仍未做。
@@ -77,7 +77,7 @@
 
 - **新建任务**：header「＋ 新建任务」按钮 + 待规划/待办列头 ＋ 按钮 → 模态 `NewTaskDialog`；字段标题/描述/工作区（真实 DSH workspaces）/初始状态（默认待规划 backlog，可选待办）/优先级/验收标准/验收清单（每行一项）。创建走 `task.create`，成功后 reload，SSE 亦可更新。
 - **详情布局**：不再右侧长抽屉；改为居中的 1100px 圆角模态。独立两栏：主栏 目标/验收/评论与历史/添加评论；右侧摘要 执行配置/执行记录/分支worktree/产出/子任务/关系（背景 inset）。长内容 `.km-drawer { max-height:calc(100vh - 40px); overflow-y:auto; scrollbar-width:thin; }` + `::-webkit-scrollbar` 10px 可见滚动条；长详情测试验证 `scrollHeight > clientHeight` 且可滚动。
-- **导入导出**：维护 tab 新 `TransferPanel`：导出 JSON/CSV 链接（/task-center/api/export）、文件选择或粘贴 JSON、导入模式 merge/replace、预览计数、确认导入。新增 HTTP：`GET /task-center/api/export?format=json|csv`；`POST /task-center/api/import/preview`、`/import/apply`，body `{input, mode}`。支持本插件 export 信封、v3 ledger、**旧 dsh-taskboard schemaVersion=1 原始账本**（服务端用 planMigration 转换后经 parseImport 预览）。
+- **导入导出**：维护 tab 新 `TransferPanel`：导出 JSON/CSV 链接（/kanban-master/api/export）、文件选择或粘贴 JSON、导入模式 merge/replace、预览计数、确认导入。新增 HTTP：`GET /kanban-master/api/export?format=json|csv`；`POST /kanban-master/api/import/preview`、`/import/apply`，body `{input, mode}`。支持本插件 export 信封、v3 ledger、**旧 dsh-taskboard schemaVersion=1 原始账本**（服务端用 planMigration 转换后经 parseImport 预览）。
 - **旧 dsh-taskboard 导入（本机实际执行）**：plugin_manager 暂禁 dsh-kanban-master → 离线用 `planMigration({version:2,tasks:[]}, ~/.dsh/dsh-taskboard.json)` 得 90 个 task → `previewImport` merge 全 added → `applyImport`（备份 0000000015）→ rev16 共 92 任务（旧90+新2）；重新启用插件。未导入超级看板 10 任务。旧 `dsh-taskboard.json` 未改。
 - 测试：`tests/ui-browser.test.mjs` 新增 新建规划任务(dialog) / 导入导出(下载JSON+CSV、legacy file、预览→确认) / detail内滚动；`tests/task-center-api.test.mjs` 新增 export+import；`npm test` 149 tests / 148 pass / 1 skip。
 - 限制：CUA 最后检查 sessionLocked=true，无法在本机 DSH 窗口实点新按钮（已用独立 Chrome+同一个 client.js fixture 验证、保存新截图 site/public/screenshots）。旧 taskboard 的 workspaceId 是否全部是当前 DSH 已有 workspace 未逐条确认；导入只从 taskboard 文件，未导 super-kanban。
@@ -109,3 +109,10 @@
 - 参考 dsh-taskboard 的紧凑布局：顶部从 ~240px 压到约 60px：隐藏 kicker/副标题，标题 18px + 任务数；`km-controls` 一行放视图 tabs + 搜索/工作区/blocked/排序；空选择时隐藏 groupbar。
 - `.km-root` 改为 `height:100%; min-height:0; display:flex; flex-direction:column; overflow:hidden`。`.km-board` 用 `flex:1; min-height:0; align-items:stretch; overflow-y:hidden`；`.km-column` 为 flex column；新增 `.km-cards { flex:1; min-height:0; overflow-y:auto; }` 包裹每列卡片；列头固定不滚。其它视图 `.km-root > .km-pane { flex:1; min-height:0; overflow-y:auto; }`。
 - 测试：Chrome 新用例 1320×900：`.km-head` height ≤60、`.km-board` top ≤120、root 高度 ≤ viewport、board 底部在窗口内、待办列 `.km-cards` overflowY=auto 且 scrollHeight>clientHeight 可设 scrollTop>0、页面 documentElement.scrollHeight ≤ viewport；列表 view 的 `.km-pane` 也 overflowY=auto 且可滚。`npm test` 154 tests / 153 pass / 1 skip。截图已重生成。
+
+## 全部工作区分组 + 色彩层级（INT-326）
+
+- 当 `workspaceFilter === ""`（「全部工作区」）：看板每列的卡片按 `workspaceId` 分组，组头 `button.km-grouphead` 带 `aria-expanded`、chevron（▸/▾）、workspace title、数量；点击折叠/展开。按 `workspaceName` localeCompare 排序。折叠状态 `${status}:${workspaceId}` 存 localStorage `collapsedGroups`（随 UI state v1）。
+- 选中单个 workspace 时保持平铺（不渲染 grouphead）。列表视图本轮未改（分组只在看板列；是否有需要另议）。
+- 文字层级：新增 `--km-faint: color-mix(in srgb,var(--km-muted) 72%, transparent)`；卡片标题 ink + font-weight600，描述 secondary + 2 行 clamp，ID faint，meta muted；priority chip 带色（P0 red/P1 gold/P2 teal），详情 meta same。detail：h2 primary ink，h3 secondary muted+12px，body ink，small/时间 metadata faint。Chrome 用例断言卡片三种颜色且 weight≥600，详情 title/section/body/small colors differ。
+- API 前缀重命名：`/task-center/api` → **`/kanban-master/api`**（全局 client/tests/docs/site）避免与其它插件冲突；仅 host 实际注册它 + `/dsh-taskboard`/`/super-kanban/api` compat 仍只存在 direct API 测试路径（index compat:false 不注册）。`npm test` 156 tests/155 pass/1 skip。

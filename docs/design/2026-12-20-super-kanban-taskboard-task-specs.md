@@ -168,7 +168,7 @@
 - **规模**：M
 
 ### INT-204 统一 API / SSE / owner 鉴权 / Cordis 服务 / 兼容层
-- **规格**：统一 HTTP 前缀（暂定 `/task-center/api`）与命令/查询接口；SSE 事件带 revision 与断线语义；所有路由显式 owner-only（`auth:"required"` + owner peer 校验，旧 DSH 回退 `connection.admit`，失败 fail-closed）；暴露稳定 Cordis 服务（暂名 `taskCenter`）供其他插件读取/订阅/命令；在过渡期为 `/dsh-taskboard`、`/super-kanban/api` 提供兼容路由或只读适配。
+- **规格**：统一 HTTP 前缀（暂定 `/kanban-master/api`）与命令/查询接口；SSE 事件带 revision 与断线语义；所有路由显式 owner-only（`auth:"required"` + owner peer 校验，旧 DSH 回退 `connection.admit`，失败 fail-closed）；暴露稳定 Cordis 服务（暂名 `taskCenter`）供其他插件读取/订阅/命令；在过渡期为 `/dsh-taskboard`、`/super-kanban/api` 提供兼容路由或只读适配。
 - **DoD**：
   - [ ] 非 owner/中止 peer 被 401/403 拒绝，无任何绕过；测试覆盖；
   - [ ] 旧接口关键读路径有兼容层，旧客户端可工作（或明确版本下的只读降级）；
