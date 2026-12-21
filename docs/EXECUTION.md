@@ -15,7 +15,7 @@ new ExecutionEngine({ service, backend, maxConcurrent = 1, now });
 
 - `startTask(taskId, {ifVersion?, resumeFrom?})`：创建一个 `outcome:"queued"` 的执行记录并排入 FIFO 队列；有并发空位时立即 `backend.start`。
 - `stop(executionId)`：取消 queued/running 运行，调用 handle.cancel，清 claim、将 in_progress 退回 todo（不自动重试）。
-- `retry(executionId)`：只接受 `failed|interrupted|canceled`；创建新的 execution 记录与递增 `attempt`。
+- `retry(executionId)`：只接受 `failed|interrupted|canceled`；新增执行记录并递增 `attempt`，通过 `resumeSessionId` 复用原执行会话。`retryFrom` 指向上次执行，重试重新提交任务提示，不消耗续跑轮次。
 - `resume(executionId)`：复用上一条 execution 的 `sessionId`（`resumeSessionId`），`continuationRound+1`。
 - `reconcile({autoResume?})`：启动对账。读取 running 记录：`backend.isAlive(sessionId)` 为真 → adopt 计数并保留；失联 → `outcome:"interrupted"`、清 claimedBy、`waitingForHuman=true` 并写原因；queued 记录恢复入队。
 - `activeCount` / `queuedCount` / `busy` / `waitForIdle()`。

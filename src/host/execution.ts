@@ -190,12 +190,12 @@ export class ExecutionEngine {
       if (task.executions.some((execution: any) => execution?.outcome === "queued" || execution?.outcome === "running")) {
         throw new TaskCenterError("conflict", "a task can only have one queued or running execution", 409);
       }
-      const previous = options.resumeFrom === undefined ? undefined
-        : task.executions.find((execution: any) => execution?.id === options.resumeFrom) as Record<string, any> | undefined;
-      if (options.resumeFrom !== undefined && previous === undefined) throw new TaskCenterError("not-found", "resume execution not found", 404);
       const last = task.executions.at(-1);
       const sourceId = options.retryFrom ?? options.resumeFrom;
       if (sourceId !== undefined && last?.id !== sourceId) throw new TaskCenterError("conflict", "只能重试或续跑最近一次执行", 409);
+      // Retry and resume share the execution session, never the planning conversation.
+      const previous = sourceId === undefined ? undefined : last;
+      const sessionId = previous?.sessionId ?? previous?.resumeSessionId;
       const groupId = options.autoRetry ? last?.groupId : options.groupId;
       if (options.autoRetry && groupId) {
         const group = readExecutionGroups(draft).find((row) => row.id === groupId);
@@ -203,7 +203,7 @@ export class ExecutionEngine {
           throw new TaskCenterError("conflict", "执行组已暂停或结束，已停止自动重试", 409);
         }
       }
-      if (task.claimedBy && task.claimedBy !== previous?.sessionId) throw new TaskCenterError("conflict", "请先释放其他会话的认领", 409);
+      if (task.claimedBy && task.claimedBy !== sessionId) throw new TaskCenterError("conflict", "请先释放其他会话的认领", 409);
       const progress = options.progress || (options.autoRetry && last?.progress === true)
         || (policy && !groupId && !options.scheduled && task.execution?.mode !== "scheduled");
       if (progress && task.waitingForHuman && !options.autoRetry && !options.progress) {
@@ -216,7 +216,7 @@ export class ExecutionEngine {
       }
       if (last) delete last.nextRetryAt;
       const attempt = task.executions.length + 1;
-      const continuationRound = Number(previous?.continuationRound ?? 0) + (options.resumeFrom === undefined ? 0 : 1);
+      const continuationRound = options.resumeFrom === undefined ? 0 : Number(previous?.continuationRound ?? 0) + 1;
       const executionId = `e_${randomUUID().replaceAll("-", "").slice(0, 14)}`;
       task.executions.push({
         id: executionId, outcome: "queued", attempt, continuationRound,
@@ -225,7 +225,8 @@ export class ExecutionEngine {
         ...(groupId ? { groupId } : {}),
         ...(options.scheduled ? { scheduled: true } : {}),
         queuedAt: now, createdAt: now,
-        sessionId: previous?.sessionId, resumeSessionId: previous?.sessionId,
+        ...(options.retryFrom ? { retryFrom: options.retryFrom } : {}),
+        ...(typeof sessionId === "string" && sessionId ? { sessionId, resumeSessionId: sessionId } : {}),
         model: task.model ?? null, presetId: task.presetId ?? null, permission: task.permission ?? null,
       });
       task.updatedAt = now;
@@ -319,7 +320,10 @@ export class ExecutionEngine {
       }
       let prompt = buildExecutionPrompt(task);
       const isContinuation = Number(record.continuationRound) > 0 || typeof record.resumeSessionId === "string";
-      if (isContinuation) {
+      // A retry must actually re-run the task, even if its checklist is already checked.
+      if (record.retryFrom) {
+        prompt = `重试上次执行。请先核对已有改动，避免重复操作。\n${prompt}`;
+      } else if (isContinuation) {
         const plan = planResume(task, { id: executionId, sessionId: record.resumeSessionId ?? record.sessionId }, {
           sessionAvailable: true, runId: executionId, attempt: Number(record.attempt) || 1,
         });
@@ -555,7 +559,7 @@ export class ExecutionEngine {
           if (decision.action === "retry_transient" || decision.action === "continue") {
             const delayMs = Math.max(0, (decision.nextRetryAt ?? this.#now()) - this.#now());
             execution.nextRetryAt = decision.nextRetryAt ?? this.#now();
-            const action = decision.action === "continue" || execution.progress ? "resume" : "retry";
+            const action = decision.action === "continue" ? "resume" : "retry";
             execution.retryAction = action;
             scheduled = { action, delayMs };
           }
@@ -637,7 +641,7 @@ export class ExecutionEngine {
     return cancelled;
   }
 
-  /** Retry a failed/interrupted/canceled run as a new execution record. */
+  /** Retry in the previous execution session with a distinct attempt record. */
   async retry(executionId: string): Promise<{ executionId: string; state: "queued" | "running" }> {
     const snapshot = this.service.snapshot() as any;
     const task = snapshot.tasks.find((candidate: TaskV3) => candidate.executions?.some((execution: any) => execution?.id === executionId));

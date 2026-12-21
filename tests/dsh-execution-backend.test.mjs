@@ -69,7 +69,55 @@ test("backend creates an agent with model/cwd, sends an identified user message,
   assert.equal(settled, true); assert.equal(fake.calls.dispose, 1);
 });
 
-test("backend resumes the previous session when possible and falls back to create on resume failure", async () => {
+test("retry borrows an idle desktop agent without reopening or disposing it, including a concurrent GUI restore", async () => {
+  for (const race of [false, true]) {
+    const fake = fakeAgents();
+    fake.agent.status = "idle";
+    fake.agent.whenIdle = async () => {};
+    let open = !race;
+    fake.agents.get = (id) => open && id === fake.agent.id ? fake.agent : undefined;
+    fake.agents.resume = async () => {
+      fake.calls.resume.push(true);
+      open = true;
+      throw Object.assign(new Error("write handle already owned"), { name: "SessionAlreadyOwnedError" });
+    };
+    const backend = createDshExecutionBackend({ agents: fake.agents });
+    const request = startRequest({ resumeSessionId: fake.agent.id });
+    const handle = await backend.start(request);
+    assert.deepEqual(await handle.completion, { ok: true });
+    assert.equal(fake.calls.resume.length, race ? 1 : 0);
+    assert.equal(fake.calls.followup.length, 1);
+    assert.equal(fake.calls.dispose, 0);
+    fake.agent.status = "running";
+    await assert.rejects(backend.start(request), /仍在运行/);
+    assert.equal(fake.calls.create.length, 0);
+  }
+});
+
+test("an idle desktop agent between Goal rounds cannot be hijacked by a retry", async () => {
+  const fake = fakeAgents();
+  fake.agent.status = "idle";
+  const backend = createDshExecutionBackend({ agents: fake.agents, goals: {
+    get: () => ({ id: "active", revision: 3, phase: "active", activation: "armed" }),
+    clear: () => assert.fail("do not clear a running goal"),
+    create: () => assert.fail("do not replace a running goal"),
+  } });
+  await assert.rejects(backend.start(startRequest({ resumeSessionId: fake.agent.id })), /进行中的目标/);
+  assert.equal(fake.calls.create.length + fake.calls.resume.length + fake.calls.dispose, 0);
+});
+
+test("locked or temporarily unreadable sessions never spawn a duplicate", async () => {
+  const fake = fakeAgents();
+  const backend = createDshExecutionBackend({ agents: fake.agents });
+  for (const message of ["session is already owned by an active write handle", "storage timeout", "permission denied"]) {
+    fake.agents.resume = async () => { throw new Error(message); };
+    await assert.rejects(backend.start(startRequest({ resumeSessionId: "sess-old" })), new RegExp(message));
+  }
+  assert.equal(fake.calls.create.length, 0);
+  assert.equal(fake.calls.followup.length, 0);
+});
+
+test("backend resumes the previous session when possible and falls back to create on missing session", async () => {
   const fake = fakeAgents();
   const backend = createDshExecutionBackend({ agents: fake.agents });
   const first = await backend.start({ task: task(), executionId: "e-1", attempt: 1, continuationRound: 0, prompt: "again", resumeSessionId: "sess-old" });

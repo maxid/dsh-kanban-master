@@ -7,6 +7,7 @@ import path from "node:path";
 import { LedgerStore } from "../lib/host/ledger-store.js";
 import { TaskCenterService } from "../lib/host/task-center.js";
 import { ExecutionEngine } from "../lib/host/execution.js";
+import { createDshExecutionBackend } from "../lib/host/dsh-execution-backend.js";
 import { DEFAULT_RETRY_POLICY } from "../lib/host/retry-policy.js";
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -28,6 +29,61 @@ async function setup(t) {
   return service;
 }
 const newTask = async (service, title = "retry task") => (await service.dispatch("task.create", { title, status: "todo" })).data;
+
+test("automatic retry after restart, manual retry and budget reset share one execution session", async (t) => {
+  const service = await setup(t);
+  const task = await newTask(service);
+  await service.store.mutate("seed", (draft) => {
+    const row = draft.tasks[0];
+    row.primarySessionId = "planning-only";
+    row.model = { provider: "fixture", model: "test" };
+    row.prompt = "核实最终结果";
+    row.checklist = [{ id: "item", text: "已完成", checked: true }];
+  });
+  const created = [], resumed = [], messages = [], timers = [];
+  const events = [];
+  const agent = {
+    id: "execution-session", status: "idle",
+    session: { get seq() { return events.length; }, readEvents: async (from) => events.slice(from) },
+    followup(message) {
+      messages.push(message.content[0].text);
+      const reason = messages.length < 4 ? { kind: "error", error: { message: "HTTP 429" } } : { kind: "completed" };
+      events.push({ type: "turn/end", data: { reason } });
+    },
+    whenIdle: async () => {},
+  };
+  const backend = createDshExecutionBackend({ agents: {
+    get: () => undefined,
+    async create({ sessionId }) { created.push(sessionId); return { agent }; },
+    async resume({ resumeSessionId }) { resumed.push(resumeSessionId); return { agent }; },
+  } });
+  const makeEngine = () => new ExecutionEngine({ service, backend, retryPolicy: DEFAULT_RETRY_POLICY,
+    scheduleTimer: (fn) => { timers.push(fn); return () => {}; } });
+  service.executionEngine = makeEngine();
+  await service.dispatch("execution.start", { id: task.id });
+  await service.executionEngine.waitForIdle();
+  service.executionEngine.dispose();
+  timers.length = 0;
+  const engine = service.executionEngine = makeEngine();
+  assert.equal(engine.schedulePendingRetries(), 1);
+  timers.shift()();
+  await until(() => messages.length === 2);
+  await engine.waitForIdle();
+  const latest = () => service.snapshot().tasks[0].executions.at(-1);
+  assert.equal(latest().resumeSessionId, agent.id);
+  await service.dispatch("execution.retry", { executionId: latest().id });
+  await engine.waitForIdle();
+  await service.dispatch("task.retry_continue", { id: task.id, ifVersion: service.snapshot().tasks[0].version });
+  await engine.waitForIdle();
+  assert.equal(created.length, 1);
+  assert.deepEqual(resumed, [agent.id, agent.id, agent.id]);
+  assert.equal(messages.length, 4, "a retry is not a no-work continuation even with all checklist items checked");
+  for (const text of messages) assert.match(text, /核实最终结果/);
+  const runs = service.snapshot().tasks[0].executions;
+  assert.equal(new Set(runs.map((run) => run.id)).size, 4);
+  assert.ok(runs.every((run) => run.sessionId === agent.id && run.continuationRound === 0));
+  assert.equal(latest().outcome, "succeeded");
+});
 
 test("engine failure with retryPolicy schedules 30s retry; timer fires retry and success lands in_review", async (t) => {
   const service = await setup(t); const task = await newTask(service);

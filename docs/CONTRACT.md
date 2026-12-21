@@ -74,7 +74,7 @@ Base: `http://<DSH host>/kanban-master/api`。响应为 JSON（除 `/events`）�
 | `git.cleanup` | `id` | 清理已准备的 worktree/镜像（脏 worktree 拒绝）；成功后清 task.branch/branches/repos |
 | `backup.list` | — | 返回 `backupDir` 与按时间排序的 `.bak.json` 备份路径 |
 | `backup.restore` | `file`（必须在 backupDir 内的 .bak.json） | 用备份恢复账本并递增 revision；非法路径→400 |
-| `execution.stop` / `execution.retry` / `execution.resume` | `executionId` | 停止 / 重试 failed|interrupted|canceled / 续跑前一 session |
+| `execution.stop` / `execution.retry` / `execution.resume` | `executionId` | 停止 / 重试失败、中断或取消的执行 / 按检查点续跑。重试和续跑均新增执行记录并优先复用上次执行会话 |
 
 ### 错误码
 

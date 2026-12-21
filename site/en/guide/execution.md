@@ -39,9 +39,9 @@ Open Maintenance to see what is holding up the group. Pausing or canceling dispa
 
 ## Failures and review
 
-Check the session and error message before retrying. A temporary error may already have a retry scheduled. If human input is required, resolve the issue first.
+**Retries reuse the last execution session.** Automatic retries, Retry and Continue & reset budget add an attempt to the history without opening a separate conversation each time. If the session is busy, locked or temporarily unreadable, wait until it is available before trying again.
 
-If the original session was deleted, resuming creates a new session with the checklist, last report and remaining steps. For a task already waiting because of a missing model, verify the DSH default and select **Continue & reset budget** on the card.
+The board creates a replacement only if there was no execution session, the session was deleted or archived, or the working directory or preset is incompatible. Later attempts reuse the replacement. Resume also includes the checklist, last report and remaining steps. For a task already waiting because of a missing model, verify the DSH default and select **Continue & reset budget** on the card.
 
 <img src="/reliability-timeline.svg" alt="A transient error may trigger a delayed retry within budget" width="1200" height="520" loading="lazy">
 

@@ -90,6 +90,12 @@ export async function waitForGoalCompletion(
   }
 }
 
+function missingSession(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return error.name === "SessionPersistenceNotFoundError"
+    || /^session(?: "[^"]+")? (?:is )?(?:gone|not found|missing|deleted|does not exist)\.?$/i.test(error.message);
+}
+
 async function openAgent(options: DshExecutionBackendOptions, request: ExecutionStartRequest) {
   const { agents, getService } = options;
   const { task, resumeSessionId } = request;
@@ -106,27 +112,48 @@ async function openAgent(options: DshExecutionBackendOptions, request: Execution
     ...(presets && agentPreset && { setup: async (ctx: unknown) => { await presets.mount(ctx, agentPreset); } }),
   };
   if (resumeSessionId && !options.isArchived?.(resumeSessionId)) {
-    const live = agents.get(resumeSessionId);
-    if (live?.status === "running") throw new Error("上次执行会话仍在运行，请等待会话结束。");
     const compatible = (agent: DshAgentLike) => {
       const header = agent.session?.header;
       return !header || (header.cwd === cwd && header.agentPreset === agentPreset);
     };
-    let resumed: DshAgentHandleLike | undefined;
-    try {
-      resumed = await agents.resume({
-        resumeSessionId, ...settings,
-        async setup(ctx: unknown, agent: DshAgentLike) {
-          // DSH can release restored inbox items immediately after setup publishes the agent.
-          if (!compatible(agent)) throw new Error("DSH session workspace or preset changed");
-          await settings.setup?.(ctx);
-        },
-      });
-    } catch { /* unavailable persisted session: create a fresh agent with the handoff prompt */ }
+    // The desktop may already own the session's write handle. Borrow its agent
+    // without closing it on completion, and recheck if the GUI won a restore race.
+    const borrow = (): DshAgentHandleLike | undefined => {
+      const agent = agents.get(resumeSessionId);
+      return agent ? { agent } : undefined;
+    };
+    let live = borrow();
+    let resumed = live;
+    if (!resumed) {
+      const incompatible = new Error("DSH session workspace or preset changed");
+      try {
+        resumed = await agents.resume({
+          resumeSessionId, ...settings,
+          async setup(ctx: unknown, agent: DshAgentLike) {
+            // DSH can release restored inbox items immediately after setup publishes the agent.
+            if (!compatible(agent)) throw incompatible;
+            await settings.setup?.(ctx);
+          },
+        });
+      } catch (error) {
+        live = borrow();
+        resumed = live;
+        if (!resumed && error !== incompatible && !missingSession(error)) throw error;
+      }
+    }
     if (resumed) {
-      if (resumed.agent?.id && resumed.agent.status !== "running" && compatible(resumed.agent)) {
+      if (resumed.agent.status === "running") {
+        // A restored inbox may have started work before resume() resolved.
+        // Do not cancel that turn or open another session.
+        const owned = resumed;
+        if (owned.dispose) void owned.agent.whenIdle().finally(() => owned.dispose?.()).catch(() => {});
+        throw new Error("上次执行会话仍在运行，请等待会话结束。");
+      }
+      if (compatible(resumed.agent)) {
         const model = agentOptions ?? normalizeTaskModel(resumed.agent.model?.current?.());
-        if (model) return { handle: resumed, resumed: true, model };
+        if (model) return { handle: resumed, resumed: true, borrowed: !!live, model };
+        await resumed.dispose?.();
+        throw new Error(MISSING_MODEL_MESSAGE);
       }
       await resumed.dispose?.();
     }
@@ -137,7 +164,7 @@ async function openAgent(options: DshExecutionBackendOptions, request: Execution
     ...((cwd || agentPreset) && { meta: { ...(cwd && { cwd }), ...(agentPreset && { agentPreset }) } }),
     ...settings,
   });
-  return { handle, resumed: false, model: agentOptions };
+  return { handle, resumed: false, borrowed: false, model: agentOptions };
 }
 
 /** Read the last recorded turn/end into an ExecutionCompletion. */
@@ -177,7 +204,7 @@ export function createDshExecutionBackend(options: DshExecutionBackendOptions): 
   const { agents } = options;
   return {
     async start(request: ExecutionStartRequest): Promise<ExecutionHandle> {
-      const { handle, resumed, model } = await openAgent(options, request);
+      const { handle, resumed, borrowed, model } = await openAgent(options, request);
       const agent = handle.agent;
       let goals: DshGoalsLike | undefined;
       let goal: DshGoalViewLike | undefined;
@@ -185,6 +212,11 @@ export function createDshExecutionBackend(options: DshExecutionBackendOptions): 
       try {
         if (!agent?.id) throw new Error("DSH agent handle has no session id");
         if (agent.status === "running") throw new Error("DSH session is busy");
+        goals = typeof options.goals === "function" ? options.goals() : options.goals;
+        // An idle desktop agent can be between rounds of somebody else's live Goal.
+        if (borrowed && goals?.get?.(agent)?.activation === "armed") {
+          throw new Error("上次执行会话仍有进行中的目标，请等待目标结束。");
+        }
         if (request.task.permission && options.applyPermission) await options.applyPermission(agent.id, request.task.permission);
         // DSH can replay a previous selection ahead of agentOptions. Set the
         // route before either the Goal driver or the first followup can run.
@@ -201,9 +233,9 @@ export function createDshExecutionBackend(options: DshExecutionBackendOptions): 
         fromSeq = agent.session?.seq ?? (resumed ? agent.session?.snapshotEvents?.().length : 0) ?? 0;
         await request.beforeSubmit?.({ sessionId: agent.id, model, fromSeq });
         if (handle.agent.status === "running") throw new Error("DSH session is busy");
-        goals = typeof options.goals === "function" ? options.goals() : options.goals;
         if (typeof goals?.get === "function" && typeof goals.create === "function") {
           const existing = goals.get(agent);
+          if (borrowed && existing?.activation === "armed") throw new Error("上次执行会话仍有进行中的目标，请等待目标结束。");
           if (existing !== undefined && existing.phase !== "complete" && typeof existing.id === "string" && typeof existing.revision === "number" && typeof goals.clear === "function") {
             goals.clear(agent, { id: existing.id, revision: existing.revision });
           }

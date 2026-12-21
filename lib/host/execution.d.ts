@@ -87,7 +87,7 @@ export declare class ExecutionEngine {
     schedulePendingRetries(): number;
     /** Cancel a queued or running execution; a user stop never auto-retries. */
     stop(executionId: string): Promise<boolean>;
-    /** Retry a failed/interrupted/canceled run as a new execution record. */
+    /** Retry in the previous execution session with a distinct attempt record. */
     retry(executionId: string): Promise<{
         executionId: string;
         state: "queued" | "running";
