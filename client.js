@@ -29,9 +29,18 @@ window.__ModuleLoader__.load({
       "看板": "Board", "待处理": "Inbox", "项目": "Projects", "列表": "List", "层级": "Hierarchy",
       "时间线": "Timeline", "日程": "Schedule", "产出": "Outputs", "维护": "Maintenance", "未命名任务": "Untitled task",
       "任务详情": "Task details", "验收通过": "Accept", "退回修改": "Send back", "立即执行": "Run now", "停止": "Stop", "重试": "Retry", "续跑": "Resume", "释放认领": "Release claim", "继续并重置预算": "Continue & reset budget",
-      "搜索标题、ID 或描述": "Search title, ID or description", "描述": "Description", "执行提示": "Execution prompt", "全部工作区": "All workspaces", "只看 blocked": "Blocked only", "最近更新": "Recently updated", "优先级": "Priority", "标题": "Title",
+      "搜索标题、ID 或描述": "Search title, ID or description", "描述": "Description", "执行提示": "Execution prompt", "全部工作区": "All workspaces", "只看阻塞": "Blocked only", "最近更新": "Recently updated", "优先级": "Priority", "标题": "Title",
       "正在读取任务台账…": "Loading task ledger…", "重试": "Retry", "刷新台账": "Reload ledger", "保存设置": "Save settings",
       "统一设置": "Unified settings", "最大并发": "Max concurrency", "默认权限": "Default permission", "默认隔离": "Default isolation", "扫描启用": "Scan enabled", "AI 预算": "AI budget", "数据存储位置": "Data path", "语言": "Language", "主题": "Theme", "模型": "Model",
+      "任务列表": "Task list", "任务": "Tasks", "状态": "Status", "验收清单": "Checklist", "截止日期": "Due date",
+      "全部": "All", "执行": "Runs", "评论": "Comments", "交付物": "Deliverables", "改动文件": "Changes", "执行报告": "Reports", "证据": "Evidence",
+      "等待人工": "Waiting for you", "已阻塞": "Blocked", "需要关注": "Needs attention", "创建任务": "Created", "更新任务": "Updated",
+      "添加评论": "Comment", "开始执行": "Started", "执行成功": "Succeeded", "执行失败": "Failed", "任务变更": "Changed",
+      "会话": "Sessions", "会话更新": "Session updated", "新增产出": "Output added", "新增证据": "Evidence added",
+      "停止执行": "Stopped", "执行中断": "Interrupted", "结束执行": "Finished", "状态变更": "Status changed", "计划重试": "Retry scheduled", "编辑任务": "Edit task",
+      "今天": "Today", "上个月": "Previous month", "下个月": "Next month", "＋ 新建当日截止的任务": "＋ New task due this day",
+      "截止": "Due", "已逾期": "Overdue", "周期执行": "Recurring run", "一次执行": "One-time run", "当日没有安排。": "Nothing scheduled for this day.",
+      "截止日期与下次执行 · 本地时间": "Due dates and next runs · Local time", "复制路径": "Copy path", "全部折叠": "Collapse all", "全部展开": "Expand all",
     };
     const tr = (text) => uiLocale === "en" ? (I18N_EN[text] || text) : text;
 
@@ -284,6 +293,128 @@ window.__ModuleLoader__.load({
     .km-groupitems { display:flex; flex-direction:column; gap:8px; }
     .km-groupitems .km-card { margin:0; }
     .km-list-group-title { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--km-muted); margin:12px 0 4px; }
+    .km-root { container:km-page / inline-size; }
+    .km-root :is(button,select,input,textarea,summary):focus-visible { outline:2px solid var(--km-teal); outline-offset:2px; }
+    .km-root .km-select { max-width:100%; }
+    .km-toolbar select { min-width:0; max-width:min(240px,100%); }
+    .km-tabs { max-width:100%; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin; }
+    .km-tabs .km-tab { white-space:nowrap; padding-inline:3px; }
+    .km-tab[aria-selected="true"] { color:var(--km-teal); }
+    .km-groupbar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:12px; margin-bottom:6px; color:var(--km-muted); }
+    .km-groupbar .km-btn { color:var(--km-ink); }
+    .km-column { border-top:2px solid var(--lane,#9299a6); }
+    .km-root [data-status="todo"] { --lane:var(--km-p2); }
+    .km-root [data-status="in_progress"] { --lane:var(--km-p1); }
+    .km-root [data-status="in_review"] { --lane:#9b69dd; }
+    .km-root [data-status="done"] { --lane:var(--km-p3); }
+    .km-colhead .km-count { background:var(--km-panel); padding:1px 6px; border-radius:5px; }
+    .km-root > .km-pane { padding:10px 5px 24px 2px; overscroll-behavior:contain; overflow-wrap:anywhere; }
+    .km-viewhead,.km-between { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; justify-content:space-between; }
+    .km-viewhead { margin-bottom:16px; }
+    .km-viewhead h2,.km-section-title { margin:0; }
+    .km-section-title { font-size:13px; font-weight:600; }
+    .km-caption,.km-pane small { font-size:12px; color:var(--km-muted); font-variant-numeric:tabular-nums; }
+    .km-plain { background:none; color:inherit; border:0; padding:0; font:inherit; text-align:left; cursor:pointer; min-width:0; overflow-wrap:anywhere; }
+    .km-plain:hover { color:var(--km-teal); }
+    .km-filters { display:flex; flex-wrap:wrap; gap:4px; }
+    .km-filters button { border:0; color:var(--km-muted); padding:5px 10px; }
+    .km-filters [aria-pressed=true] { color:var(--km-teal); background:color-mix(in srgb,var(--km-teal) 10%,transparent); font-weight:600; }
+    .km-task-state { font-size:12px; white-space:nowrap; }
+    .km-task-state::before,.km-key::before { content:""; display:inline-block; width:7px; height:7px; margin-right:6px; border-radius:50%; background:var(--lane,#939baa); vertical-align:1px; }
+    .km-table-line { display:grid; grid-template-columns:minmax(160px,1fr) 90px 70px 84px 105px 104px; align-items:center; gap:10px; padding:10px; border-radius:0; }
+    .km-table-head { background:var(--km-panel); color:var(--km-muted); font-size:12px; position:sticky; top:-10px; box-shadow:0 1px var(--km-rule); z-index:1; }
+    .km-table-line .km-row-title { min-width:0; overflow-wrap:anywhere; }
+    .km-table-line .km-prio-text { font-size:12px; }
+    .km-grid { list-style:none; margin:0; padding:0; display:grid; gap:12px; grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr)); }
+    .km-box,.km-root .km-project { background:var(--km-panel); border:1px solid var(--km-border); border-radius:12px; padding:16px; min-width:0; }
+    .km-root .km-project { display:flex; flex-direction:column; align-items:stretch; cursor:default; gap:12px; }
+    .km-project-title { font-size:15px; font-weight:600; }
+    .km-project small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .km-meter { display:flex; gap:2px; height:6px; border-radius:4px; overflow:hidden; background:var(--km-inset); }
+    .km-meter span { background:var(--lane,#9da6b6); }
+    .km-project .km-counts { display:flex; gap:8px 14px; flex-wrap:wrap; }
+    .km-inbox-group { margin:0 0 22px; }
+    .km-inbox-group h3 { padding:8px 10px; background:var(--km-inset); border-radius:6px; }
+    .km-inbox-line { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center; width:100%; padding:13px 10px; border-bottom:1px solid var(--km-rule); }
+    .km-inbox-line small,.km-event-body small { display:block; margin-top:4px; }
+    .km-inbox-line:hover,.km-branch:hover,.km-event-body:hover { background:var(--km-inset); }
+    .km-tree,.km-tree ul { margin:0; list-style:none; padding:0; }
+    .km-tree ul { margin-left:13px; padding-left:18px; border-left:1px solid var(--km-border-strong); }
+    .km-tree ul > li { position:relative; }
+    .km-tree ul > li::before { content:""; position:absolute; left:-18px; width:16px; top:18px; border-top:1px solid var(--km-border-strong); }
+    .km-branch { display:flex; align-items:center; flex-wrap:wrap; gap:5px 8px; min-height:38px; padding:5px 2px; border-radius:6px; }
+    .km-branch > .km-plain { flex:1 1 115px; }
+    .km-disclosure { width:22px; height:22px; padding:0; font-size:12px; border-radius:5px; }
+    .km-leaf { font-size:12px; min-height:34px; color:var(--km-muted); padding:8px 4px; }
+    .km-timeline { max-width:1050px; margin:0 auto; }
+    .km-day { font-size:13px; margin:20px 0 5px; display:flex; gap:10px; align-items:center; }
+    .km-day::after { content:""; height:1px; background:var(--km-rule); flex:1; }
+    .km-event { display:grid; grid-template-columns:56px 28px minmax(0,1fr); align-items:start; }
+    .km-event time { margin-top:12px; font-variant-numeric:tabular-nums; color:var(--km-muted); font-size:12px; }
+    .km-rail { align-self:stretch; position:relative; }
+    .km-rail::before { content:""; position:absolute; inset:0 auto 0 7px; border-left:1px solid var(--km-border-strong); }
+    .km-event:first-child .km-rail::before { top:21px; }
+    .km-event:last-child .km-rail::before { bottom:calc(100% - 21px); }
+    .km-rail::after { content:""; position:absolute; top:16px; left:3px; width:9px; height:9px; border-radius:50%; background:var(--event); box-shadow:0 0 0 3px var(--km-paper); }
+    .km-event-body { padding:10px 12px; border-radius:8px; line-height:1.65; }
+    .km-event-body strong { color:var(--event); font-weight:600; margin-right:10px; font-size:12px; }
+    .km-event-body small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .km-calendar-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(250px,28%); gap:16px; align-items:start; }
+    .km-month { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:1px; background:var(--km-rule); border:1px solid var(--km-rule); border-radius:10px; overflow:hidden; }
+    .km-month > span { background:var(--km-paper); font-size:12px; padding:8px 0; text-align:center; color:var(--km-muted); }
+    .km-date { display:flex; flex-direction:column; gap:4px; background:var(--km-panel); padding:7px; min-height:clamp(72px,10vh,115px); font-variant-numeric:tabular-nums; }
+    .km-date:hover,.km-date[data-outside=true] { background:linear-gradient(var(--km-inset),var(--km-inset)), var(--km-paper); }
+    .km-date[data-outside=true] { color:var(--km-muted); }
+    .km-date[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--km-teal); }
+    .km-date b { display:grid; place-items:center; width:22px; height:22px; border-radius:100%; font-weight:500; }
+    .km-date[aria-current=date] b { background:var(--km-teal); color:white; }
+    .km-entry { background:color-mix(in srgb,var(--lane) 12%,var(--km-panel)); border-left:3px solid var(--lane); padding:2px 5px; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:11px; border-radius:3px; }
+    .km-agenda h3 { margin:0 0 10px; font-size:14px; }
+    .km-agenda button { width:100%; display:block; padding:9px 0; border-bottom:1px solid var(--km-rule); }
+    .km-agenda .km-key { display:block; }
+    .km-agenda details { margin-top:16px; }
+    .km-pane summary { cursor:pointer; }
+    .km-output { display:flex; flex-direction:column; gap:10px; }
+    .km-output .km-plain { flex:1; }
+    .km-output p { margin:5px 0 0; color:var(--km-muted); font-size:12px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+    .km-output footer { padding-top:10px; border-top:1px solid var(--km-rule); }
+    .km-maint-layout { display:grid; grid-template-columns:155px minmax(0,920px); gap:24px; align-items:start; }
+    .km-maint-nav { position:sticky; top:0; display:flex; flex-direction:column; gap:3px; background:var(--km-paper); }
+    .km-maint-nav button { padding:8px 12px; border-radius:7px; }
+    .km-maint-nav button:hover { background:var(--km-hover); }
+    .km-maint-sections > section { margin-bottom:16px; padding:16px; border:1px solid var(--km-border); border-radius:10px; }
+    .km-maint-sections h3 { margin:0 0 12px; font-size:15px; }
+    .km-maint-sections p { color:var(--km-muted); font-size:12px; }
+    .km-maint-sections :is(input,textarea,pre) { min-width:0; max-width:100%; }
+    .km-maint-sections pre { white-space:pre-wrap; }
+    .km-settings-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr)); gap:12px 22px; margin:16px 0; }
+    .km-settings-field { display:grid; grid-template-columns:104px 1fr; align-items:center; font-size:12px; }
+    .km-settings-field input:not([type=checkbox]) { background:var(--km-panel); border:1px solid var(--km-border); color:inherit; padding:5px 8px; border-radius:6px; }
+    .km-settings-field input[type=checkbox] { justify-self:start; }
+    @container km-page (max-width:780px) {
+      .km-table-line { grid-template-columns:minmax(0,1fr) 76px 44px; }
+      .km-table-line > :nth-child(n+4) { display:none; }
+      .km-calendar-layout { grid-template-columns:1fr; }
+      .km-maint-layout { grid-template-columns:1fr; gap:12px; }
+      .km-maint-nav { flex-direction:row; flex-wrap:wrap; position:static; }
+      .km-maint-nav button { background:var(--km-inset); padding:5px 9px; font-size:12px; }
+    }
+    @container km-page (max-width:540px) {
+      .km-stamp,.km-groupbar .km-inline { display:none; }
+      .km-tabs { gap:0 13px; width:100%; }
+      .km-search { max-width:none; flex-basis:100%; }
+      .km-groupbar > span:first-child { display:none; }
+      .km-groupbar select,.km-toolbar select:first-of-type { min-width:0; flex:1; }
+      .km-date { align-items:center; gap:3px; padding:4px 0; min-height:49px; }
+      .km-date .km-entry { height:4px; width:16px; padding:0; background:var(--lane); font-size:0; }
+      .km-date small { font-size:10px; }
+      .km-event { grid-template-columns:44px 16px minmax(0,1fr); }
+      .km-event-body { padding:9px 6px; }
+      .km-tree ul { padding-left:10px; margin-left:8px; }
+      .km-tree ul > li::before { width:9px; left:-10px; }
+      .km-inbox-line { gap:7px; padding-inline:0; }
+      .km-inbox-line .km-task-state { display:none; }
+    }
     `;
 
     function priorityLabel(value) { return tr(PRIORITY_LABEL[value] || value || ""); }
@@ -427,13 +558,291 @@ window.__ModuleLoader__.load({
         actions);
     }
 
+    function taskState(task) {
+      return h("span", { className: "km-task-state", "data-status": task.status }, statusLabel(task.status));
+    }
+    function viewHead(title, count, actions) {
+      return h("div", { className: "km-viewhead" },
+        h("div", { className: "km-between" }, h("h2", { className: "km-pane-title" }, tr(title)), h("span", { className: "km-caption" }, count)), actions);
+    }
+    function empty(text) { return h("div", { className: "km-empty" }, text); }
+    function filters(labels, selected, select) {
+      return h("div", { className: "km-filters" }, labels.map((label) =>
+        h("button", { key: label, type: "button", className: "km-btn", "aria-pressed": label === selected, onClick: () => select(label) }, tr(label))));
+    }
     function TaskRow({ task, onOpen, extra }) {
-      return h("li", { className: "km-row", "data-task-id": task.id, onClick: () => onOpen(task.id) },
-        h("span", { className: "km-row-title" }, task.title || "未命名任务"),
-        h("small", null, statusLabel(task.status)),
-        h("small", { className: `km-prio-text km-prio-${task.priority || "P3"}` }, priorityLabel(task.priority)),
-        extra || null,
-        h("small", null, `v${task.version}`));
+      const checklist = task.checklist || [];
+      return h("li", { className: `km-row${extra ? "" : " km-table-line"}`, "data-task-id": task.id, onClick: () => onOpen(task.id) },
+        h("button", { type: "button", className: "km-plain km-row-title" }, task.title || tr("未命名任务"),
+          task.blocked ? h("span", { className: "km-chip km-red" }, "阻塞") : null),
+        taskState(task),
+        h("span", { className: `km-prio-text km-prio-${task.priority || "P3"}` }, priorityLabel(task.priority)),
+        extra || h(React.Fragment, null,
+          h("small", null, checklist.length ? `${checklist.filter((item) => item.checked).length} / ${checklist.length}` : "—"),
+          h("small", null, task.dueDate || "—"),
+          h("small", { title: fmtTime(task.updatedAt) }, fmtShortTime(task.updatedAt))));
+    }
+
+    function InboxView({ tasks, onOpen, workspaceName }) {
+      const groups = new Map(["待验收", "等待人工", "已阻塞", "需要关注"].map((label) => [label, []]));
+      for (const task of tasks) {
+        if (["done", "archived", "canceled"].includes(task.status)) continue;
+        const reason = task.status === "in_review" ? "待验收" : task.waitingForHuman ? "等待人工" : task.blocked ? "已阻塞"
+          : task.attention && task.attention !== "none" ? "需要关注" : null;
+        if (reason) groups.get(reason).push(task);
+      }
+      const count = [...groups.values()].reduce((sum, rows) => sum + rows.length, 0);
+      return h("div", { className: "km-pane" }, viewHead("待处理", `${count} 项`),
+        !count ? empty("目前没有待处理事项。") : [...groups].map(([label, rows]) => !rows.length ? null :
+          h("section", { className: "km-inbox-group", key: label },
+            h("h3", { className: "km-section-title" }, tr(label), ` · ${rows.length}`),
+            rows.map((task) => {
+              const pending = task.checklist?.filter((item) => !item.checked).length;
+              const hint = task.waitingReason || task.executions?.at(-1)?.errorMessage ||
+                (pending ? `还有 ${pending} 项清单待确认` : task.blocked ? "核对阻塞原因后再继续" : task.executions?.at(-1)?.report?.summary);
+              return h("button", { key: task.id, type: "button", className: "km-plain km-inbox-line", "data-task-id": task.id, onClick: () => onOpen(task.id) },
+                h("span", { className: `km-chip km-prio-${task.priority}` }, task.priority),
+                h("span", null, task.title, h("small", null, [workspaceName(task.workspaceId), hint, fmtShortTime(task.updatedAt)].filter(Boolean).join(" · "))),
+                taskState(task));
+            }))));
+    }
+
+    function ProjectsView({ tasks, workspaces, scanButton, visit, query, blockedOnly, workspaceFilter, sortBy }) {
+      const byId = new Map(workspaces.map((ws) => [ws.id, []]));
+      for (const task of tasks) byId.get(task.workspaceId)?.push(task);
+      const rank = new Map(tasks.map((task, index) => [task.id, index]));
+      const visible = workspaces.filter((ws) => (!workspaceFilter || workspaceFilter === ws.id) &&
+        (byId.get(ws.id).length || (!query.trim() && !blockedOnly)));
+      visible.sort((a, b) => sortBy === "title" ? (a.title || a.path || a.id).localeCompare(b.title || b.path || b.id)
+        : (rank.get(byId.get(a.id)[0]?.id) ?? tasks.length) - (rank.get(byId.get(b.id)[0]?.id) ?? tasks.length));
+      return h("div", { className: "km-pane" }, viewHead("项目", `${visible.length} 个工作区`),
+        !visible.length ? empty("没有匹配的工作区。") : h("ul", { className: "km-grid" }, visible.map((ws) => {
+          const rows = byId.get(ws.id);
+          const counts = STATUSES.map((status) => [status, rows.filter((row) => row.status === status).length]);
+          const active = counts.reduce((sum, [, count]) => sum + count, 0);
+          const done = counts.at(-1)[1];
+          return h("li", { key: ws.id, className: "km-row km-project" },
+            h("div", { className: "km-between" },
+              h("button", { className: "km-plain km-project-title", type: "button", onClick: () => visit(ws.id, "list") }, ws.title || displayId(ws.id)),
+              h("span", { className: "km-caption" }, `${rows.length} 个任务`)),
+            ws.path ? h("small", { title: ws.path }, ws.path) : null,
+            h("div", { className: "km-between" }, h("small", null, `已完成 ${done} / ${active}`), h("small", null, active ? `${Math.round(done * 100 / active)}%` : "—")),
+            h("div", { className: "km-meter" }, counts.map(([status, count]) => count ? h("span", { key: status, "data-status": status, style: { flex: count } }) : null)),
+            h("div", { className: "km-counts" }, counts.map(([status, count]) => h("small", { key: status, "data-status": status, className: "km-key" }, `${statusLabel(status)} ${count}`))),
+            h("div", { className: "km-actions" }, ["board", "timeline", "schedule"].map((id) => h("button", {
+              key: id, type: "button", className: "km-btn", onClick: () => visit(ws.id, id),
+            }, tr(VIEWS.find(([key]) => key === id)[1]))), scanButton(ws.id, "扫描此工作区")));
+        })));
+    }
+
+    function HierarchyView({ tasks, onOpen, workspaceName }) {
+      const [folded, setFolded] = useState(new Set());
+      const nodes = new Map(tasks.map((task) => [task.id, { task, children: [] }]));
+      // One visible parent per card; name the other prerequisites. Break stale import cycles.
+      for (const node of nodes.values()) {
+        for (const id of node.task.blockedBy || []) {
+          const parent = nodes.get(id);
+          if (!parent || parent.task.workspaceId !== node.task.workspaceId) continue;
+          let cursor = parent;
+          while (cursor && cursor !== node) cursor = cursor.parent;
+          if (cursor) continue;
+          node.parent = parent;
+          parent.children.push(node);
+          break;
+        }
+      }
+      const roots = [...nodes.values()].filter((node) => !node.parent);
+      function render({ task, children, parent }) {
+        const leaves = task.subtasks || [];
+        const expandable = children.length + leaves.length > 0;
+        const collapsed = folded.has(task.id);
+        const toggle = () => setFolded((old) => {
+          const next = new Set(old);
+          if (next.has(task.id)) next.delete(task.id); else next.add(task.id);
+          return next;
+        });
+        return h("li", { key: task.id, "data-task-id": task.id },
+          h("div", { className: "km-branch" },
+            expandable ? h("button", { className: "km-btn km-disclosure", type: "button", "aria-label": `${collapsed ? "展开" : "折叠"} ${task.title}`, "aria-expanded": !collapsed, onClick: toggle }, collapsed ? "▸" : "▾")
+              : h("span", { className: "km-disclosure" }),
+            h("button", { type: "button", className: "km-plain", onClick: () => onOpen(task.id) }, task.title),
+            (task.blockedBy || []).filter((id) => id !== parent?.task.id).map((id) => h("small", { key: id }, `另需：${nodes.get(id)?.task.title || displayId(id)}`)),
+            !parent ? h("small", null, workspaceName(task.workspaceId)) : null,
+            expandable ? h("small", null, [children.length && `${children.length} 后续`, leaves.length && `${leaves.filter((item) => item.done).length}/${leaves.length} 子任务`].filter(Boolean).join(" · ")) : null,
+            taskState(task)),
+          expandable && !collapsed ? h("ul", null,
+            leaves.map((item) => h("li", { key: item.id, className: "km-leaf" }, item.done ? "✓ " : "○ ", item.text)),
+            children.map(render)) : null);
+      }
+      return h("div", { className: "km-pane" }, viewHead("层级", `${roots.length} 个根任务 · 前置任务在上，后续任务和子任务在下`,
+        h("button", { className: "km-btn", type: "button", onClick: () => setFolded(folded.size ? new Set() : new Set(nodes.keys())) }, tr(folded.size ? "全部展开" : "全部折叠"))),
+        roots.length ? h("ul", { className: "km-tree" }, roots.map(render)) : empty("暂无可显示任务。"));
+    }
+
+    const pad2 = (value) => String(value).padStart(2, "0");
+    function localDate(value) {
+      if (value == null || value === "") return null;
+      const date = new Date(/^\d{4}-\d\d-\d\d$/.test(value) ? `${value}T00:00:00` : Number.isFinite(+value) ? +value : value);
+      return Number.isFinite(date.getTime()) ? date : null;
+    }
+    const dayKey = (date) => `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+    const clock = (date) => `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+    function taskEvents(tasks) {
+      const events = [];
+      const outcomes = { succeeded: "执行成功", failed: "执行失败", canceled: "停止执行", interrupted: "执行中断" };
+      const historyLabels = { accepted: "验收通过", rejected: "退回修改", edit: "编辑任务", retry_scheduled: "计划重试", status: "状态变更" };
+      for (const task of tasks) {
+        const add = (at, type, label, detail, color) => {
+          const date = localDate(at);
+          if (date) events.push({ task, date, type, label, detail, color, id: events.length });
+        };
+        const first = events.length;
+        add(task.createdAt, "任务", "创建任务", "", "--km-muted");
+        for (const item of task.history || []) {
+          const change = item.from && item.to ? `${statusLabel(item.from)} → ${statusLabel(item.to)}` : "";
+          add(item.at, "任务", historyLabels[item.kind] || "任务变更", [change, item.note].filter(Boolean).join(" · "), item.kind === "accepted" ? "--km-p3" : "--km-teal");
+        }
+        for (const item of task.comments || []) add(item.createdAt, "评论", "添加评论", item.body, "--km-p1");
+        for (const run of task.executions || []) {
+          add(run.startedAt, "执行", "开始执行", run.attempt ? `第 ${run.attempt} 次执行` : "", "--km-teal");
+          add(run.endedAt, "执行", outcomes[run.outcome] || "结束执行", run.errorMessage || run.report?.summary, run.outcome === "succeeded" ? "--km-p3" : "--km-p0");
+        }
+        for (const file of task.artifacts || []) add(file.time, "产出", "新增产出", file.name || file.path, "--km-p3");
+        for (const entry of task.evidence || []) add(entry.time, "产出", "新增证据", entry.text || entry.quote, "--km-p3");
+        const updated = localDate(task.updatedAt);
+        const activity = localDate(task.lastActivityAt);
+        const seen = new Set(events.slice(first).map((event) => +event.date));
+        if (activity && !seen.has(+activity)) add(+activity, "会话", "会话更新", task.goal?.text, "--km-teal");
+        if (updated && !seen.has(+updated) && +updated !== +activity) add(+updated, "任务", "更新任务", "", "--km-muted");
+      }
+      return events.sort((a, b) => b.date - a.date || b.id - a.id);
+    }
+    function TimelineView({ tasks, onOpen, workspaceName }) {
+      const [kind, setKind] = useState("全部");
+      const [limit, setLimit] = useState(60);
+      const events = useMemo(() => taskEvents(tasks), [tasks, uiLocale]);
+      const visible = kind === "全部" ? events : events.filter((event) => event.type === kind);
+      const days = new Map();
+      for (const event of visible.slice(0, limit)) {
+        const key = dayKey(event.date);
+        if (!days.has(key)) days.set(key, []);
+        days.get(key).push(event);
+      }
+      const today = dayKey(new Date());
+      return h("div", { className: "km-pane" }, h("div", { className: "km-timeline" },
+        viewHead("时间线", `${visible.length} 条动态`, filters(["全部", "任务", "会话", "执行", "评论", "产出"], kind, (label) => { setKind(label); setLimit(60); })),
+        !days.size ? empty("没有匹配的动态。") : [...days].map(([day, items]) => h("section", { key: day },
+          h("h3", { className: "km-day" }, day === today ? `${tr("今天")} · ${day}` : day),
+          h("ol", { className: "km-list" }, items.map(({ id, date, task, label, detail, color }) =>
+            h("li", { className: "km-event", key: id, style: { "--event": `var(${color})` } },
+              h("time", { dateTime: date.toISOString(), title: fmtTime(+date) }, clock(date)),
+              h("span", { className: "km-rail", "aria-hidden": true }),
+              h("button", { type: "button", className: "km-plain km-event-body", "data-task-id": task.id, onClick: () => onOpen(task.id) },
+                h("strong", null, tr(label)), task.title,
+                h("small", null, [workspaceName(task.workspaceId), detail].filter(Boolean).join(" · ")))))))),
+        visible.length > limit ? h("button", { type: "button", className: "km-btn", onClick: () => setLimit(limit + 60) }, `加载更多动态（还剩 ${visible.length - limit} 条）`) : null));
+    }
+
+    function ScheduleView({ tasks, onOpen, onPlan }) {
+      const [selected, setSelected] = useState(() => new Date());
+      const y = selected.getFullYear(), m = selected.getMonth();
+      const first = new Date(y, m, 1);
+      const offset = (first.getDay() + 6) % 7;
+      const today = dayKey(new Date()), current = dayKey(selected);
+      const byDay = new Map(), undated = [];
+      for (const task of tasks) {
+        if (["done", "archived", "canceled"].includes(task.status)) continue;
+        const run = task.execution;
+        const add = (date, label, color) => {
+          const key = dayKey(date);
+          if (!byDay.has(key)) byDay.set(key, []);
+          byDay.get(key).push({ task, date, label, color });
+        };
+        const due = localDate(task.dueDate);
+        if (due) add(due, "截止", dayKey(due) < today ? "--km-p0" : "--km-p1");
+        if (run?.mode !== "scheduled") continue;
+        const next = localDate(run.nextRunAt ?? run.runAt);
+        if (next) add(next, run.cron ? "周期执行" : "一次执行", "--km-teal");
+        else undated.push(task);
+      }
+      for (const entries of byDay.values()) entries.sort((a, b) => a.date - b.date);
+      const days = Array.from({ length: 7 * Math.ceil((offset + new Date(y, m + 1, 0).getDate()) / 7) }, (_, i) => new Date(y, m, i - offset + 1));
+      const agenda = byDay.get(current) || [];
+      const dated = [...byDay.keys()].sort();
+      const controls = h("div", { className: "km-actions" },
+        h("button", { type: "button", className: "km-btn", "aria-label": tr("上个月"), onClick: () => setSelected(new Date(y, m - 1, 1)) }, "‹"),
+        h("strong", { "aria-live": "polite" }, uiLocale === "en" ? first.toLocaleDateString("en", { month: "long", year: "numeric" }) : `${y} 年 ${m + 1} 月`),
+        h("button", { type: "button", className: "km-btn", "aria-label": tr("下个月"), onClick: () => setSelected(new Date(y, m + 1, 1)) }, "›"),
+        h("button", { type: "button", className: "km-btn", onClick: () => setSelected(new Date()) }, tr("今天")));
+      return h("div", { className: "km-pane" }, viewHead("日程", tr("截止日期与下次执行 · 本地时间"), controls),
+        h("div", { className: "km-calendar-layout" },
+          h("div", { className: "km-month", "aria-label": "月历" },
+            (uiLocale === "en" ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] : [..."一二三四五六日"].map((day) => `周${day}`)).map((day) => h("span", { key: day }, day)),
+            days.map((date) => {
+              const key = dayKey(date), entries = byDay.get(key) || [];
+              return h("button", { key, type: "button", className: "km-plain km-date", "data-date": key, "data-outside": date.getMonth() !== m,
+                "aria-label": `${key} · ${entries.length} 项`, "aria-current": key === today ? "date" : undefined, "aria-pressed": current === key,
+                onClick: () => setSelected(date) }, h("b", null, date.getDate()),
+                entries.slice(0, 2).map(({ task, color, label }) => h("span", {
+                  key: task.id + label, className: "km-entry", style: { "--lane": `var(${color})` }, title: `${tr(label)} · ${task.title}`,
+                }, task.title)),
+                entries.length > 2 ? h("small", null, `+${entries.length - 2}`) : null);
+            })),
+          h("aside", { className: "km-box km-agenda" },
+            h("h3", null, `${current} · ${agenda.length} 项`),
+            h("button", { className: "km-plain", type: "button", onClick: () => onPlan(current) }, tr("＋ 新建当日截止的任务")),
+            !agenda.length ? h("small", null, tr("当日没有安排。")) : agenda.map(({ task, date, label, color }) =>
+              h("button", { type: "button", key: task.id + label, className: "km-plain", "data-task-id": task.id, onClick: () => onOpen(task.id) },
+                h("small", { className: "km-key", style: { "--lane": `var(${color})` } }, label === "截止" ? tr(current < today ? "已逾期" : label) : `${clock(date)} · ${tr(label)}`),
+                task.title, task.execution?.cron ? h("small", { style: { display: "block" } }, task.execution.cron) : null,
+                task.execution?.lastSkipReason ? h("small", null, `跳过：${task.execution.lastSkipReason}`) : null)),
+            dated.length ? h("details", { open: !agenda.length }, h("summary", null, `有安排的日期（${dated.length}）`),
+              dated.map((day) => h("button", { type: "button", key: day, className: "km-plain", onClick: () => setSelected(localDate(day)) }, `${day} · ${byDay.get(day).length} 项`))) : null,
+            undated.length ? h("details", { open: true }, h("summary", null, `待计算执行时间（${undated.length}）`),
+              undated.map((task) => h("button", { key: task.id, type: "button", className: "km-plain", "data-task-id": task.id, onClick: () => onOpen(task.id) },
+                task.title, h("small", null, ` · ${task.execution.cron || task.execution.lastSkipReason || "待排期"}`)))) : null)));
+    }
+
+    function OutputsView({ tasks, onOpen, notify }) {
+      const [kind, setKind] = useState("全部");
+      const [limit, setLimit] = useState(48);
+      const items = useMemo(() => {
+        const result = [];
+        for (const task of tasks) {
+          const seen = new Set();
+          function file(item, type) {
+            const path = typeof item === "string" ? item : item?.path || item?.absPath;
+            const key = path || item?.name;
+            if (typeof key !== "string" || !key || seen.has(key)) return;
+            seen.add(key);
+            result.push({ task, type, path, title: item.name || key.split(/[\\/]/).at(-1), detail: path || item.description });
+          }
+          for (const item of task.artifacts || []) file(item, "交付物");
+          for (const run of [...(task.executions || [])].reverse()) {
+            const report = run.report;
+            if (!report) continue;
+            if (report.summary) result.push({ task, type: "执行报告", title: `执行报告 · ${run.attempt || 1}`, detail: report.summary });
+            for (const item of Array.isArray(report.artifacts) ? report.artifacts : []) file(item, "交付物");
+            for (const item of Array.isArray(report.changedFiles) ? report.changedFiles : []) file(item, "改动文件");
+          }
+          for (const item of task.evidence || []) result.push({ task, type: "证据", title: item.kind || "会话摘录", detail: item.quote || item.text });
+        }
+        return result;
+      }, [tasks]);
+      const visible = kind === "全部" ? items : items.filter((item) => item.type === kind);
+      async function copy(path) {
+        try { await navigator.clipboard.writeText(path); notify("已复制路径。"); }
+        catch { notify("无法访问剪贴板，请手动复制路径。"); }
+      }
+      return h("div", { className: "km-pane" },
+        viewHead("产出", `${visible.length} 项`, filters(["全部", "交付物", "改动文件", "执行报告", "证据"], kind, (value) => { setKind(value); setLimit(48); })),
+        !visible.length ? empty("暂无匹配的产出。") : h("ul", { className: "km-grid" },
+          visible.slice(0, limit).map(({ task, type, path, title, detail }, index) => h("li", { key: index, className: "km-box km-output", "data-task-id": task.id },
+            h("div", { className: "km-between" }, h("span", { className: "km-chip km-teal" }, tr(type)), taskState(task)),
+            h("button", { type: "button", className: "km-plain", onClick: () => onOpen(task.id) }, h("strong", null, title), h("p", { title: detail }, detail)),
+            h("footer", { className: "km-between" }, h("button", { className: "km-plain km-caption", type: "button", onClick: () => onOpen(task.id) }, task.title),
+              path ? h("button", { className: "km-btn", type: "button", onClick: () => copy(path) }, tr("复制路径")) : null)))),
+        visible.length > limit ? h("button", { type: "button", className: "km-btn", onClick: () => setLimit(limit + 48) }, "加载更多产出") : null);
     }
 
     function DetailDrawer({ task, tasks, busy, onClose, onMove, onChecklist, onComment, onAccept, onReject, onExecution, onRelease, onRetryContinue, onOpenSession, onGitAction, onEdit, onTrash }) {
@@ -457,7 +866,7 @@ window.__ModuleLoader__.load({
           if (!panel) return;
           const target = event.target;
           if (!(target instanceof Element) || panel.contains(target)) return;
-          if (target.closest(".km-card, .km-row, .km-scrim, .km-toast")) return;
+          if (target.closest("[data-task-id], .km-row, .km-scrim, .km-toast")) return;
           onClose();
         };
         document.addEventListener("pointerdown", onPointerDown);
@@ -652,14 +1061,15 @@ window.__ModuleLoader__.load({
       const serialized = JSON.stringify(unified);
       useEffect(() => { setForm(make(unified)); }, [serialized]);
       const update = (key, value) => setForm((previous) => ({ ...previous, [key]: value }));
-      const field = (label, key, type = "text", extra = {}) => h("label", { className: "km-settings-field", style: { display: "block", margin: "7px 0", fontFamily: "ui-monospace,monospace", fontSize: "12px" } },
+      const field = (label, key, type = "text", extra = {}) => h("label", { className: "km-settings-field" },
         h("span", null, `${label} `), h("input", { type, "aria-label": label, name: key, value: form[key], checked: type === "checkbox" ? form[key] : undefined,
           onChange: (event) => update(key, type === "checkbox" ? event.target.checked : type === "number" ? Number(event.target.value) : event.target.value), ...extra }));
-      const select = (label, key, options) => h("label", { className: "km-settings-field", style: { display: "block", margin: "7px 0", fontFamily: "ui-monospace,monospace", fontSize: "12px" } },
+      const select = (label, key, options) => h("label", { className: "km-settings-field" },
         h("span", null, `${label} `), h("select", { "aria-label": label, name: key, value: form[key], className: "km-select", onChange: (event) => update(key, event.target.value) }, options.map(([value, text]) => h("option", { key: value, value }, text))));
-      return h("section", { "data-section": "settings", "aria-label": "统一设置", style: { marginTop: "20px", borderTop: "1px solid var(--km-rule)", paddingTop: "12px" } },
+      return h("section", { "data-section": "settings", "aria-label": "统一设置" },
         h("h3", null, "统一设置"),
         h("p", null, "执行模型留空时跟随 DSH。扫描默认使用本地规则；开启 AI 研判后，会将会话摘要发送给所选模型。预算为每次扫描最多调用次数。"),
+        h("div", { className: "km-settings-grid" },
         field("模型", "model", "text", { maxLength: 200, placeholder: "provider/model" }),
         field("最大并发", "maxConcurrent", "number", { min: 1, max: 16 }),
         select("默认权限", "defaultPermission", [["read-only", "read-only"], ["workspace-write", "workspace-write"], ["danger-full-access", "danger-full-access"]]),
@@ -669,18 +1079,18 @@ window.__ModuleLoader__.load({
         field("AI 预算", "aiBudget", "number", { min: 0, max: 100 }),
         field("完成列显示上限", "doneColumnLimit", "number", { min: 10, max: 500 }),
         select("语言", "locale", [["zh", "简体中文"], ["en", "English"]]),
-        select("主题", "theme", [["auto", "auto"], ["light", "light"], ["dark", "dark"]]),
-        h("button", { type: "button", className: "km-btn km-save-settings", disabled: busy, onClick: () => onSave({ ...form }) }, "保存设置"));
+        select("主题", "theme", [["auto", "跟随系统"], ["light", "浅色"], ["dark", "深色"]])),
+        h("button", { type: "button", className: "km-btn km-btn-primary km-save-settings", disabled: busy, onClick: () => onSave({ ...form }) }, "保存设置"));
     }
 
-    function Toolbar({ query, setQuery, blockedOnly, setBlockedOnly, sortBy, setSortBy, workspaceFilter, setWorkspaceFilter, workspaces }) {
+    function Toolbar({ view, query, setQuery, blockedOnly, setBlockedOnly, sortBy, setSortBy, workspaceFilter, setWorkspaceFilter, workspaces }) {
       return h("div", { className: "km-toolbar", role: "search" },
-        h("input", { className: "km-search", type: "search", value: query, onChange: (event) => setQuery(event.target.value), placeholder: tr("搜索标题、ID 或描述"), "aria-label": "搜索任务" }),
+        view !== "maintenance" ? h("input", { className: "km-search", type: "search", value: query, onChange: (event) => setQuery(event.target.value), placeholder: tr("搜索标题、ID 或描述"), "aria-label": "搜索任务" }) : null,
         h("select", { className: "km-select", value: workspaceFilter, onChange: (event) => setWorkspaceFilter(event.target.value), "aria-label": "按工作区筛选" },
           h("option", { value: "" }, tr("全部工作区")), workspaces.map((ws) => h("option", { key: ws.id, value: ws.id, title: ws.path || undefined }, ws.title || ws.path || displayId(ws.id)))),
-        h("label", { className: "km-toggle" }, h("input", { type: "checkbox", checked: blockedOnly, onChange: (event) => setBlockedOnly(event.target.checked) }), tr("只看 blocked")),
-        h("select", { className: "km-select", value: sortBy, onChange: (event) => setSortBy(event.target.value), "aria-label": "排序" },
-          h("option", { value: "updated" }, "最近更新"), h("option", { value: "priority" }, "优先级"), h("option", { value: "title" }, "标题")));
+        view !== "maintenance" ? h("label", { className: "km-toggle" }, h("input", { type: "checkbox", checked: blockedOnly, onChange: (event) => setBlockedOnly(event.target.checked) }), tr("只看阻塞")) : null,
+        !["maintenance", "timeline", "schedule"].includes(view) ? h("select", { className: "km-select", value: sortBy, onChange: (event) => setSortBy(event.target.value), "aria-label": "排序" },
+          h("option", { value: "updated" }, tr("最近更新")), h("option", { value: "priority" }, tr("优先级")), h("option", { value: "title" }, tr("标题"))) : null);
     }
 
     function Pager({ page, setPage, pageCount, total, pageSize }) {
@@ -719,8 +1129,9 @@ window.__ModuleLoader__.load({
         ids.map((id) => h("button", { key: id, type: "button", className: "km-btn", onClick: () => setIds(ids.filter((value) => value !== id)) }, `移除前置：${tasks.find((row) => row.id === id)?.title || id} ×`)));
     }
 
-    function NewTaskDialog({ workspaces, tasks, defaults, initialWorkspace, initialStatus = "backlog", busy, onClose, onCreate }) {
+    function NewTaskDialog({ workspaces, tasks, defaults, initialWorkspace, initialStatus = "backlog", initialDueDate = "", busy, onClose, onCreate }) {
       const [title, setTitle] = useState("");
+      const [dueDate, setDueDate] = useState(initialDueDate);
       const [description, setDescription] = useState("");
       const [criteria, setCriteria] = useState("");
       const [checklistText, setChecklistText] = useState("");
@@ -755,7 +1166,7 @@ window.__ModuleLoader__.load({
         if (checklist.length > 30 || checklist.some((item) => item.length > 200)) { setError("验收清单最多 30 项，每项不超过 200 字。"); return; }
         setSubmitting(true); setError("");
         const ok = await onCreate({ title: title.trim(), description: description.trim(), workspaceId, status, priority,
-          blockedBy, ...(schedule.scheduled ? { execution: schedule.value } : {}),
+          blockedBy, ...(dueDate ? { dueDate } : {}), ...(schedule.scheduled ? { execution: schedule.value } : {}),
           ...(promptText.trim() ? { prompt: promptText.trim() } : {}),
           ...(model ? { model } : {}),
           ...(presetId.trim() ? { presetId: presetId.trim() } : {}),
@@ -782,6 +1193,7 @@ window.__ModuleLoader__.load({
             h("label", { className: "km-field" }, "执行权限", h("select", { name: "permission", "aria-label": "执行权限", value: permission, onChange: (e) => setPermission(e.target.value) }, h("option", { value: "read-only" }, "只读"), h("option", { value: "workspace-write" }, "工作区写入"), h("option", { value: "danger-full-access" }, "完全访问"))),
             h("label", { className: "km-field" }, "隔离方式", h("select", { name: "isolation", "aria-label": "隔离方式", value: isolation, onChange: (e) => setIsolation(e.target.value) }, h("option", { value: "none" }, "不隔离"), h("option", { value: "worktree" }, "Git worktree"))),
             h("label", { className: "km-field km-field-wide" }, "验收清单（每行一项）", h("textarea", { name: "checklist", "aria-label": "验收清单", value: checklistText, onChange: (e) => setChecklistText(e.target.value), placeholder: "例如：看板出现新任务" })),
+            h("label", { className: "km-field" }, tr("截止日期"), h("input", { type: "date", value: dueDate, onChange: (event) => setDueDate(event.target.value) })),
             h(Dependencies, { tasks, workspaceId, ids: blockedBy, setIds: setBlockedBy }),
             schedule.fields),
           error ? h("div", { role: "alert", style: { color: "var(--km-red)", marginTop: "10px", fontSize: "12px" } }, error) : null,
@@ -791,6 +1203,7 @@ window.__ModuleLoader__.load({
 
     function EditTaskDialog({ task, tasks, busy, onClose, onSave }) {
       const [title, setTitle] = useState(task.title || "");
+      const [dueDate, setDueDate] = useState(task.dueDate?.slice(0, 10) || "");
       const [description, setDescription] = useState(task.description || "");
       const [promptText, setPromptText] = useState(task.prompt || "");
       const [priority, setPriority] = useState(task.priority || "P2");
@@ -826,6 +1239,7 @@ window.__ModuleLoader__.load({
           title: title.trim(), description: description.trim(), prompt: promptText.trim(),
           priority, acceptanceCriteria: criteria.trim(), model, presetId: presetId.trim(),
           permission, isolation, blocked, waitingForHuman, waitingReason: waitingReason.trim(),
+          ...(dueDate !== (task.dueDate?.slice(0, 10) || "") ? { dueDate: dueDate || null } : {}),
           ...(blockedBy !== task.blockedBy && (blockedBy.length || task.blockedBy?.length) ? { blockedBy } : {}),
           ...(schedule.changed ? { execution: schedule.value } : {}),
         });
@@ -846,6 +1260,7 @@ window.__ModuleLoader__.load({
             h("label", { className: "km-field" }, "执行模式（preset）", h("input", { name: "presetId", "aria-label": "执行模式（preset）", value: presetId, onChange: (e) => setPresetId(e.target.value), maxLength: 100 })),
             h("label", { className: "km-field" }, "执行权限", h("select", { name: "permission", "aria-label": "执行权限", value: permission, onChange: (e) => setPermission(e.target.value) }, h("option", { value: "read-only" }, "只读"), h("option", { value: "workspace-write" }, "工作区写入"), h("option", { value: "danger-full-access" }, "完全访问"))),
             h("label", { className: "km-field" }, "隔离方式", h("select", { name: "isolation", "aria-label": "隔离方式", value: isolation, onChange: (e) => setIsolation(e.target.value) }, h("option", { value: "none" }, "不隔离"), h("option", { value: "worktree" }, "Git worktree"))),
+            h("label", { className: "km-field" }, tr("截止日期"), h("input", { type: "date", value: dueDate, onChange: (event) => setDueDate(event.target.value) })),
             h(Dependencies, { tasks, workspaceId: task.workspaceId, taskId: task.id, ids: blockedBy, setIds: setBlockedBy }),
             h("label", { className: "km-toggle" }, h("input", { type: "checkbox", checked: blocked, onChange: (e) => setBlocked(e.target.checked) }), "阻塞执行"),
             h("label", { className: "km-toggle" }, h("input", { type: "checkbox", checked: waitingForHuman, onChange: (e) => setWaiting(e.target.checked) }), "等待人工处理"),
@@ -874,7 +1289,7 @@ window.__ModuleLoader__.load({
       const previewNow = async () => { if (!text.trim() || working) return; setWorking(true); setError(""); try { const payload = await post("/kanban-master/api/import/preview", { input: text, mode }); setPreview(payload.preview); } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); setPreview(null); } finally { setWorking(false); } };
       const applyNow = async () => { if (working || !preview || !preview.ok) return; setWorking(true); setError(""); try { const payload = await post("/kanban-master/api/import/apply", { input: text, mode }); setPreview(null); setText(""); setFileName(""); onNotify(`已导入：新增 ${payload.result.added.length}，更新 ${payload.result.updated.length}，未变 ${payload.result.unchanged.length}。`); await onChanged(); } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); } finally { setWorking(false); } };
       const dirty = Boolean(preview);
-      return h("section", { "data-section": "transfer", "aria-label": "导入导出", style: { marginTop: "20px", borderTop: "1px solid var(--km-rule)", paddingTop: "12px" } },
+      return h("section", { "data-section": "transfer", "aria-label": "导入导出" },
         h("h3", null, "导入 / 导出"),
         h("p", null, "导出当前台账 JSON 或 CSV。导入支持统一导出 JSON，也支持旧 dsh-taskboard 的 schemaVersion 1 账本；合并不会删除现有任务。"),
         h("div", { className: "km-actions" },
@@ -916,7 +1331,7 @@ window.__ModuleLoader__.load({
         finally { setWorking(false); }
       };
       const recent = backups.slice().reverse().slice(0, 10);
-      return h("section", { "data-section": "backups", "aria-label": "备份与恢复", style: { marginTop: "20px", borderTop: "1px solid var(--km-rule)", paddingTop: "12px" } },
+      return h("section", { "data-section": "backups", "aria-label": "备份与恢复" },
         h("h3", null, `备份与恢复（${backups.length}）`),
         h("p", null, "每次账本变更前都会自动生成备份；恢复会把账本回滚到该备份并重新递增 revision。"),
         recent.length === 0 ? h("p", null, "还没有可用备份。") : h("ul", { className: "km-list" }, recent.map((file) => h("li", { key: file, className: "km-row" },
@@ -943,6 +1358,7 @@ window.__ModuleLoader__.load({
       const [groupWorkspaceId, setGroupWorkspaceId] = useState("");
       const [collapsedGroups, setCollapsedGroups] = useState(() => new Set(Array.isArray(initialUi.collapsedGroups) ? initialUi.collapsedGroups.filter((value) => typeof value === "string") : []));
       const [createStatus, setCreateStatus] = useState(null);
+      const [createDueDate, setCreateDueDate] = useState("");
       const [editTask, setEditTask] = useState(null);
       const [preview, setPreview] = useState(null);
       const [scanning, setScanning] = useState(false);
@@ -1008,10 +1424,15 @@ window.__ModuleLoader__.load({
         ? groupWorkspaceId : (workspaceOptions[0]?.id || ""));
       const filtered = useMemo(() => {
         const needle = query.trim().toLowerCase();
-        let list = tasks.filter((task) => !task.trashedAt);
+        let list = tasks.filter((task) => task.trashedAt == null);
         if (workspaceFilter) list = list.filter((task) => task.workspaceId === workspaceFilter);
         if (blockedOnly) list = list.filter((task) => task.blocked === true);
-        if (needle) list = list.filter((task) => [task.id, task.title, task.description, task.prompt, ...taskSessionIds(task)].filter(Boolean).join(" ").toLowerCase().includes(needle));
+        if (needle) list = list.filter((task) => [task.id, task.title, task.description, task.prompt, ...taskSessionIds(task),
+          ...(task.artifacts || []).flatMap((item) => [item.name, item.path, item.absPath, item.description]),
+          ...(task.executions || []).flatMap((run) => [run.report?.summary, run.report?.changedFiles, run.report?.artifacts]),
+          ...(task.comments || []).map((comment) => comment.body),
+          ...(task.evidence || []).flatMap((item) => [item.text, item.quote]),
+        ].filter(Boolean).join(" ").toLowerCase().includes(needle));
         const priorityRank = { P0: 0, P1: 1, P2: 2, P3: 3 };
         list = [...list].sort((a, b) => sortBy === "title" ? String(a.title || "").localeCompare(String(b.title || ""))
           : sortBy === "priority" ? (priorityRank[a.priority] ?? 9) - (priorityRank[b.priority] ?? 9) || (b.updatedAt || 0) - (a.updatedAt || 0)
@@ -1262,14 +1683,25 @@ window.__ModuleLoader__.load({
       const onDrop = async (event, status) => { event.preventDefault(); setDropTarget(null); const id = dragging || event.dataTransfer.getData("text/plain"); setDragging(null); const task = tasks.find((candidate) => candidate.id === id); if (task && task.status !== status) await moveTask(task, status); };
       const focusTask = focusId ? tasks.find((task) => task.id === focusId) : null;
 
-      const columns = VIEWS.map(([id, label]) => h("button", { key: id, type: "button", role: "tab", className: "km-tab", "aria-selected": view === id ? "true" : "false", onClick: () => setView(id) }, tr(label)));
+      const columns = VIEWS.map(([id, label], index) => h("button", {
+        key: id, type: "button", role: "tab", className: "km-tab", "aria-selected": view === id, tabIndex: view === id ? 0 : -1,
+        onClick: () => setView(id), onKeyDown: (event) => {
+          const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: VIEWS.length - 1 }[event.key];
+          if (next === undefined) return;
+          event.preventDefault();
+          const target = (next + VIEWS.length) % VIEWS.length;
+          event.currentTarget.parentElement.children[target].focus();
+          setView(VIEWS[target][0]);
+        },
+      }, tr(label)));
+      const viewProps = { tasks: filtered, onOpen: openTask, workspaceName };
       let body = null;
       if (state.loading) body = h("div", { className: "km-loading", role: "status" }, "正在读取任务台账…");
       else if (state.error) body = h("div", { className: "km-error", role: "alert" }, h("p", null, `无法读取任务台账：${state.error}`), h("button", { type: "button", className: "km-btn", onClick: () => void load() }, "重试"));
       else if (tasks.length === 0 && view === "board") body = h("div", { className: "km-empty" }, h("p", null, "还没有任务。"), scanButton(workspaceFilter || undefined, "扫描会话"), h("button", { type: "button", className: "km-btn km-btn-primary", "data-action": "new-task-empty", onClick: () => setCreateStatus("backlog") }, "＋ 新建任务"));
       else if (view === "board") {
         body = h(React.Fragment, null,
-          h("div", { className: "km-groupbar", "data-section": "workspace-group-actions", style: { display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center", marginBottom: "6px", flex: "0 0 auto", fontFamily: "ui-monospace,monospace", fontSize: "12px" } },
+          h("div", { className: "km-groupbar", "data-section": "workspace-group-actions" },
             h("span", null, "按工作区执行："),
             h("select", { className: "km-select", "aria-label": "执行组工作区", value: effectiveGroupWorkspaceId, disabled: busy || !!workspaceFilter || workspaceOptions.length === 0, onChange: (event) => setGroupWorkspaceId(event.target.value) },
               workspaceOptions.length === 0 ? h("option", { value: "" }, "暂无工作区") : workspaceOptions.map((option) => h("option", { key: option.id, value: option.id }, option.label))),
@@ -1310,7 +1742,7 @@ window.__ModuleLoader__.load({
                 (status === "backlog" || status === "todo") ? h("button", { type: "button", className: "km-coladd", "data-action": "new-task-column", "aria-label": `在${statusLabel(status)}中新建任务`, onClick: () => setCreateStatus(status) }, "＋") : null),
               collapsed
                 ? h("div", { className: "km-empty", "data-section": "done-collapsed" }, `已完成列已折叠 · 共 ${rows.length} 张`)
-                : rows.length === 0 ? h("div", { className: "km-empty" }, "这一列没有任务。")
+                : rows.length === 0 ? empty(({ backlog: "从会话扫描或新建任务开始。", todo: "将准备好的任务移到这里。", in_progress: "暂无正在执行的任务。", in_review: "待验收的结果会显示在这里。", done: "验收通过的任务会保留在这里。" })[status])
                   : h(React.Fragment, null,
                     capped ? h("div", { className: "km-colnote", "data-section": "done-cap" }, `仅显示最近 ${doneLimit} / 共 ${rows.length} 张 `, h("button", { type: "button", className: "km-btn", "data-action": "show-all-done", onClick: () => setShowAllDone(true) }, "显示全部")) : null,
                     h("div", { className: "km-cards" }, !workspaceFilter ? groupedCards(rendered) : rendered.map(cardFor))));
@@ -1334,50 +1766,51 @@ window.__ModuleLoader__.load({
             h("h3", { className: "km-list-group-title" }, `${workspaceName(wsId) || "未分配"} `, h("span", { className: "km-groupcount" }, String(items.length))),
             h("ul", { className: "km-list" }, items.map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask }))))));
         } else listContent = h("ul", { className: "km-list" }, paged.map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask })));
-        body = h("div", { className: "km-pane" }, h("h2", { className: "km-pane-title" }, "任务列表"), listContent,
+        body = h("div", { className: "km-pane", key: view }, viewHead("任务列表", `${filtered.length} 项`),
+          paged.length ? h("div", { className: "km-table-line km-table-head" }, ["任务", "状态", "优先级", "验收清单", "截止日期", "最近更新"].map((label) => h("span", { key: label }, tr(label)))) : null,
+          listContent,
           h(Pager, { page, setPage, pageCount, total: filtered.length, pageSize }));
       } else if (view === "inbox") {
-        const waiting = filtered.filter((task) => !["done", "archived", "canceled"].includes(task.status) && (task.status === "in_review" || task.waitingForHuman || task.blocked || (task.attention && task.attention !== "none")));
-        body = h("div", { className: "km-pane" }, h("h2", { className: "km-pane-title" }, "待处理"), h("p", null, "等待人工、待验收、阻塞或需要关注的卡片。"),
-          waiting.length === 0 ? h("div", { className: "km-empty" }, "目前没有待处理事项。") : h("ul", { className: "km-list" }, waiting.map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask, extra: h("small", null, task.waitingForHuman ? `等待：${task.waitingReason || ""}` : task.status === "in_review" ? "待验收" : task.attention || "blocked") }))));
+        body = h(InboxView, viewProps);
       } else if (view === "projects") {
-        body = h("div", { className: "km-pane" }, h("h2", { className: "km-pane-title" }, "项目"),
-          workspaces.length === 0 ? h("div", { className: "km-empty" }, "暂无工作区。") : h("ul", { className: "km-list" }, workspaces.map((ws) => {
-            const rows = tasks.filter((task) => !task.trashedAt && task.workspaceId === ws.id);
-            return h("li", { key: ws.id, className: "km-row" }, h("button", { type: "button", className: "km-btn", onClick: () => { setWorkspaceFilter(ws.id); setQuery(""); setBlockedOnly(false); setView("list"); } }, ws.title || ws.path || displayId(ws.id)), ws.path ? h("small", null, ws.path) : null, h("span", null, `${rows.length} 个任务`), h("small", null, `${rows.filter((t) => t.status === "in_progress").length} 进行中`), scanButton(ws.id, "扫描此工作区"));
-          })));
+        body = h(ProjectsView, { ...viewProps, workspaces, scanButton, query, blockedOnly, workspaceFilter, sortBy,
+          visit: (id, target) => { setWorkspaceFilter(id); setQuery(""); setBlockedOnly(false); setView(target); } });
       } else if (view === "hierarchy") {
-        body = h("div", { className: "km-pane" }, h("h2", { className: "km-pane-title" }, "层级"), h("p", null, "按前置依赖展示的简单层级（子任务先于前驱缩进）。"),
-          filtered.length === 0 ? h("div", { className: "km-empty" }, "暂无可显示任务。") : h("ul", { className: "km-list" }, filtered.slice((page - 1) * pageSize, page * pageSize).map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask, extra: h("small", null, (task.blockedBy || []).length ? `前置 ${task.blockedBy.length}` : "根任务") }))),
-          h(Pager, { page, setPage, pageCount, total: filtered.length, pageSize }));
+        body = h(HierarchyView, viewProps);
       } else if (view === "timeline") {
-        body = h("div", { className: "km-pane" }, h("h2", { className: "km-pane-title" }, "时间线"),
-          h("ul", { className: "km-list" }, filtered.slice(0, 40).map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask, extra: h("small", null, fmtTime(task.updatedAt)) }))));
+        body = h(TimelineView, viewProps);
       } else if (view === "schedule") {
-        const scheduled = filtered.filter((task) => task.execution && task.execution.mode === "scheduled");
-        body = h("div", { className: "km-pane" }, h("h2", { className: "km-pane-title" }, "日程"), h("p", null, "已配置一次性 runAt 或 cron 的任务。"),
-          scheduled.length === 0 ? h("div", { className: "km-empty" }, "暂无定时任务。") : h("ul", { className: "km-list" }, scheduled.map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask, extra: h("small", null, `${task.execution.cron || "一次性"}${task.execution.nextRunAt ? ` · 下次 ${fmtTime(task.execution.nextRunAt)}` : ""}${task.execution.lastSkipReason ? ` · ${task.execution.lastSkipReason}` : ""}`) }))));
+        body = h(ScheduleView, { ...viewProps, onPlan: (date) => { setCreateDueDate(date); setCreateStatus("todo"); } });
       } else if (view === "outputs") {
-        const withOutputs = filtered.filter((task) => (task.artifacts || []).length > 0 || (task.evidence || []).length > 0);
-        body = h("div", { className: "km-pane" }, h("h2", { className: "km-pane-title" }, "产出"),
-          withOutputs.length === 0 ? h("div", { className: "km-empty" }, "还没有产出或证据。") : h("ul", { className: "km-list" }, withOutputs.map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask, extra: h("small", null, `${(task.artifacts || []).length} 产出 · ${(task.evidence || []).length} 证据`) }))));
+        body = h(OutputsView, { ...viewProps, notify: setToast });
       } else {
         const scan = scanResult && scanResult.revision >= state.revision ? scanResult.data : state.ledger?.observation?.scan;
         const trash = tasks.filter((task) => task.trashedAt !== undefined);
-        body = h("div", { className: "km-pane" }, h("h2", { className: "km-pane-title" }, "维护"),
-          h("p", null, `台账 revision ${state.revision} · ${tasks.length} 张任务`),
+        const sections = { scan: "会话扫描", trash: "回收站", groups: "执行组", settings: "统一设置", transfer: "导入导出", backups: "备份与恢复" };
+        body = h("div", { className: "km-pane", key: view }, viewHead("维护", `台账版本 ${state.revision} · ${tasks.length} 张任务`),
+          h("div", { className: "km-maint-layout" },
+          h("nav", { className: "km-maint-nav", "aria-label": "维护导航" }, Object.entries(sections).map(([id, label]) =>
+            h("button", { type: "button", key: id, className: "km-plain", onClick: (event) => {
+              const section = event.currentTarget.closest(".km-maint-layout").querySelector(`[data-section="${id}"]`);
+              section.tabIndex = -1;
+              section.focus({ preventScroll: true });
+              section.scrollIntoView({ block: "start" });
+            } }, label))),
+          h("div", { className: "km-maint-sections" },
+          h("section", { "data-section": "scan" }, h("h3", null, "会话扫描"),
           h("div", { className: "km-actions" },
             h("button", { type: "button", className: "km-btn", onClick: () => { setScanResult(null); void load(); } }, "刷新台账"),
             scanButton(workspaceFilter || undefined, workspaceFilter ? "扫描当前工作区" : "增量扫描全部工作区"),
             scanButton(workspaceFilter || undefined, workspaceFilter ? "全量重扫当前工作区" : "全量重扫全部工作区", "full"),
             scanBusy ? h("button", { type: "button", className: "km-btn", onClick: cancelScan }, "取消扫描") : null),
           h("p", { role: "status", "data-section": "scan-result" }, scan ? `会话扫描：${({ running: "进行中", done: "已完成", cancelled: "已取消", error: "失败" })[scan.state] || scan.state} · 已处理 ${scan.processed || 0}/${scan.total || 0} · 新增 ${scan.created || 0} · 更新 ${scan.updated || 0} · 跳过 ${scan.skipped || 0} · AI 调用 ${scan.aiCalls || 0} · 回退 ${scan.aiFallbacks || 0}` : "尚无观察扫描记录。"),
-          scan?.errors?.length ? h("details", null, h("summary", null, `扫描异常 ${scan.errors.length} 条`), h("pre", null, scan.errors.join("\n"))) : null,
+          scanBusy && scan ? h("progress", { max: Math.max(1, scan.total || 0), value: scan.processed || 0, "aria-label": "会话扫描进度" }) : null,
+          scan?.errors?.length ? h("details", null, h("summary", null, `扫描异常 ${scan.errors.length} 条`), h("pre", null, scan.errors.join("\n"))) : null),
           h("section", { "data-section": "trash" }, h("h3", null, `回收站（${trash.length}）`),
-            trash.length ? h("ul", { className: "km-list" }, trash.map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask, extra: h("small", null, fmtTime(task.trashedAt)) }))) : null),
+            trash.length ? h("ul", { className: "km-list" }, trash.map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask, extra: h("small", null, fmtTime(task.trashedAt)) }))) : h("p", null, "回收站为空。")),
           (() => {
             const groups = (state.ledger && state.ledger.settings && state.ledger.settings.executionGroups) || [];
-            return h("section", { "data-section": "groups", "aria-label": "执行组", style: { marginTop: "20px", borderTop: "1px solid var(--km-rule)", paddingTop: "12px" } },
+            return h("section", { "data-section": "groups", "aria-label": "执行组" },
               h("h3", null, `执行组（${groups.length}）`),
               groups.length === 0 ? h("p", null, "还没有执行组。回到看板选择工作区后可创建串行/并行执行组。") : h("ul", null, groups.map((group) => {
                 const rows = (group.taskIds || []).map((id) => tasks.find((task) => task.id === id)).filter(Boolean);
@@ -1402,7 +1835,7 @@ window.__ModuleLoader__.load({
           })(),
           h(SettingsPanel, { ledger: state.ledger, busy, onSave: saveSettings }),
           h(TransferPanel, { busy, onChanged: () => load(true), onNotify: setToast }),
-          h(BackupsPanel, { busy, onChanged: () => load(true), onNotify: setToast }));
+          h(BackupsPanel, { busy, onChanged: () => load(true), onNotify: setToast }))));
       }
 
       return h("div", { className: `km-root${embedded ? " km-embedded" : ""}`, "data-super-kanban": "page", "data-view": view, "data-theme": state.ledger?.settings?.unified?.theme || "auto" },
@@ -1414,11 +1847,11 @@ window.__ModuleLoader__.load({
             h("div", { className: "km-stamp" }, `台账 rev ${state.revision ?? "—"} · ${tasks.length} 张任务`))),
         h("div", { className: "km-controls" },
           h("nav", { className: "km-tabs", role: "tablist", "aria-label": "任务视图" }, columns),
-          h(Toolbar, { query, setQuery, blockedOnly, setBlockedOnly, sortBy, setSortBy, workspaceFilter, setWorkspaceFilter, workspaces })),
-        state.loading ? null : body,
+          h(Toolbar, { view, query, setQuery, blockedOnly, setBlockedOnly, sortBy, setSortBy, workspaceFilter, setWorkspaceFilter, workspaces })),
+        body,
         focusTask ? h(DetailDrawer, { task: focusTask, tasks, busy, onClose: closeDetail, onMove: moveTask, onChecklist: toggleChecklist, onComment: addComment, onAccept: acceptTask, onReject: rejectTask, onExecution: executionAction, onRelease: releaseClaim, onRetryContinue: retryContinue, onOpenSession: jumpToSession, onGitAction: gitAction, onEdit: setEditTask, onTrash: trashAction }) : null,
         editTask ? h(EditTaskDialog, { task: editTask, tasks, busy, onClose: () => setEditTask(null), onSave: updateTask }) : null,
-        createStatus !== null ? h(NewTaskDialog, { workspaces, tasks, defaults: state.ledger?.settings?.unified, initialWorkspace: workspaceFilter, initialStatus: createStatus, busy, onClose: () => setCreateStatus(null), onCreate: createTask }) : null,
+        createStatus !== null ? h(NewTaskDialog, { workspaces, tasks, defaults: state.ledger?.settings?.unified, initialWorkspace: workspaceFilter, initialStatus: createStatus, initialDueDate: createDueDate, busy, onClose: () => { setCreateStatus(null); setCreateDueDate(""); }, onCreate: createTask }) : null,
         preview ? h("div", { className: "km-scrim km-modal-scrim" },
           h("section", { className: "km-modal", role: "dialog", "aria-modal": "true", "aria-label": "核对执行组", onKeyDown: (event) => { if (event.key === "Escape" && !busy) setPreview(null); } },
             h("h2", null, `${preview.title}（${preview.rows.length}）`),

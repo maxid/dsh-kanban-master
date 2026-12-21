@@ -1,9 +1,15 @@
-# Guide
+# Using Kanban Master
 
-dsh-kanban-master is a DSH plugin that brings session observation, the task ledger, execution and human acceptance into one task center.
+Turn a request from a DeepSeek Harness session into a task, send it to an agent, and review the results on the same card. Start with an empty board or bring your existing tasks.
 
-- First install: [Getting started](./getting-started).
-- Coming from old plugins: [Migration](./migration).
-- Design details: repository `docs/` and [Architecture](../architecture).
+## Choose a starting point
 
-> This is the DOC-01 skeleton; full content, screenshots and bilingual rewrite follow in later DOC tasks.
+- **New to the plugin?** [Install from source](./installation) and [try a read-only task](./getting-started) in a test workspace.
+- **Already using DSH?** Open Projects, scan one workspace and review the backlog. Learn [what a scan changes](./concepts).
+- **Using Taskboard or Super Kanban?** [Preview the migration](./migration) and check the counts and dependencies before writing changes.
+
+## Daily review
+
+Open Inbox to see what needs your attention. Trace the last run in Timeline and inspect files and reports in Outputs. The [product tour](./screenshots) shows all nine views.
+
+For batches, check prerequisites in Hierarchy, then [preview a serial or parallel run](./execution). The preview covers the selected workspace, even when a search hides some cards.

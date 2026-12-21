@@ -29,6 +29,26 @@ check(urls.length > 10, `sitemap should contain pages; got ${urls.length}`)
 check(urls.every((url) => url.startsWith(origin + base)), 'sitemap contains URL outside the site base')
 check(urls.some((url) => url.endsWith('/guide/limitations/') || url.endsWith('/guide/limitations')), 'sitemap does not include a guide page')
 check(!index.includes('http://localhost'), 'index.html contains localhost URL')
+for (const url of urls) {
+  const route = url.slice((origin + base).length)
+  const file = !route || route.endsWith('/') ? `${route}index.html` : `${route}.html`
+  const html = read(file)
+  const local = route.replace(/^en\//, '')
+  check(html.includes(`lang="${route.startsWith('en/') ? 'en-US' : 'zh-CN'}"`), `wrong language on ${file}`)
+  check(!/DOC-01|站点参考页是骨架|reference pages are placeholders/i.test(html), `unfinished documentation: ${file}`)
+  check(html.includes(`rel="canonical" href="${url}"`), `canonical does not match sitemap: ${route}`)
+  for (const [lang, prefix] of [['zh-CN', ''], ['en-US', 'en/']]) {
+    const target = origin + base + prefix + local
+    check(urls.includes(target) && html.includes(`hreflang="${lang}" href="${target}"`), `missing ${lang} alternate on ${file}`)
+  }
+  for (const [, href] of html.matchAll(/<(?:a|img)\b[^>]*?\s(?:src|href)="([^"]+)"/g)) {
+    const target = new URL(href, url)
+    if (target.origin !== origin) continue
+    const pathname = decodeURIComponent(target.pathname)
+    const asset = pathname.slice(base.length)
+    check(pathname.startsWith(base) && (urls.includes(origin + pathname) || fs.existsSync(path.join(dist, asset))), `broken link ${href} in ${file}`)
+  }
+}
 const htmlCount = (dir) => { let n = 0; for (const entry of fs.readdirSync(dir, { withFileTypes: true })) { const full = path.join(dir, entry.name); if (entry.isDirectory()) n += htmlCount(full); else if (entry.name.endsWith('.html')) n += 1; } return n }
 check(fs.existsSync(dist) && htmlCount(dist) >= 20, 'expected at least 20 built HTML pages')
 if (errors.length) { console.error('SITE QUALITY GATE FAILED'); for (const error of errors) console.error(' - ' + error); process.exit(1) }

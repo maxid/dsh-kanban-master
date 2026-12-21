@@ -1,10 +1,13 @@
 # Security and data boundaries
 
-- Every HTTP API is owner-only: without an owner session it returns 401/403 (tested).
-- Legacy prefixes are read-only compatibility; no write/bypass channel.
-- The UI only calls same-origin `/kanban-master/api/state` and `/command`; Chrome tests assert no external requests.
-- Observation and checkpoint/handoff redact `sk-…`/Bearer/password and similar secrets.
-- AI calls can be disabled; without a key or on failure we fall back to local rules.
-- A full dependency-license audit and real-host interruption recovery are still missing.
+The ledger can contain session excerpts, prompts, workspace paths and reports. Protect it, exports and migration backups as you would your source code.
 
-See `docs/M4-RELEASE-READINESS.md`.
+## When does the plugin use a model?
+
+Scans use local rules by default. A scan can send related content to a model only when AI analysis is enabled, a model is configured and the budget is positive. Running an agent is separate: it still uses the host model when scan analysis is off. Redaction cannot guarantee that all sensitive data is removed.
+
+## Permissions and acceptance
+
+The board uses same-origin HTTP and event streams with a DSH owner session. Legacy compatibility endpoints are read-only. Session tools cannot approve work on a user's behalf.
+
+Start with read-only permissions. For writes, verify the working directory and isolation settings. A Git worktree separates directories, not operating system privileges.

@@ -1,10 +1,17 @@
-# 核心概念
+# 任务与工作区
 
-- **Task v3 账本**：唯一真相 `$DSH_HOME/dsh-kanban-master.json`；所有任务带 `version`，写入用 `ifVersion` 校验；单写者串行事务。
-- **状态**：`backlog → todo → in_progress → in_review → done`（另有 canceled / archived / 回收站）。`done` 只能由人类验收，agent 不能完成。
-- **观察**：会话来源 → 本地规则/可选 AI → 任务建议；`completionBasis:"ai-suggestion"` 必须显示“待人工确认”。
-- **执行**：ExecutionEngine 的可注入 backend + FIFO 队列；调度器支持 cron/runAt、错窗跳过与周期策略。
-- **门禁**：`blockedBy` 前置任务、`waitingForHuman`（独立于 blocked）、agent/manual/scheduled/review 四类依赖门。
-- **验收**：checklist 未勾时验收需 `confirmUnchecked`；退回原因进入下一轮执行提示。
+工作区决定任务属于哪个项目、从哪些会话整理需求，以及 Agent 在哪里执行。「项目」按工作区汇总进度，点项目名可以查看对应的任务列表。
 
-来源：`docs/CONTRACT.md`、`docs/GATES.md`、`docs/EXECUTION.md`。
+## 扫描会改变什么？
+
+扫描会从会话提取任务和证据，保留来源，便于点回原会话。再次增量扫描会跳过未变化的会话，并保留手动改过的标题和描述。默认使用本地规则；可在[统一设置](../reference/settings)单独开启 AI 研判。
+
+## 任务为什么没有继续？
+
+- **前置依赖**：例如「生成分享链接」依赖「导出透明 PNG」。打开「层级」查找前置任务。子任务用于拆分步骤，和另一张卡片的依赖不同。
+- **已阻塞**：有问题需要排除。检查卡片说明和评论，解决后再解除阻塞。
+- **等待人工**：执行需要你的决定或输入。先查看等待原因；解除阻塞不会自动代替人工处理。
+
+## 截止日期和执行时间
+
+截止日期说明何时交付，执行时间决定何时尝试启动。两者可以同时出现，也可以只设置一个。详见[日程示例](./screenshots)和[执行与验收](./execution)。

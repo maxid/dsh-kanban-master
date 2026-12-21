@@ -1,12 +1,16 @@
 # Known limitations
 
-**Status: work in progress; not release-ready.** The 2026-12-20 M4 readiness report concludes “not shippable”. Main gaps:
+This is a source preview. Try model access, file permissions and manual review in a test workspace before using it for daily work.
 
-- No real DSH agent ExecutionBackend wired into ExecutionEngine / index.ts; no real-host end-to-end loop verified.
-- RunSupervisor/retry/checkpoint/execution-group are not connected to Engine dispatch; groups have no UI/API; leases and retries do not run automatically.
-- INT-309 approvals, notes, quick chat and resume drafts are not ported; i18n/dark a11y checks and settings UI are incomplete.
-- External sync (Jira/ZenTao/TAPD) is not ported; templates, binary attachments, health diagnostics, settings import/export and CSV import are missing.
-- No real-host interruption drill and no real old-plugin uninstall test; DOC-03~05 are pending.
-- Wait for human acceptance before production use.
+## Before a run
 
-Full list: [M4-RELEASE-READINESS.md](https://github.com/maxid/dsh-kanban-master/blob/main/docs/M4-RELEASE-READINESS.md).
+- Execution depends on a working host model, configuration and permissions. Isolated tests cannot verify your model setup.
+- Parallel runs still queue when tasks share a non-isolated directory. Check the Git workspace if isolation fails.
+- Schedule shows the next known recurrence. The scheduler does not run while the host is off. Check for missed windows after restarting.
+
+## Before migrating
+
+- Old and new boards do not stay in sync. Import and restore do not replay historical runs. Review paused groups and unfinished work after restoring.
+- Approvals, quick chat, binary attachments and complete English coverage are not at parity with the original plugins. Use CSV for inspection and JSON for backup.
+
+See [migration](./migration) and [rollback precautions](./rollback).

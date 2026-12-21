@@ -1,90 +1,125 @@
-#!/usr/bin/env node
-// DOC-03 reproducible synthetic assets: demo tasks, SVG diagrams/favicon, OG cover, site screenshots.
-// No real tasks/sessions/paths. Run after site build: node site/scripts/generate-assets.mjs
+// Generate the public examples independently of DSH_HOME. No user sessions are read.
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { execFileSync } from 'node:child_process'
 import { chromium } from 'playwright'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
-const site = path.resolve(here, '..')
+const site = path.resolve(import.meta.dirname, '..')
 const pub = path.join(site, 'public')
-const now = 1793694532136
-const mkTask = (id, title, status, extra = {}) => ({ schemaVersion: 3, id: `demo-${id}`, title, description: '合成演示任务（无真实数据）', prompt: '', workspaceId: 'demo-workspace', status, blocked: false, priority: 'P2', tags: ['demo'], origin: 'manual', lockedFields: [], comments: [], executions: [], version: 1, createdAt: now, updatedAt: now, ...extra })
-const demo = {
-  note: 'Synthetic demo data for screenshots and docs. Not real cards, sessions or personal paths.',
-  generatedAt: new Date(now).toISOString(),
-  tasks: [
-    mkTask('design', '梳理任务中心的信息架构', 'done', { priority: 'P1' }),
-    mkTask('schema', '为统一账本写迁移与回滚', 'in_review', { priority: 'P1', checklist: [{ id: 'demo-c1', text: '备份旧账本', checked: true }, { id: 'demo-c2', text: '真实验收', checked: false }] }),
-    mkTask('ui', '统一看板：看板与列表视图', 'in_progress', { claimedBy: 'demo-session-ui', priority: 'P0' }),
-    mkTask('busy', '修复观察扫描的计数边界', 'todo', { priority: 'P2' }),
-    mkTask('blocked', '多仓 worktree 合并演练', 'todo', { blocked: true, priority: 'P1' }),
-    mkTask('backlog', '考虑审批倒计时与 hold', 'backlog', { priority: 'P3' }),
-  ],
+const write = (name, data) => fs.writeFileSync(path.join(pub, name), data + '\n')
+const now = Date.parse('2026-12-16T16:30:00+08:00')
+const ago = minutes => now - minutes * 60_000
+const checklist = (labels, completed) => labels.map((text, i) => ({ id: `step-${i}`, text, checked: i < completed }))
+const task = (id, title, status, priority, minutes, extra = {}) => ({
+  schemaVersion: 3, id: `demo-${id}`, title, description: '', prompt: '', workspaceId: 'demo-workspace',
+  status, blocked: false, priority, tags: [], origin: 'manual', lockedFields: [], comments: [], executions: [],
+  version: 1, createdAt: ago(2880 + minutes), updatedAt: ago(minutes), ...extra,
+})
+const delivered = (name, summary, files, minutes) => ({
+  executions: [{ id: `run-${name}`, sessionId: `atlas-${name}`, attempt: 1, startedAt: ago(minutes + 25), endedAt: ago(minutes),
+    outcome: 'succeeded', report: { summary, changedFiles: files, checks: ['npm test', 'npm run build'] } }],
+})
+const tasks = [
+  task('export', '支持按图层导出透明 PNG', 'in_review', 'P1', 4, {
+    ...delivered('export', '导出时保留图层透明度，增加两种画布尺寸的回归用例。', ['src/export.ts', 'src/layer.ts', 'tests/export.ts'], 4),
+    description: '设计师需要单独导出选中图层，用于制作应用商店中的产品预览。',
+    acceptanceCriteria: '在浅色和深色背景上检查边缘，透明区域不应出现白边。',
+    checklist: checklist(['保留透明度', '验证两倍尺寸', '对照视觉稿'], 2),
+    artifacts: [{ id: 'preview', name: '透明图层预览', path: 'preview/layer@2x.png', time: ago(6) }],
+    comments: [{ id: 'note', body: '请同时检查深色背景上的阴影。', createdAt: ago(34), author: { kind: 'user' } }],
+    dueDate: '2026-12-16', permission: 'workspace-write',
+  }),
+  task('brush', '修复触控笔快速绘制时的断线', 'in_progress', 'P0', 11, {
+    claimedBy: 'atlas-pen', checklist: checklist(['采样轨迹', '补间平滑', '真机复测'], 2),
+    executions: [{ id: 'run-pen', outcome: 'running', startedAt: ago(11), sessionId: 'atlas-pen' }],
+    subtasks: [{ id: 'a', text: '统一压感和普通触控事件', done: true }, { id: 'b', text: '复测快速转折处的笔迹' }],
+    dueDate: '2026-12-17',
+  }),
+  task('palette', '整理品牌色板的导入格式', 'backlog', 'P2', 43, { origin: 'session', primarySessionId: 'atlas-color' }),
+  task('sync', '离线草稿恢复后保留撤销记录', 'todo', 'P1', 62, { checklist: checklist(['序列化历史', '恢复草稿'], 0), dueDate: '2026-12-18' }),
+  task('icons', '补齐画布工具栏的键盘操作', 'done', 'P2', 78, {
+    ...delivered('keys', '新增画笔、选区与橡皮擦快捷键。', ['src/keymap.ts', 'docs/shortcuts.md'], 95),
+    history: [{ kind: 'accepted', at: ago(78), note: '快捷键与焦点顺序已核对。' }],
+    checklist: checklist(['键盘切换工具', '补全焦点提示'], 2),
+  }),
+  task('zoom', '双指缩放时锁定画布锚点', 'in_review', 'P2', 102, {
+    ...delivered('zoom', '按双指中心重新计算视口原点。', ['src/viewport.ts', 'tests/zoom.ts'], 102),
+    checklist: checklist(['画布缩放', '视口回正'], 2),
+  }),
+  task('library', '素材库增加最近使用分组', 'in_progress', 'P2', 126, { claimedBy: 'atlas-grid', dueDate: '2026-12-16' }),
+  task('share', '生成只读分享链接', 'todo', 'P2', 140, { blockedBy: ['demo-export'], dueDate: '2026-12-21' }),
+  task('format', '讨论矢量素材的兼容范围', 'backlog', 'P3', 165, { waitingForHuman: true, waitingReason: '确认需要兼容的编辑器版本。' }),
+  task('autocheck', '定期检查示例文件完整性', 'todo', 'P3', 188, { execution: { mode: 'scheduled', cron: '0 18 * * 1-5', nextRunAt: ago(-90) } }),
+  task('font', '优化大字号文本换行', 'done', 'P1', 250, { ...delivered('type', '修正字间距计算。', ['src/text.ts'], 260) }),
+  task('snap', '多选元素吸附到对齐线', 'backlog', 'P2', 320, { dueDate: '2026-12-23' }),
+  task('guide', '录制第一张海报的制作流程', 'todo', 'P2', 430, { blockedBy: ['demo-share', 'demo-brush'], dueDate: '2026-12-24' }),
+  task('cache', '压缩画布缩略图缓存', 'in_progress', 'P1', 1480, { checklist: checklist(['调整编码', '检查内存峰值'], 1) }),
+  task('grid', '允许隐藏画布辅助网格', 'done', 'P3', 1520, { ...delivered('grid', '支持快捷切换网格。', ['src/grid.ts'], 1540) }),
+  task('print', '评估印刷色彩校样功能', 'backlog', 'P3', 1900, { primarySessionId: 'atlas-print' }),
+]
+write('demo/demo-tasks.json', JSON.stringify({ note: 'Synthetic Atlas Studio example', generatedAt: new Date(now).toISOString(), tasks }, null, 2))
+write('favicon.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="11" fill="#365ced"/><path d="M9 10h6v20H9zm8 0h6v13h-6zm8 0h6v8h-6z" fill="white"/><path d="m20 29 3 3 8-9" stroke="#b9fcdf" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`)
+
+function diagram(name, title, steps) {
+  const dx = 1100 / steps.length
+  const boxes = steps.map(([label, sub], i) => {
+    const center = 50 + (i + .5) * dx
+    return `<g transform="translate(${center},0)">
+      <circle cy="262" r="24" fill="${i === steps.length - 1 ? '#118263' : '#365ced'}"/>
+      <text y="270" fill="white" font-size="22">${i + 1}</text>
+      <text y="352" fill="#162440" font-size="26" font-weight="600">${label}</text>
+      <text y="400" fill="#445678" font-size="20">${sub}</text>
+    </g>`
+  }).join('')
+  write(`${name}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" role="img" aria-label="${title}">
+    <rect width="1200" height="520" rx="24" fill="#f1f5ff"/>
+    <g font-family="system-ui,sans-serif" text-anchor="middle">
+      <text x="600" y="112" fill="#172341" font-size="36" font-weight="650">${title}</text>
+      <path d="M${50 + dx / 2} 262h${1100 - dx}" stroke="#a2b3ec" stroke-width="4"/>${boxes}
+    </g></svg>`)
 }
-fs.mkdirSync(path.join(pub, 'demo'), { recursive: true })
-fs.writeFileSync(path.join(pub, 'demo', 'demo-tasks.json'), JSON.stringify(demo, null, 2) + '\n')
+diagram('architecture', 'Kanban Master · Task lifecycle', [['Session', 'SQLite / JSONL'], ['Task Center', 'Local ledger'], ['Execution', 'DSH agent'], ['Review', 'Human decision']])
+diagram('state-machine', 'Task status', [['backlog', 'Plan'], ['todo', 'Schedule'], ['in_progress', 'Run'], ['in_review', 'Check'], ['done', 'Accepted']])
+diagram('reliability-timeline', 'Transient failure · Recovery', [['Attempt', 'Run task'], ['Failure', 'HTTP 429'], ['Backoff', 'Retry budget'], ['Retry', 'New attempt'], ['Review', 'On success']])
+diagram('execution-groups', 'Execution groups', [['Preview', 'Dependency order'], ['Confirm', 'Freeze task set'], ['Serial / parallel', 'Check limits'], ['Finish', 'All gates reached']])
+if (process.argv.includes('--prepare')) process.exit(0)
 
-const svg = (name, body) => fs.writeFileSync(path.join(pub, name), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" role="img" aria-label="${name}">\n${body}\n</svg>\n`)
-const bg = '<rect width="1200" height="680" fill="#f5eedc"/><rect x="24" y="24" width="1152" height="632" fill="none" stroke="#211d16" stroke-width="2"/>'
-const title = (text) => `<text x="64" y="92" font-family="Georgia, serif" font-size="38" font-weight="bold" fill="#211d16">${text}</text><line x1="64" y1="112" x2="1136" y2="112" stroke="#211d16" stroke-width="3"/>`
-svg('architecture.svg', bg + title('dsh-kanban-master 架构') + `
-<rect x="70" y="160" width="300" height="110" fill="#fffaf0" stroke="#b93d26" stroke-width="2"/><text x="92" y="202" font-family="Georgia" font-size="22">TaskCenterService</text><text x="92" y="232" font-family="monospace" font-size="16">Task v3 · ifVersion · 串行写</text>
-<rect x="450" y="160" width="300" height="110" fill="#fffaf0" stroke="#236b62" stroke-width="2"/><text x="470" y="202" font-family="Georgia" font-size="22">HTTP / SSE + 工具</text><text x="470" y="232" font-family="monospace" font-size="16">owner-only · taskboard_*</text>
-<rect x="830" y="160" width="300" height="110" fill="#fffaf0" stroke="#a57928" stroke-width="2"/><text x="850" y="202" font-family="Georgia" font-size="22">统一 UI</text><text x="850" y="232" font-family="monospace" font-size="16">9 视图 · 详情 · 验收</text>
-<path d="M370 215 H450 M750 215 H830" stroke="#211d16" stroke-width="2" marker-end="url(#a)"/><defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8z" fill="#211d16"/></marker></defs>
-<rect x="70" y="330" width="300" height="120" fill="#fffaf0" stroke="#211d16" stroke-width="1.5"/><text x="92" y="372" font-family="Georgia" font-size="22">观察与迁移</text><text x="92" y="404" font-family="monospace" font-size="16">会话 · 规则 · 可选 AI</text>
-<rect x="450" y="330" width="300" height="120" fill="#fffaf0" stroke="#211d16" stroke-width="1.5"/><text x="470" y="372" font-family="Georgia" font-size="22">执行内核</text><text x="470" y="404" font-family="monospace" font-size="16">Engine · Scheduler · Gates</text>
-<rect x="830" y="330" width="300" height="120" fill="#fffaf0" stroke="#211d16" stroke-width="1.5"/><text x="850" y="372" font-family="Georgia" font-size="22">Git 隔离 / 多仓镜像</text><text x="850" y="404" font-family="monospace" font-size="16">worktree · collect · diff · merge</text>
-<text x="70" y="560" font-family="monospace" font-size="18" fill="#236b62">唯一真相：$DSH_HOME/dsh-kanban-master.json　·　done 只能由人类确认</text>`)
-svg('state-machine.svg', bg + title('任务状态机') + `
-<g font-family="Georgia" font-size="22" fill="#211d16" text-anchor="middle">
-<rect x="55" y="260" width="130" height="70" fill="#fffaf0" stroke="#211d16"/><text x="120" y="302">backlog</text>
-<rect x="235" y="260" width="130" height="70" fill="#fffaf0" stroke="#211d16"/><text x="300" y="302">todo</text>
-<rect x="415" y="260" width="150" height="70" fill="#fffaf0" stroke="#236b62" stroke-width="2"/><text x="490" y="302">in_progress</text>
-<rect x="615" y="260" width="150" height="70" fill="#fffaf0" stroke="#a57928" stroke-width="2"/><text x="690" y="302">in_review</text>
-<rect x="815" y="260" width="120" height="70" fill="#fffaf0" stroke="#363"/><text x="875" y="302">done</text>
-<rect x="960" y="260" width="140" height="70" fill="#fffaf0" stroke="#b93d26"/><text x="1030" y="302">canceled</text>
-<rect x="960" y="430" width="140" height="70" fill="#fffaf0" stroke="#777"/><text x="1030" y="472">archived</text>
-<path d="M185 295 H235 M365 295 H415 M565 295 H615 M765 295 H815" stroke="#211d16" stroke-width="2" marker-end="url(#a)"/>
-<text x="600" y="205" font-family="monospace" font-size="18">普通流转；done 仅 task.accept(user)，agent 被拒</text>
-<text x="600" y="600" font-family="monospace" font-size="17">backlog→todo、in_progress→todo（含释放认领）、archived→…；checklist 未勾时验收需 confirmUnchecked</text>
-<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8z" fill="#211d16"/></marker></defs></g>`)
-svg('reliability-timeline.svg', bg + title('可靠性 / 恢复时间线（规划与 fixture）') + `
-<line x1="70" y1="360" x2="1130" y2="360" stroke="#211d16" stroke-width="3"/>
-${[[130,'start','attempt 1'],[310,'turn failed','429 / timeout'],[500,'backoff','30s→2m→10m'],[700,'resume','checkpoint/handoff'],[890,'in_review','human acceptance'],[1070,'done','user only']].map(([x,a,b])=>`<circle cx="${x}" cy="360" r="9" fill="#b93d26"/><text x="${x}" y="320" text-anchor="middle" font-family="Georgia" font-size="20">${a}</text><text x="${x}" y="405" text-anchor="middle" font-family="monospace" font-size="15">${b}</text>`).join('\n')}
-<text x="70" y="545" font-family="monospace" font-size="17" fill="#b93d26">注意：lease/retry/checkpoint 尚未接入 ExecutionEngine 派发；本图是设计意图，不是已证实行为。</text>`)
-svg('execution-groups.svg', bg + title('执行组：串行门禁 vs 并行并发') + `
-<text x="70" y="185" font-family="Georgia" font-size="26">serial</text>
-<rect x="70" y="220" width="170" height="70" fill="#fffaf0" stroke="#236b62"/><text x="95" y="262" font-family="monospace">A  in_review</text>
-<rect x="280" y="220" width="170" height="70" fill="#fffaf0" stroke="#a57928"/><text x="305" y="262" font-family="monospace">B  todo</text>
-<rect x="490" y="220" width="170" height="70" fill="#fffaf0" stroke="#999"/><text x="515" y="262" font-family="monospace">C  todo</text>
-<text x="70" y="325" font-family="monospace" font-size="16">只有前一个达到 gateOn 才放行下一个（默认 in_review；可选 done）</text>
-<text x="70" y="405" font-family="Georgia" font-size="26">parallel</text>
-<rect x="70" y="445" width="260" height="90" fill="#fffaf0" stroke="#236b62"/><text x="95" y="498" font-family="monospace">task 1: running</text>
-<rect x="350" y="445" width="260" height="90" fill="#fffaf0" stroke="#236b62"/><text x="375" y="498" font-family="monospace">task 2: dispatch</text>
-<rect x="630" y="445" width="260" height="90" fill="#fffaf0" stroke="#999"/><text x="655" y="498" font-family="monospace">task 3: concurrency_limit</text>
-<text x="70" y="600" font-family="monospace" font-size="16">dispatch ≤ min(组上限, 全局 3, 未隔离 workspace 1, model 上限) · 规划层，未接 Engine</text>`)
-fs.writeFileSync(path.join(pub, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="10" fill="#f5eedc"/><path d="M15 17h34v5H15zM15 30h34v5H15zM15 43h23v5H15z" fill="#211d16"/><circle cx="50" cy="46" r="6" fill="#b93d26"/></svg>\n')
-
-// OG cover + docs-site screenshots (not the unified UI; unified-UI screenshots are NOT generated here).
-const coverHtml = `<!doctype html><html><body style="margin:0;background:#f5eedc;font-family:Georgia,serif;color:#211d16"><div style="width:1200px;height:630px;padding:70px;box-sizing:border-box;background-image:repeating-linear-gradient(0deg,rgba(70,50,20,.035) 0 1px,transparent 1px 29px);border-top:14px solid #b93d26"><div style="font:18px monospace;color:#236b62;letter-spacing:.12em">DEEPSEEK HARNESS · TASK CENTER</div><h1 style="font-size:88px;letter-spacing:-.04em;line-height:1;margin:26px 0 14px">dsh-kanban-master</h1><p style="font-size:34px;max-width:900px">Evidence, execution and acceptance on one ledger.</p><div style="position:absolute;left:70px;bottom:60px;font:22px monospace">MIT · DSH 0.3.0-rc.4 · work in progress</div><div style="position:absolute;right:70px;bottom:60px;border:2px solid #b93d26;color:#b93d26;padding:12px 20px;font:20px monospace;transform:rotate(-1.4deg)">§4.10 · unified</div></div></body></html>`
+// The real plugin and HTTP fixture render the public tour, not an imitation of the board.
+const root = path.dirname(site)
+execFileSync(process.execPath, ['--test', '--test-name-pattern=screenshot capture', 'tests/ui-browser.test.mjs'],
+  { cwd: root, env: { ...process.env, KM_CAPTURE_UI_SCREENSHOTS: '1' }, stdio: 'inherit' })
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
-const p = await browser.newPage({ viewport: { width: 1200, height: 630 } })
-await p.setContent(coverHtml); await p.screenshot({ path: path.join(pub, 'og-cover.png') }); await p.close()
-const dist = path.join(site, '.vitepress', 'dist')
-if (fs.existsSync(dist)) {
-  const mime = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain' }
-  const server = http.createServer((req, res) => { const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/dsh-kanban-master\//, '') || 'index.html'; const file = path.join(dist, rel); fs.readFile(file, (error, data) => { if (error) { res.writeHead(404); res.end(); return } res.writeHead(200, { 'content-type': mime[path.extname(file)] ?? 'application/octet-stream' }); res.end(data) }) })
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const baseUrl = `http://127.0.0.1:${server.address().port}/dsh-kanban-master/`
-  fs.mkdirSync(path.join(pub, 'screenshots'), { recursive: true })
-  for (const [name, viewport, colorScheme] of [['site-home-light', { width: 1440, height: 900 }, 'light'], ['site-home-dark', { width: 1440, height: 900 }, 'dark'], ['site-home-mobile', { width: 390, height: 844 }, 'light']]) {
-    const shot = await browser.newPage({ viewport, colorScheme }); await shot.goto(baseUrl, { waitUntil: 'networkidle' }); await shot.screenshot({ path: path.join(pub, 'screenshots', `${name}.png`) }); await shot.close()
+const page = await browser.newPage({ viewport: { width: 1200, height: 630 } })
+const board = fs.readFileSync(path.join(pub, 'screenshots/ui-board-light.png')).toString('base64')
+await page.setContent(`<body style="margin:0;background:#eff3ff;color:#101f3f;font:600 24px system-ui;text-align:center">
+  <div style="margin:44px 0 12px;color:#365ced">DEEPSEEK HARNESS</div>
+  <div style="font-size:76px;letter-spacing:-4px">Kanban Master</div>
+  <img style="width:1080px;margin-top:44px;border:1px solid #c6d2ee;border-radius:16px;box-shadow:0 12px 60px #1e36892b" src="data:image/png;base64,${board}">`)
+await page.screenshot({ path: path.join(pub, 'og-cover.png') })
+await browser.close()
+execFileSync('npm', ['run', 'build'], { cwd: site, stdio: 'inherit' })
+const dist = path.join(site, '.vitepress/dist')
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' }
+const server = http.createServer((req, res) => {
+  const rel = decodeURIComponent(new URL(req.url, 'http://localhost').pathname).replace(/^\/dsh-kanban-master\//, '') || 'index.html'
+  const file = path.resolve(dist, rel)
+  if (!file.startsWith(dist + path.sep)) return res.writeHead(403).end()
+  fs.readFile(file, (error, data) => {
+    if (error) return res.writeHead(404).end()
+    res.writeHead(200, { 'content-type': mime[path.extname(file)] || 'application/octet-stream' }).end(data)
+  })
+})
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+const chrome = await chromium.launch({ channel: 'chrome', headless: true })
+try {
+  for (const [name, width, height, colorScheme] of [['light', 1440, 900, 'light'], ['dark', 1440, 900, 'dark'], ['mobile', 390, 844, 'light']]) {
+    const tab = await chrome.newPage({ viewport: { width, height }, colorScheme })
+    await tab.goto(`http://127.0.0.1:${server.address().port}/dsh-kanban-master/`, { waitUntil: 'networkidle' })
+    await tab.screenshot({ path: path.join(pub, `screenshots/site-home-${name}.png`) })
+    await tab.close()
   }
+} finally {
+  await chrome.close()
   server.close()
 }
-await browser.close()
-console.log('generated demo data, 4 SVG diagrams, favicon, og-cover.png, and docs-site screenshots')

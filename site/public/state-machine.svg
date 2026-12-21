@@ -1,15 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" role="img" aria-label="state-machine.svg">
-<rect width="1200" height="680" fill="#f5eedc"/><rect x="24" y="24" width="1152" height="632" fill="none" stroke="#211d16" stroke-width="2"/><text x="64" y="92" font-family="Georgia, serif" font-size="38" font-weight="bold" fill="#211d16">任务状态机</text><line x1="64" y1="112" x2="1136" y2="112" stroke="#211d16" stroke-width="3"/>
-<g font-family="Georgia" font-size="22" fill="#211d16" text-anchor="middle">
-<rect x="55" y="260" width="130" height="70" fill="#fffaf0" stroke="#211d16"/><text x="120" y="302">backlog</text>
-<rect x="235" y="260" width="130" height="70" fill="#fffaf0" stroke="#211d16"/><text x="300" y="302">todo</text>
-<rect x="415" y="260" width="150" height="70" fill="#fffaf0" stroke="#236b62" stroke-width="2"/><text x="490" y="302">in_progress</text>
-<rect x="615" y="260" width="150" height="70" fill="#fffaf0" stroke="#a57928" stroke-width="2"/><text x="690" y="302">in_review</text>
-<rect x="815" y="260" width="120" height="70" fill="#fffaf0" stroke="#363"/><text x="875" y="302">done</text>
-<rect x="960" y="260" width="140" height="70" fill="#fffaf0" stroke="#b93d26"/><text x="1030" y="302">canceled</text>
-<rect x="960" y="430" width="140" height="70" fill="#fffaf0" stroke="#777"/><text x="1030" y="472">archived</text>
-<path d="M185 295 H235 M365 295 H415 M565 295 H615 M765 295 H815" stroke="#211d16" stroke-width="2" marker-end="url(#a)"/>
-<text x="600" y="205" font-family="monospace" font-size="18">普通流转；done 仅 task.accept(user)，agent 被拒</text>
-<text x="600" y="600" font-family="monospace" font-size="17">backlog→todo、in_progress→todo（含释放认领）、archived→…；checklist 未勾时验收需 confirmUnchecked</text>
-<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8z" fill="#211d16"/></marker></defs></g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" role="img" aria-label="Task status">
+    <rect width="1200" height="520" rx="24" fill="#f1f5ff"/>
+    <g font-family="system-ui,sans-serif" text-anchor="middle">
+      <text x="600" y="112" fill="#172341" font-size="36" font-weight="650">Task status</text>
+      <path d="M160 262h880" stroke="#a2b3ec" stroke-width="4"/><g transform="translate(160,0)">
+      <circle cy="262" r="24" fill="#365ced"/>
+      <text y="270" fill="white" font-size="22">1</text>
+      <text y="352" fill="#162440" font-size="26" font-weight="600">backlog</text>
+      <text y="400" fill="#445678" font-size="20">Plan</text>
+    </g><g transform="translate(380,0)">
+      <circle cy="262" r="24" fill="#365ced"/>
+      <text y="270" fill="white" font-size="22">2</text>
+      <text y="352" fill="#162440" font-size="26" font-weight="600">todo</text>
+      <text y="400" fill="#445678" font-size="20">Schedule</text>
+    </g><g transform="translate(600,0)">
+      <circle cy="262" r="24" fill="#365ced"/>
+      <text y="270" fill="white" font-size="22">3</text>
+      <text y="352" fill="#162440" font-size="26" font-weight="600">in_progress</text>
+      <text y="400" fill="#445678" font-size="20">Run</text>
+    </g><g transform="translate(820,0)">
+      <circle cy="262" r="24" fill="#365ced"/>
+      <text y="270" fill="white" font-size="22">4</text>
+      <text y="352" fill="#162440" font-size="26" font-weight="600">in_review</text>
+      <text y="400" fill="#445678" font-size="20">Check</text>
+    </g><g transform="translate(1040,0)">
+      <circle cy="262" r="24" fill="#118263"/>
+      <text y="270" fill="white" font-size="22">5</text>
+      <text y="352" fill="#162440" font-size="26" font-weight="600">done</text>
+      <text y="400" fill="#445678" font-size="20">Accepted</text>
+    </g>
+    </g></svg>

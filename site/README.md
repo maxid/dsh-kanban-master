@@ -1,21 +1,27 @@
-# dsh-kanban-master 文档站（DOC-01 骨架）
+# Kanban Master 文档站
 
-VitePress 1.6，独立 `site/` 目录，不进入插件 npm tarball（package.json `files` 不含 site）。站点 base 为 `/dsh-kanban-master/`；中文根路径，英文在 `/en/`；本地搜索、暗色主题和自定义暖纸/朱红主题 CSS。
+VitePress 1.6 站点，发布路径 `/dsh-kanban-master/`。中文在根路径，英文在 `/en/`。文档与插件分开构建，不进入插件 npm 包。
 
 ```bash
 cd site
-npm install
+npm ci
 npm run dev       # 本地预览
 npm run build     # 输出 site/.vitepress/dist
 npm run preview
 ```
 
-当前仅为 DOC-01 骨架：页面内容少量、尚未有截图；内容与视觉资产由 DOC-02/03 补全，部署/SEO 由 DOC-04/05 处理。
+## 编辑与验证
 
-## GitHub Pages 部署（DOC-04）
+首页共用 `.vitepress/theme/Home.vue`，导航和侧栏由 `.vitepress/config.mts` 按语言生成。新增页面时请同时提供对应语言的页面并检查两边的导航。
+
+从仓库根目录运行以下命令。截图与浏览器检查需要根目录依赖及本机 Chrome。
+
+- `npm run docs:check`：构建站点，检查中英文对照路由、站内链接、图片、canonical、语言标记和 sitemap。
+- `npm run audit:site`：在本地 Chrome 中检查页面宽度、标题、暗色主题与两种语言的首页视图切换。
+- `npm run build && npm run assets:site`：使用固定的 Atlas Studio 示例和真实插件界面重新生成演示数据、产品截图、图标、插图、分享图和首页截图。不会读取个人 DSH 工作区。
+
+## GitHub Pages 部署
 
 - 工作流 `.github/workflows/pages.yml`：push 到 main 且 `site/**` 改动（或 workflow_dispatch）会跑 build job：Node 24 → `cd site && npm ci && npm run check` → `actions/configure-pages` → `actions/upload-pages-artifact`（`site/.vitepress/dist`）；随后 deploy job `actions/deploy-pages`，environment `github-pages`。
 - 在 GitHub 仓库 Settings → Pages，把 Source 设为 **GitHub Actions**。站点 base 固定 `/dsh-kanban-master/`（项目页 URL `https://maxid.github.io/dsh-kanban-master/`）。
-- 质量门命令：`npm run check`（在 site/ 下）= `npm run build && node scripts/check-site.mjs`（根可用 `npm run docs:check`）。检查：build 成功、≥20 HTML 页、zh/en `<html lang>`、zh/en canonical、og:url、robots.txt sitemap 行、sitemap.xml 合法且全部 URL 在 base 下、至少含 guide 页、无 localhost URL。
-- SEO：`sitemap`（hostname+base）、`site/public/robots.txt`、canonical + `og:url` + `og:type` + robots meta、每页 title/description（VitePress 默认）。`site/public/.nojekyll`。
-- 本轮仅本地验证了 build、sitemap/robots/canonical 与 quality gate；**没有实际触发 GitHub Actions Pages 部署**（需仓库权限/远端；未验证线上 URL）。缺：站点 favicon/OG 图、真实 SEO 审核、已部署验收。
+- 本地构建或预览不会部署站点。

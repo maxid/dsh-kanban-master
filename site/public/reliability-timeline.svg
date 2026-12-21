@@ -1,11 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" role="img" aria-label="reliability-timeline.svg">
-<rect width="1200" height="680" fill="#f5eedc"/><rect x="24" y="24" width="1152" height="632" fill="none" stroke="#211d16" stroke-width="2"/><text x="64" y="92" font-family="Georgia, serif" font-size="38" font-weight="bold" fill="#211d16">可靠性 / 恢复时间线（规划与 fixture）</text><line x1="64" y1="112" x2="1136" y2="112" stroke="#211d16" stroke-width="3"/>
-<line x1="70" y1="360" x2="1130" y2="360" stroke="#211d16" stroke-width="3"/>
-<circle cx="130" cy="360" r="9" fill="#b93d26"/><text x="130" y="320" text-anchor="middle" font-family="Georgia" font-size="20">start</text><text x="130" y="405" text-anchor="middle" font-family="monospace" font-size="15">attempt 1</text>
-<circle cx="310" cy="360" r="9" fill="#b93d26"/><text x="310" y="320" text-anchor="middle" font-family="Georgia" font-size="20">turn failed</text><text x="310" y="405" text-anchor="middle" font-family="monospace" font-size="15">429 / timeout</text>
-<circle cx="500" cy="360" r="9" fill="#b93d26"/><text x="500" y="320" text-anchor="middle" font-family="Georgia" font-size="20">backoff</text><text x="500" y="405" text-anchor="middle" font-family="monospace" font-size="15">30s→2m→10m</text>
-<circle cx="700" cy="360" r="9" fill="#b93d26"/><text x="700" y="320" text-anchor="middle" font-family="Georgia" font-size="20">resume</text><text x="700" y="405" text-anchor="middle" font-family="monospace" font-size="15">checkpoint/handoff</text>
-<circle cx="890" cy="360" r="9" fill="#b93d26"/><text x="890" y="320" text-anchor="middle" font-family="Georgia" font-size="20">in_review</text><text x="890" y="405" text-anchor="middle" font-family="monospace" font-size="15">human acceptance</text>
-<circle cx="1070" cy="360" r="9" fill="#b93d26"/><text x="1070" y="320" text-anchor="middle" font-family="Georgia" font-size="20">done</text><text x="1070" y="405" text-anchor="middle" font-family="monospace" font-size="15">user only</text>
-<text x="70" y="545" font-family="monospace" font-size="17" fill="#b93d26">注意：lease/retry/checkpoint 尚未接入 ExecutionEngine 派发；本图是设计意图，不是已证实行为。</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" role="img" aria-label="Transient failure · Recovery">
+    <rect width="1200" height="520" rx="24" fill="#f1f5ff"/>
+    <g font-family="system-ui,sans-serif" text-anchor="middle">
+      <text x="600" y="112" fill="#172341" font-size="36" font-weight="650">Transient failure · Recovery</text>
+      <path d="M160 262h880" stroke="#a2b3ec" stroke-width="4"/><g transform="translate(160,0)">
+      <circle cy="262" r="24" fill="#365ced"/>
+      <text y="270" fill="white" font-size="22">1</text>
+      <text y="352" fill="#162440" font-size="26" font-weight="600">Attempt</text>
+      <text y="400" fill="#445678" font-size="20">Run task</text>
+    </g><g transform="translate(380,0)">
+      <circle cy="262" r="24" fill="#365ced"/>
+      <text y="270" fill="white" font-size="22">2</text>
+      <text y="352" fill="#162440" font-size="26" font-weight="600">Failure</text>
+      <text y="400" fill="#445678" font-size="20">HTTP 429</text>
+    </g><g transform="translate(600,0)">
+      <circle cy="262" r="24" fill="#365ced"/>
+      <text y="270" fill="white" font-size="22">3</text>
+      <text y="352" fill="#162440" font-size="26" font-weight="600">Backoff</text>
+      <text y="400" fill="#445678" font-size="20">Retry budget</text>
+    </g><g transform="translate(820,0)">
+      <circle cy="262" r="24" fill="#365ced"/>
+      <text y="270" fill="white" font-size="22">4</text>
+      <text y="352" fill="#162440" font-size="26" font-weight="600">Retry</text>
+      <text y="400" fill="#445678" font-size="20">New attempt</text>
+    </g><g transform="translate(1040,0)">
+      <circle cy="262" r="24" fill="#118263"/>
+      <text y="270" fill="white" font-size="22">5</text>
+      <text y="352" fill="#162440" font-size="26" font-weight="600">Review</text>
+      <text y="400" fill="#445678" font-size="20">On success</text>
+    </g>
+    </g></svg>

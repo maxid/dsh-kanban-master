@@ -1,15 +1,13 @@
 # Architecture
 
-The unified task center is made of a Task v3 ledger, TaskCenterService, the HTTP/SSE contract, taskboard_* tools, an observation engine, ExecutionEngine, scheduler, dependency gates, Git isolation and the unified UI.
+Board, Schedule and Timeline can all show the same card. They share a ledger at `$DSH_HOME/dsh-kanban-master.json`, so switching views does not copy tasks.
 
-- **One source of truth**: `$DSH_HOME/dsh-kanban-master.json`.
-- **Write gate**: version checks and serialized writes; only a human may move a task to done.
-- **Compatibility window**: old API prefixes are read-only 200; writes return 405.
+<img src="/architecture.svg" alt="From DSH sessions to the local ledger, agent runs and human review" width="1200" height="520">
 
-Full design and task specs live in the repository `docs/design/`.
+## Writes and updates
 
+The scanner extracts tasks and evidence from sessions. The board uses [HTTP commands](./reference/api), while sessions use [`kanban_` tools](./reference/tools). `LedgerStore` serializes writes and checks task versions for conflicts. Clients refresh on server-sent events.
 
-<figure>
-<img src="/architecture.svg" alt="Unified task center architecture: TaskCenterService, HTTP/SSE, UI, observation, execution and Git isolation on one ledger." width="1200" height="680" loading="lazy">
-<figcaption>新绘制架构图；合成设计图，无真实数据。</figcaption>
-</figure>
+## Dispatch and review
+
+The scheduler checks run times. Groups check confirmed tasks, dependencies and available capacity. `ExecutionEngine` queues runs, starts host sessions and tracks attempts and retries. Results and reports return to the card. Only [human acceptance](./guide/execution) moves it to Done.

@@ -1,5 +1,11 @@
-# 参考
+# 开发参考
 
-站点参考页是骨架；当前权威参考位于仓库 `docs/`：[CONTRACT](https://github.com/maxid/dsh-kanban-master/blob/main/docs/CONTRACT.md)、[TOOLS](https://github.com/maxid/dsh-kanban-master/blob/main/docs/TOOLS.md)、[UI](https://github.com/maxid/dsh-kanban-master/blob/main/docs/UI.md)。
+看板和 Agent 读写同一本任务账本，但使用不同的入口与权限。请通过宿主提供的接口操作，避免直接改写正在使用的 JSON 文件。
 
-后续会在此补齐 API、工具与设置的完整索引。
+## 选择接口
+
+- **开发自己的界面**：通过 [HTTP API](./api) 读取任务、发送命令并订阅变更。账本的 `revision` 标识快照版本，单张卡的 `version` 用于保护编辑。
+- **在 DSH 会话中操作任务**：使用 [Agent 工具](./tools) 查询、认领、更新清单或提交报告。人工验收不向 Agent 开放。
+- **调整默认值**：查看[设置](./settings)，区分执行模型、扫描时的 AI 研判和并发限制。
+
+集成前请阅读[安全与隐私](./security)。要了解从会话到验收的数据流，请查看[架构](../architecture)。

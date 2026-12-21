@@ -1,24 +1,32 @@
 # 执行与验收
 
-- 状态机：`todo → in_progress → in_review → done`；`done` 仅 `task.accept`（user）可进入。
-- **验收通过**：`task.accept {id, ifVersion, confirmUnchecked?}`。有未勾 checklist 且没有 `confirmUnchecked:true` 时会返回 409 `unchecked-checklist`；成功写 `completionBasis:"user"`、`review.acceptedBy/reportExecutionId`、history `accepted`。
-- **退回**：`task.reject {reason}` → `in_review → in_progress`，并让下一次执行 prompt 带「上次验收退回原因」。
-- **执行动作**：`execution.start / stop / retry / resume` 需要 `service.executionEngine`，未装配返回 501 `not-configured`。
-- **执行组**：serial/parallel 规划已实现（`docs/EXECUTION-GROUPS.md`），但尚未接 UI/API/Engine。
-- **可靠性**：lease/adopt、checkpoint/handoff、retry 策略是独立模块；**尚未接进 ExecutionEngine 派发链路**（见已知限制）。
+Agent 运行成功后，任务进入「待验收」。只有你核对结果并确认后，它才会进入「已完成」。
 
+## 运行一张卡
 
-<figure>
-<img src="/state-machine.svg" alt="任务状态机：backlog→todo→in_progress→in_review→done，只有人可确认 done。" width="1200" height="680" loading="lazy">
-<figcaption>新状态机图。</figcaption>
-</figure>
+打开待办，核对执行提示、工作区、模型、权限和前置任务，选择「立即执行」。若要稍后运行，在编辑时选择一次性时间或周期规则，保存后去「日程」核对下次运行时间。截止日期只提醒交付，不会派发任务。
 
-<figure>
-<img src="/reliability-timeline.svg" alt="可靠性恢复时间线：失败、退避、续跑、待验收、done；标注为设计意图，未接 Engine。" width="1200" height="680" loading="lazy">
-<figcaption>可靠性恢复时间线（规划）。</figcaption>
-</figure>
+<img src="/state-machine.svg" alt="从待规划、待办、进行中到待验收，人工通过后才完成" width="1200" height="520">
 
-<figure>
-<img src="/execution-groups.svg" alt="执行组图：串行门控与并行并发限制。" width="1200" height="680" loading="lazy">
-<figcaption>执行组：串行与并行。</figcaption>
-</figure>
+## 一次运行多张卡
+
+在看板选择工作区，点击「串行执行」或「并行执行」。预览会排除定时、阻塞、等待人工、正在执行或已被其他执行组占用的卡片。
+
+::: warning 确认前检查整份名单
+预览范围是整个工作区，搜索和筛选不会限制执行范围。版本有变化时需要重新预览。确认后新建的任务不会自动加入。
+:::
+
+- **串行**：默认上一项到达待验收后才继续。存在更严格的依赖时，还要等依赖条件满足。
+- **并行**：默认组内最多两项，全局默认三项。未隔离的任务在同一工作区最多同时运行一项。
+
+<img src="/execution-groups.svg" alt="按依赖预览、确认任务、受限并发执行，全部达标后结束" width="1200" height="520" loading="lazy">
+
+在「维护 → 执行组」查看停在哪一步。暂停或取消后续调度不会停止已启动的会话，需要单独打开卡片点击「停止」。
+
+## 处理失败与退回
+
+失败时先核对会话和错误原因。遇到临时错误，先看是否已安排自动重试。需要人工处理时，解决问题后再重试，避免重复运行。
+
+<img src="/reliability-timeline.svg" alt="临时限流时，在预算允许的情况下等待并重试" width="1200" height="520" loading="lazy">
+
+在「产出」检查实际文件和报告，再逐条核对验收清单。有未勾项时需要额外确认。若结果不符，退回时写明复现步骤和期望结果，下一次执行会带上你的反馈。

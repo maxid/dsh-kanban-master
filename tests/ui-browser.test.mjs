@@ -63,7 +63,7 @@ const APP_JS = `(function () {
 })();`;
 
 const HTML = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>dsh-kanban-master UI test</title>
-<style>html,body,#app { margin:0; height:100%; } body { background:#f5eedc; }</style></head>
+<style>html,body,#app { margin:0; height:100%; } body { font-family:system-ui,sans-serif; }</style></head>
 <body><div id="app"></div>
 <script src="/react.js"></script><script src="/react-dom.js"></script>
 <script>window.__ModuleLoader__ = { load(module) { window.__loadedModule = module; } };</script>
@@ -180,10 +180,10 @@ test("Chrome: unified task board shell, five columns, filters, paging, drag tran
   }
   assert.ok(await page.locator('.km-card[data-task-id="t-ui-backlog"][data-blocked="true"]').count());
 
-  await page.getByLabel("只看 blocked").check();
+  await page.getByLabel("只看阻塞").check();
   await page.waitForFunction(() => document.querySelectorAll(".km-card").length === 1);
   assert.equal(await page.locator(".km-card").getAttribute("data-task-id"), "t-ui-backlog");
-  await page.getByLabel("只看 blocked").uncheck();
+  await page.getByLabel("只看阻塞").uncheck();
 
   await page.getByRole("tab", { name: "列表" }).click();
   await page.locator(".km-row").first().waitFor();
@@ -598,29 +598,100 @@ test("Chrome: workspace execution previews only eligible tasks and requires conf
   await entry.getByText(/已取消/).waitFor();
 });
 
+test("Chrome: the secondary views expose real events, dependencies, calendar days and deliverables", async (t) => {
+  const fixture = await startFixture(t, [{ id: "ws-ui", title: "Studio" }]);
+  await fixture.service.store.mutate("view fixtures", (draft) => {
+    draft.tasks.find((task) => task.id === "t-ui-review").blockedBy = ["t-ui-todo"];
+    draft.tasks.find((task) => task.id === "t-ui-search").dueDate = "2027-03-09";
+    draft.tasks.find((task) => task.id === "t-ui-scheduled").execution = { mode: "scheduled", runAt: "2027-03-09T09:15:00" };
+  });
+  const browser = await launch(t);
+  if (!browser) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.setDefaultTimeout(4500);
+  const tab = (name) => page.getByRole("tab", { name, exact: true }).click();
+  await page.goto(fixture.base + "/?view=inbox");
+  await page.locator(".km-inbox-group").first().waitFor();
+  assert.equal(await page.locator('.km-inbox-line[data-task-id="t-ui-review"]').count(), 1);
+  await page.getByRole("tab", { name: "待处理" }).press("ArrowRight");
+  await page.locator(".km-project .km-meter").waitFor();
+  await page.locator(".km-project").getByText("时间线").click();
+  await page.locator(".km-event time").first().waitFor();
+  assert.equal(await page.getByLabel("按工作区筛选").inputValue(), "ws-ui");
+  const dates = await page.locator(".km-event time").evaluateAll((els) => els.map((el) => el.dateTime));
+  assert.ok(dates.length > 40);
+  assert.deepEqual(dates, [...dates].sort().reverse());
+  await page.locator(".km-filters").getByText("评论").click();
+  assert.equal(await page.locator(".km-event").count(), 2);
+  await page.getByText(/first comment/).click();
+  await page.locator(".km-drawer").getByText("Delta in review").waitFor();
+  await page.keyboard.press("Escape");
+  await tab("层级");
+  const child = page.locator('.km-tree [data-task-id="t-ui-todo"] [data-task-id="t-ui-review"]');
+  await child.getByText(/subtask/).waitFor();
+  await page.getByLabel("折叠 Beta todo task").click();
+  assert.equal(await child.count(), 0);
+  await tab("日程");
+  await page.locator('.km-agenda button').filter({ hasText: "2027-03-09" }).click();
+  assert.equal(await page.locator('[data-date="2027-03-09"] .km-entry').count(), 2);
+  assert.match(await page.locator(".km-agenda").innerText(), /09:15/);
+  await page.getByText("新建当日截止的任务", { exact: false }).click();
+  assert.equal(await page.getByRole("dialog").getByLabel("截止日期").inputValue(), "2027-03-09");
+  await page.keyboard.press("Escape");
+  await page.getByLabel("下个月").click();
+  await page.locator('[data-date="2027-04-01"][aria-pressed=true]').waitFor();
+  await tab("产出");
+  await page.locator(".km-filters").getByText("改动文件").click();
+  await page.locator(".km-output strong").getByText("a.ts").click();
+  await page.locator(".km-drawer").getByText("Execution detail").waitFor();
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const name of ["待处理", "项目", "列表", "层级", "时间线", "日程", "产出", "维护"]) {
+    await tab(name);
+    assert.ok(await page.locator(".km-pane").evaluate((el) => el.scrollWidth <= el.clientWidth + 1), name);
+  }
+  await page.locator(".km-maint-nav").getByText("统一设置").click();
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.section), "settings");
+});
+
 test("Chrome: unified UI screenshot capture (set KM_CAPTURE_UI_SCREENSHOTS=1)", async (t) => {
   if (process.env.KM_CAPTURE_UI_SCREENSHOTS !== "1") { t.skip("set KM_CAPTURE_UI_SCREENSHOTS=1 to regenerate site screenshots"); return; }
-  const fixture = await startFixture(t, [{ id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" }]);
+  const fixture = await startFixture(t, [{ id: "demo-workspace", title: "Atlas Studio" }]);
+  const demo = JSON.parse(fs.readFileSync(path.join(ROOT, "site/public/demo/demo-tasks.json"), "utf8"));
+  await fixture.service.store.mutate("demo", (draft) => { draft.tasks = demo.tasks; });
   const browser = await launch(t);
   if (browser === null) return;
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: "light" });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, colorScheme: "light", timezoneId: "Asia/Shanghai", locale: "zh-CN" });
+  await page.clock.setFixedTime(new Date(demo.generatedAt));
   t.after(() => page.close());
   const out = (name) => path.join(ROOT, "site", "public", "screenshots", name);
   await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
   await page.locator(".km-column").first().waitFor();
+  await page.getByLabel("按工作区筛选").selectOption("demo-workspace");
+  await page.locator(".km-grouphead").first().waitFor({ state: "detached" });
   await page.screenshot({ path: out("ui-board-light.png") });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.locator(".km-column").first().waitFor();
   await page.screenshot({ path: out("ui-board-dark.png") });
   await page.emulateMedia({ colorScheme: "light" });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
-  await page.locator(".km-column").first().waitFor();
-  await page.screenshot({ path: out("ui-board-mobile.png") });
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(fixture.base + "/?task=t-ui-exec", { waitUntil: "domcontentloaded" });
+  for (const [view, label] of [["timeline", "时间线"], ["schedule", "日程"], ["outputs", "产出"], ["hierarchy", "层级"]]) {
+    await page.getByRole("tab", { name: label }).click();
+    await page.locator(`.km-root[data-view="${view}"] .km-pane`).waitFor();
+    await page.screenshot({ path: out(`ui-${view}.png`) });
+  }
+  await page.getByRole("tab", { name: "看板" }).click();
+  const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: "light", timezoneId: "Asia/Shanghai", locale: "zh-CN" });
+  await mobile.clock.setFixedTime(new Date(demo.generatedAt));
+  await mobile.goto(fixture.base + "/");
+  await mobile.locator(".km-column").first().waitFor();
+  await mobile.getByLabel("按工作区筛选").selectOption("demo-workspace");
+  await mobile.locator(".km-grouphead").first().waitFor({ state: "detached" });
+  await mobile.screenshot({ path: out("ui-board-mobile.png") });
+  await mobile.close();
+  await page.locator('[data-task-id="demo-export"] .km-card-open').click();
   await page.locator(".km-drawer").waitFor();
   await page.screenshot({ path: out("ui-detail-execution.png") });
 });

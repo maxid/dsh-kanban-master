@@ -1,145 +1,560 @@
 {
-  "note": "Synthetic demo data for screenshots and docs. Not real cards, sessions or personal paths.",
-  "generatedAt": "2026-11-03T08:28:52.136Z",
+  "note": "Synthetic Atlas Studio example",
+  "generatedAt": "2026-12-16T08:30:00.000Z",
   "tasks": [
     {
       "schemaVersion": 3,
-      "id": "demo-design",
-      "title": "梳理任务中心的信息架构",
-      "description": "合成演示任务（无真实数据）",
-      "prompt": "",
-      "workspaceId": "demo-workspace",
-      "status": "done",
-      "blocked": false,
-      "priority": "P1",
-      "tags": [
-        "demo"
-      ],
-      "origin": "manual",
-      "lockedFields": [],
-      "comments": [],
-      "executions": [],
-      "version": 1,
-      "createdAt": 1793694532136,
-      "updatedAt": 1793694532136
-    },
-    {
-      "schemaVersion": 3,
-      "id": "demo-schema",
-      "title": "为统一账本写迁移与回滚",
-      "description": "合成演示任务（无真实数据）",
+      "id": "demo-export",
+      "title": "支持按图层导出透明 PNG",
+      "description": "设计师需要单独导出选中图层，用于制作应用商店中的产品预览。",
       "prompt": "",
       "workspaceId": "demo-workspace",
       "status": "in_review",
       "blocked": false,
       "priority": "P1",
-      "tags": [
-        "demo"
+      "tags": [],
+      "origin": "manual",
+      "lockedFields": [],
+      "comments": [
+        {
+          "id": "note",
+          "body": "请同时检查深色背景上的阴影。",
+          "createdAt": 1797407760000,
+          "author": {
+            "kind": "user"
+          }
+        }
       ],
+      "executions": [
+        {
+          "id": "run-export",
+          "sessionId": "atlas-export",
+          "attempt": 1,
+          "startedAt": 1797408060000,
+          "endedAt": 1797409560000,
+          "outcome": "succeeded",
+          "report": {
+            "summary": "导出时保留图层透明度，增加两种画布尺寸的回归用例。",
+            "changedFiles": [
+              "src/export.ts",
+              "src/layer.ts",
+              "tests/export.ts"
+            ],
+            "checks": [
+              "npm test",
+              "npm run build"
+            ]
+          }
+        }
+      ],
+      "version": 1,
+      "createdAt": 1797236760000,
+      "updatedAt": 1797409560000,
+      "acceptanceCriteria": "在浅色和深色背景上检查边缘，透明区域不应出现白边。",
+      "checklist": [
+        {
+          "id": "step-0",
+          "text": "保留透明度",
+          "checked": true
+        },
+        {
+          "id": "step-1",
+          "text": "验证两倍尺寸",
+          "checked": true
+        },
+        {
+          "id": "step-2",
+          "text": "对照视觉稿",
+          "checked": false
+        }
+      ],
+      "artifacts": [
+        {
+          "id": "preview",
+          "name": "透明图层预览",
+          "path": "preview/layer@2x.png",
+          "time": 1797409440000
+        }
+      ],
+      "dueDate": "2026-12-16",
+      "permission": "workspace-write"
+    },
+    {
+      "schemaVersion": 3,
+      "id": "demo-brush",
+      "title": "修复触控笔快速绘制时的断线",
+      "description": "",
+      "prompt": "",
+      "workspaceId": "demo-workspace",
+      "status": "in_progress",
+      "blocked": false,
+      "priority": "P0",
+      "tags": [],
+      "origin": "manual",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [
+        {
+          "id": "run-pen",
+          "outcome": "running",
+          "startedAt": 1797409140000,
+          "sessionId": "atlas-pen"
+        }
+      ],
+      "version": 1,
+      "createdAt": 1797236340000,
+      "updatedAt": 1797409140000,
+      "claimedBy": "atlas-pen",
+      "checklist": [
+        {
+          "id": "step-0",
+          "text": "采样轨迹",
+          "checked": true
+        },
+        {
+          "id": "step-1",
+          "text": "补间平滑",
+          "checked": true
+        },
+        {
+          "id": "step-2",
+          "text": "真机复测",
+          "checked": false
+        }
+      ],
+      "subtasks": [
+        {
+          "id": "a",
+          "text": "统一压感和普通触控事件",
+          "done": true
+        },
+        {
+          "id": "b",
+          "text": "复测快速转折处的笔迹"
+        }
+      ],
+      "dueDate": "2026-12-17"
+    },
+    {
+      "schemaVersion": 3,
+      "id": "demo-palette",
+      "title": "整理品牌色板的导入格式",
+      "description": "",
+      "prompt": "",
+      "workspaceId": "demo-workspace",
+      "status": "backlog",
+      "blocked": false,
+      "priority": "P2",
+      "tags": [],
+      "origin": "session",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1797234420000,
+      "updatedAt": 1797407220000,
+      "primarySessionId": "atlas-color"
+    },
+    {
+      "schemaVersion": 3,
+      "id": "demo-sync",
+      "title": "离线草稿恢复后保留撤销记录",
+      "description": "",
+      "prompt": "",
+      "workspaceId": "demo-workspace",
+      "status": "todo",
+      "blocked": false,
+      "priority": "P1",
+      "tags": [],
       "origin": "manual",
       "lockedFields": [],
       "comments": [],
       "executions": [],
       "version": 1,
-      "createdAt": 1793694532136,
-      "updatedAt": 1793694532136,
+      "createdAt": 1797233280000,
+      "updatedAt": 1797406080000,
       "checklist": [
         {
-          "id": "demo-c1",
-          "text": "备份旧账本",
+          "id": "step-0",
+          "text": "序列化历史",
+          "checked": false
+        },
+        {
+          "id": "step-1",
+          "text": "恢复草稿",
+          "checked": false
+        }
+      ],
+      "dueDate": "2026-12-18"
+    },
+    {
+      "schemaVersion": 3,
+      "id": "demo-icons",
+      "title": "补齐画布工具栏的键盘操作",
+      "description": "",
+      "prompt": "",
+      "workspaceId": "demo-workspace",
+      "status": "done",
+      "blocked": false,
+      "priority": "P2",
+      "tags": [],
+      "origin": "manual",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [
+        {
+          "id": "run-keys",
+          "sessionId": "atlas-keys",
+          "attempt": 1,
+          "startedAt": 1797402600000,
+          "endedAt": 1797404100000,
+          "outcome": "succeeded",
+          "report": {
+            "summary": "新增画笔、选区与橡皮擦快捷键。",
+            "changedFiles": [
+              "src/keymap.ts",
+              "docs/shortcuts.md"
+            ],
+            "checks": [
+              "npm test",
+              "npm run build"
+            ]
+          }
+        }
+      ],
+      "version": 1,
+      "createdAt": 1797232320000,
+      "updatedAt": 1797405120000,
+      "history": [
+        {
+          "kind": "accepted",
+          "at": 1797405120000,
+          "note": "快捷键与焦点顺序已核对。"
+        }
+      ],
+      "checklist": [
+        {
+          "id": "step-0",
+          "text": "键盘切换工具",
           "checked": true
         },
         {
-          "id": "demo-c2",
-          "text": "真实验收",
+          "id": "step-1",
+          "text": "补全焦点提示",
+          "checked": true
+        }
+      ]
+    },
+    {
+      "schemaVersion": 3,
+      "id": "demo-zoom",
+      "title": "双指缩放时锁定画布锚点",
+      "description": "",
+      "prompt": "",
+      "workspaceId": "demo-workspace",
+      "status": "in_review",
+      "blocked": false,
+      "priority": "P2",
+      "tags": [],
+      "origin": "manual",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [
+        {
+          "id": "run-zoom",
+          "sessionId": "atlas-zoom",
+          "attempt": 1,
+          "startedAt": 1797402180000,
+          "endedAt": 1797403680000,
+          "outcome": "succeeded",
+          "report": {
+            "summary": "按双指中心重新计算视口原点。",
+            "changedFiles": [
+              "src/viewport.ts",
+              "tests/zoom.ts"
+            ],
+            "checks": [
+              "npm test",
+              "npm run build"
+            ]
+          }
+        }
+      ],
+      "version": 1,
+      "createdAt": 1797230880000,
+      "updatedAt": 1797403680000,
+      "checklist": [
+        {
+          "id": "step-0",
+          "text": "画布缩放",
+          "checked": true
+        },
+        {
+          "id": "step-1",
+          "text": "视口回正",
+          "checked": true
+        }
+      ]
+    },
+    {
+      "schemaVersion": 3,
+      "id": "demo-library",
+      "title": "素材库增加最近使用分组",
+      "description": "",
+      "prompt": "",
+      "workspaceId": "demo-workspace",
+      "status": "in_progress",
+      "blocked": false,
+      "priority": "P2",
+      "tags": [],
+      "origin": "manual",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1797229440000,
+      "updatedAt": 1797402240000,
+      "claimedBy": "atlas-grid",
+      "dueDate": "2026-12-16"
+    },
+    {
+      "schemaVersion": 3,
+      "id": "demo-share",
+      "title": "生成只读分享链接",
+      "description": "",
+      "prompt": "",
+      "workspaceId": "demo-workspace",
+      "status": "todo",
+      "blocked": false,
+      "priority": "P2",
+      "tags": [],
+      "origin": "manual",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1797228600000,
+      "updatedAt": 1797401400000,
+      "blockedBy": [
+        "demo-export"
+      ],
+      "dueDate": "2026-12-21"
+    },
+    {
+      "schemaVersion": 3,
+      "id": "demo-format",
+      "title": "讨论矢量素材的兼容范围",
+      "description": "",
+      "prompt": "",
+      "workspaceId": "demo-workspace",
+      "status": "backlog",
+      "blocked": false,
+      "priority": "P3",
+      "tags": [],
+      "origin": "manual",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1797227100000,
+      "updatedAt": 1797399900000,
+      "waitingForHuman": true,
+      "waitingReason": "确认需要兼容的编辑器版本。"
+    },
+    {
+      "schemaVersion": 3,
+      "id": "demo-autocheck",
+      "title": "定期检查示例文件完整性",
+      "description": "",
+      "prompt": "",
+      "workspaceId": "demo-workspace",
+      "status": "todo",
+      "blocked": false,
+      "priority": "P3",
+      "tags": [],
+      "origin": "manual",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1797225720000,
+      "updatedAt": 1797398520000,
+      "execution": {
+        "mode": "scheduled",
+        "cron": "0 18 * * 1-5",
+        "nextRunAt": 1797415200000
+      }
+    },
+    {
+      "schemaVersion": 3,
+      "id": "demo-font",
+      "title": "优化大字号文本换行",
+      "description": "",
+      "prompt": "",
+      "workspaceId": "demo-workspace",
+      "status": "done",
+      "blocked": false,
+      "priority": "P1",
+      "tags": [],
+      "origin": "manual",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [
+        {
+          "id": "run-type",
+          "sessionId": "atlas-type",
+          "attempt": 1,
+          "startedAt": 1797392700000,
+          "endedAt": 1797394200000,
+          "outcome": "succeeded",
+          "report": {
+            "summary": "修正字间距计算。",
+            "changedFiles": [
+              "src/text.ts"
+            ],
+            "checks": [
+              "npm test",
+              "npm run build"
+            ]
+          }
+        }
+      ],
+      "version": 1,
+      "createdAt": 1797222000000,
+      "updatedAt": 1797394800000
+    },
+    {
+      "schemaVersion": 3,
+      "id": "demo-snap",
+      "title": "多选元素吸附到对齐线",
+      "description": "",
+      "prompt": "",
+      "workspaceId": "demo-workspace",
+      "status": "backlog",
+      "blocked": false,
+      "priority": "P2",
+      "tags": [],
+      "origin": "manual",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1797217800000,
+      "updatedAt": 1797390600000,
+      "dueDate": "2026-12-23"
+    },
+    {
+      "schemaVersion": 3,
+      "id": "demo-guide",
+      "title": "录制第一张海报的制作流程",
+      "description": "",
+      "prompt": "",
+      "workspaceId": "demo-workspace",
+      "status": "todo",
+      "blocked": false,
+      "priority": "P2",
+      "tags": [],
+      "origin": "manual",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1797211200000,
+      "updatedAt": 1797384000000,
+      "blockedBy": [
+        "demo-share",
+        "demo-brush"
+      ],
+      "dueDate": "2026-12-24"
+    },
+    {
+      "schemaVersion": 3,
+      "id": "demo-cache",
+      "title": "压缩画布缩略图缓存",
+      "description": "",
+      "prompt": "",
+      "workspaceId": "demo-workspace",
+      "status": "in_progress",
+      "blocked": false,
+      "priority": "P1",
+      "tags": [],
+      "origin": "manual",
+      "lockedFields": [],
+      "comments": [],
+      "executions": [],
+      "version": 1,
+      "createdAt": 1797148200000,
+      "updatedAt": 1797321000000,
+      "checklist": [
+        {
+          "id": "step-0",
+          "text": "调整编码",
+          "checked": true
+        },
+        {
+          "id": "step-1",
+          "text": "检查内存峰值",
           "checked": false
         }
       ]
     },
     {
       "schemaVersion": 3,
-      "id": "demo-ui",
-      "title": "统一看板：看板与列表视图",
-      "description": "合成演示任务（无真实数据）",
+      "id": "demo-grid",
+      "title": "允许隐藏画布辅助网格",
+      "description": "",
       "prompt": "",
       "workspaceId": "demo-workspace",
-      "status": "in_progress",
+      "status": "done",
       "blocked": false,
-      "priority": "P0",
-      "tags": [
-        "demo"
-      ],
+      "priority": "P3",
+      "tags": [],
       "origin": "manual",
       "lockedFields": [],
       "comments": [],
-      "executions": [],
-      "version": 1,
-      "createdAt": 1793694532136,
-      "updatedAt": 1793694532136,
-      "claimedBy": "demo-session-ui"
-    },
-    {
-      "schemaVersion": 3,
-      "id": "demo-busy",
-      "title": "修复观察扫描的计数边界",
-      "description": "合成演示任务（无真实数据）",
-      "prompt": "",
-      "workspaceId": "demo-workspace",
-      "status": "todo",
-      "blocked": false,
-      "priority": "P2",
-      "tags": [
-        "demo"
+      "executions": [
+        {
+          "id": "run-grid",
+          "sessionId": "atlas-grid",
+          "attempt": 1,
+          "startedAt": 1797315900000,
+          "endedAt": 1797317400000,
+          "outcome": "succeeded",
+          "report": {
+            "summary": "支持快捷切换网格。",
+            "changedFiles": [
+              "src/grid.ts"
+            ],
+            "checks": [
+              "npm test",
+              "npm run build"
+            ]
+          }
+        }
       ],
-      "origin": "manual",
-      "lockedFields": [],
-      "comments": [],
-      "executions": [],
       "version": 1,
-      "createdAt": 1793694532136,
-      "updatedAt": 1793694532136
+      "createdAt": 1797145800000,
+      "updatedAt": 1797318600000
     },
     {
       "schemaVersion": 3,
-      "id": "demo-blocked",
-      "title": "多仓 worktree 合并演练",
-      "description": "合成演示任务（无真实数据）",
-      "prompt": "",
-      "workspaceId": "demo-workspace",
-      "status": "todo",
-      "blocked": true,
-      "priority": "P1",
-      "tags": [
-        "demo"
-      ],
-      "origin": "manual",
-      "lockedFields": [],
-      "comments": [],
-      "executions": [],
-      "version": 1,
-      "createdAt": 1793694532136,
-      "updatedAt": 1793694532136
-    },
-    {
-      "schemaVersion": 3,
-      "id": "demo-backlog",
-      "title": "考虑审批倒计时与 hold",
-      "description": "合成演示任务（无真实数据）",
+      "id": "demo-print",
+      "title": "评估印刷色彩校样功能",
+      "description": "",
       "prompt": "",
       "workspaceId": "demo-workspace",
       "status": "backlog",
       "blocked": false,
       "priority": "P3",
-      "tags": [
-        "demo"
-      ],
+      "tags": [],
       "origin": "manual",
       "lockedFields": [],
       "comments": [],
       "executions": [],
       "version": 1,
-      "createdAt": 1793694532136,
-      "updatedAt": 1793694532136
+      "createdAt": 1797123000000,
+      "updatedAt": 1797295800000,
+      "primarySessionId": "atlas-print"
     }
   ]
 }

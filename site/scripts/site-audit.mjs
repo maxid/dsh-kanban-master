@@ -29,11 +29,15 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 const origin = `http://127.0.0.1:${server.address().port}`
 let browser
 try { browser = await chromium.launch({ channel: 'chrome', headless: true }) } catch (error) { console.error('Chrome unavailable', String(error)); process.exit(2) }
-const pagesToAudit = ['/dsh-kanban-master/', '/dsh-kanban-master/guide/', '/dsh-kanban-master/en/', '/dsh-kanban-master/guide/execution', '/dsh-kanban-master/guide/limitations', '/dsh-kanban-master/guide/screenshots', '/dsh-kanban-master/en/guide/screenshots']
+const pagesToAudit = [...fs.readFileSync(path.join(dist, 'sitemap.xml'), 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => new URL(url).pathname)
 const report = { generatedAt: new Date().toISOString(), base, pages: [], dark: null, keyboard: null, content: null, lighthouse: 'not run (no Lighthouse/PSI access; targets only)', notes: ['Chrome channel headless audit; no axe-core/Lighthouse.'] }
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+const hardFailures = []
+page.on('pageerror', (error) => hardFailures.push(error.message))
+page.on('response', (response) => { if (response.status() >= 400) hardFailures.push(`${response.status()} ${response.url()}`) })
 for (const pathname of pagesToAudit) {
-  await page.goto(origin + pathname, { waitUntil: 'networkidle' })
+  await page.goto(origin + pathname)
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
   const baseResult = await page.evaluate(() => {
     const imgs = [...document.querySelectorAll('img')]
     return {
@@ -50,6 +54,14 @@ for (const pathname of pagesToAudit) {
   const mobile = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth > window.innerWidth + 1, width: document.documentElement.scrollWidth, viewport: window.innerWidth }))
   await page.setViewportSize({ width: 1280, height: 900 })
   report.pages.push({ path: pathname, ...baseResult, mobile })
+  if (pathname === base || pathname === base + 'en/') {
+    const buttons = page.locator('.km-home .switcher button')
+    for (const [index, name] of ['board-light', 'timeline', 'schedule', 'outputs'].entries()) {
+      await buttons.nth(index).click({ timeout: 4000 })
+      await page.locator(`.frame img[src$="ui-${name}.png"]`).evaluate((img) => img.decode(), undefined, { timeout: 4000 })
+    }
+    if (await page.locator('.install').getAttribute('href') !== pathname + 'guide/installation') hardFailures.push(`installation link: ${pathname}`)
+  }
 }
 
 // Dark mode on the home and guide pages.
@@ -63,12 +75,14 @@ report.keyboard = await page.evaluate(() => { const el = document.activeElement;
 
 const zh = fs.readdirSync(path.join(dist, 'guide')).filter((f) => f.endsWith('.html')).length
 const en = fs.readdirSync(path.join(dist, 'en', 'guide')).filter((f) => f.endsWith('.html')).length
-report.content = { zhGuideHtml: zh, enGuideHtml: en, countsMatch: zh === en, requiredTerms: { metrics: ['acceptance', 'todo', 'done'].every((term) => fs.readFileSync(path.join(dist, 'guide', 'execution.html'), 'utf8').includes(term)), limitationsVisible: fs.existsSync(path.join(dist, 'guide', 'limitations.html')) } }
+report.content = { zhGuideHtml: zh, enGuideHtml: en, countsMatch: zh === en }
 await page.close(); await browser.close(); server.close()
-console.log(JSON.stringify(report, null, 2))
-const hardFailures = []
+if (!report.content.countsMatch) hardFailures.push('missing translated guide pages')
+if (report.pages.some((p) => p.overflow)) hardFailures.push('desktop horizontal overflow')
 if (report.pages.some((p) => p.h1 !== 1)) hardFailures.push('each page must have exactly one h1')
 if (report.pages.some((p) => p.imagesWithoutAlt > 0)) hardFailures.push('images missing alt')
 if (report.pages.some((p) => p.mobile.overflow)) hardFailures.push('mobile horizontal overflow')
 if (!report.dark?.darkClass) hardFailures.push('dark class missing')
+const issues = report.pages.filter((p) => p.overflow || p.mobile.overflow || p.h1 !== 1 || p.imagesWithoutAlt)
+console.log(JSON.stringify({ ...report, pages: report.pages.length, issues }, null, 2))
 if (hardFailures.length) { console.error('HARD FAILURES', hardFailures); process.exit(1) }

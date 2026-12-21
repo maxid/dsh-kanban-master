@@ -1,24 +1,32 @@
 # Execution and acceptance
 
-- State machine: `todo → in_progress → in_review → done`; only `task.accept` (user) can enter `done`.
-- **Accept**: `task.accept {id, ifVersion, confirmUnchecked?}`. Unchecked checklist items without `confirmUnchecked:true` return 409 `unchecked-checklist`; success writes `completionBasis:"user"`, `review.acceptedBy/reportExecutionId` and an `accepted` history entry.
-- **Reject**: `task.reject {reason}` → `in_review → in_progress`; the next execution prompt includes the rejection reason.
-- **Execution actions**: `execution.start / stop / retry / resume` require `service.executionEngine`; without it they return 501 `not-configured`.
-- **Execution groups**: serial/parallel planning exists (`docs/EXECUTION-GROUPS.md`) but is not wired to UI/API/Engine.
-- **Reliability**: lease/adopt, checkpoint/handoff and retry policies are standalone modules — **not yet connected to the ExecutionEngine dispatch** (see limitations).
+A successful agent run moves the card to In review. Only a human can accept the result and mark it Done.
 
+## Run one task
 
-<figure>
-<img src="/state-machine.svg" alt="Task state machine: backlog→todo→in_progress→in_review→done; only a human confirms done." width="1200" height="680" loading="lazy">
-<figcaption>新状态机图。</figcaption>
-</figure>
+Open a Todo card. Check its prompt, workspace, model, permissions and prerequisites before selecting Run now. To run later, set a one-time or recurring schedule and check the next run in Schedule. A due date alone does not start a run.
 
-<figure>
-<img src="/reliability-timeline.svg" alt="Reliability timeline: failure, backoff, resume, review, done; marked as design intent, not yet wired to Engine." width="1200" height="680" loading="lazy">
-<figcaption>可靠性恢复时间线（规划）。</figcaption>
-</figure>
+<img src="/state-machine.svg" alt="Backlog, Todo, In progress, In review and finally Done after acceptance" width="1200" height="520">
 
-<figure>
-<img src="/execution-groups.svg" alt="Execution groups: serial gate versus parallel concurrency limits." width="1200" height="680" loading="lazy">
-<figcaption>执行组：串行与并行。</figcaption>
-</figure>
+## Run a batch
+
+Select a workspace on the board and preview a serial or parallel run. Scheduled, blocked, running and reserved tasks, as well as those waiting for human input, are excluded.
+
+::: warning Check every card in the preview
+The preview covers the entire workspace, regardless of search and filters. If versions change, preview again. New cards will not join a confirmed batch.
+:::
+
+- **Serial:** by default, the next task waits for the previous one to reach review. Stricter prerequisites still apply.
+- **Parallel:** the defaults are two concurrent tasks per group and three overall. Only one non-isolated run can use a workspace at a time.
+
+<img src="/execution-groups.svg" alt="Preview dependencies, confirm the list, run within limits and finish" width="1200" height="520" loading="lazy">
+
+Open Maintenance to see what is holding up the group. Pausing or canceling dispatch does not stop existing sessions. Stop an active run from its card.
+
+## Failures and review
+
+Check the session and error message before retrying. A temporary error may already have a retry scheduled. If human input is required, resolve the issue first.
+
+<img src="/reliability-timeline.svg" alt="A transient error may trigger a delayed retry within budget" width="1200" height="520" loading="lazy">
+
+Inspect files and reports in Outputs, then verify the checklist. Unchecked items require explicit confirmation. When sending work back, include reproduction steps and the expected result. The next run receives this feedback.
