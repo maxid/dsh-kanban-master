@@ -20,6 +20,11 @@ export interface ExecutionStartRequest {
     continuationRound: number;
     /** Session to reuse for a continuation; undefined creates a new session. */
     resumeSessionId?: string;
+    /** A retry may rearm the previous Goal; a checkpoint handoff has a new objective. */
+    retry?: {
+        automatic: boolean;
+        goalId?: string;
+    };
     prompt: string;
     /** Persist the real session and recheck cancellation before waking the DSH driver. */
     beforeSubmit?: (session: {
@@ -30,6 +35,7 @@ export interface ExecutionStartRequest {
 }
 export interface ExecutionHandle {
     sessionId: string;
+    goalId?: string;
     model?: TaskModelRef;
     completion: Promise<ExecutionCompletion>;
     cancel?: () => void | Promise<void>;

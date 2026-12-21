@@ -106,6 +106,52 @@ test("an idle desktop agent between Goal rounds cannot be hijacked by a retry", 
   assert.equal(fake.calls.create.length + fake.calls.resume.length + fake.calls.dispose, 0);
 });
 
+test("retry recognizes pending goals from pre-upgrade task prompts and never resubmits on a stale revision", async () => {
+  for (const stale of [false, true]) {
+    const fake = fakeAgents();
+    let goal = { id: "g", revision: 7, phase: "active", activation: "disarmed", objective: "任务内容\n看板任务 t-dsh · 原标题\n验收标准：完成" };
+    const calls = [];
+    const backend = createDshExecutionBackend({ agents: fake.agents, goals: {
+      get: () => goal,
+      resume(agent, ref) {
+        calls.push(ref);
+        if (stale) throw new Error("GOAL_STALE_REVISION");
+        return goal = { ...goal, revision: 8, activation: "armed" };
+      },
+      clear: () => assert.fail("must not delete goal"),
+      create: () => assert.fail("must not create goal"),
+    } });
+    const started = backend.start(startRequest({ resumeSessionId: fake.agent.id, retry: { automatic: false },
+      beforeSubmit: async () => { calls.push("record"); } }));
+    if (stale) await assert.rejects(started, /GOAL_STALE_REVISION/);
+    else {
+      const handle = await started;
+      goal = { ...goal, phase: "complete", activation: "disarmed" };
+      fake.resolveIdle();
+      assert.deepEqual(await handle.completion, { ok: true });
+    }
+    assert.deepEqual(calls, ["record", { id: "g", revision: 7 }]);
+    assert.equal(fake.calls.followup.length + fake.calls.create.length + fake.calls.dispose, 0);
+  }
+});
+
+test("automatic retries leave paused, blocked, exhausted, replaced and concurrently edited goals untouched", async () => {
+  for (const change of [{ phase: "paused" }, { phase: "blocked" }, { roundsStarted: 20 }, { id: "replacement" }, { phase: "complete" }, {}]) {
+    const fake = fakeAgents();
+    let goal = { id: "g", revision: 7, phase: "active", activation: "disarmed", maxGoalRounds: 20, roundsStarted: 1, ...change };
+    const mutations = [];
+    const backend = createDshExecutionBackend({ agents: fake.agents, goals: {
+      get: () => goal, clear: () => mutations.push("clear"), create: () => mutations.push("create"), resume: () => mutations.push("resume"),
+    } });
+    await assert.rejects(backend.start(startRequest({
+      resumeSessionId: fake.agent.id, retry: { automatic: true, goalId: "g" },
+      beforeSubmit: async () => { if (!Object.keys(change).length) goal = { ...goal, revision: 8 }; },
+    })), /目标/);
+    assert.deepEqual(mutations, []);
+    assert.equal(fake.calls.followup.length, 0);
+  }
+});
+
 test("locked or temporarily unreadable sessions never spawn a duplicate", async () => {
   const fake = fakeAgents();
   const backend = createDshExecutionBackend({ agents: fake.agents });

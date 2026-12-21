@@ -61,12 +61,15 @@ export interface ExecutionStartRequest {
   continuationRound: number;
   /** Session to reuse for a continuation; undefined creates a new session. */
   resumeSessionId?: string;
+  /** A retry may rearm the previous Goal; a checkpoint handoff has a new objective. */
+  retry?: { automatic: boolean; goalId?: string };
   prompt: string;
   /** Persist the real session and recheck cancellation before waking the DSH driver. */
   beforeSubmit?: (session: { sessionId: string; model: TaskModelRef; fromSeq: number }) => Promise<void>;
 }
 export interface ExecutionHandle {
   sessionId: string;
+  goalId?: string;
   model?: TaskModelRef;
   completion: Promise<ExecutionCompletion>;
   cancel?: () => void | Promise<void>;
@@ -196,6 +199,7 @@ export class ExecutionEngine {
       // Retry and resume share the execution session, never the planning conversation.
       const previous = sourceId === undefined ? undefined : last;
       const sessionId = previous?.sessionId ?? previous?.resumeSessionId;
+      const retryGoalId = previous?.goalId ?? previous?.retryGoalId;
       const groupId = options.autoRetry ? last?.groupId : options.groupId;
       if (options.autoRetry && groupId) {
         const group = readExecutionGroups(draft).find((row) => row.id === groupId);
@@ -225,7 +229,10 @@ export class ExecutionEngine {
         ...(groupId ? { groupId } : {}),
         ...(options.scheduled ? { scheduled: true } : {}),
         queuedAt: now, createdAt: now,
-        ...(options.retryFrom ? { retryFrom: options.retryFrom } : {}),
+        ...(options.retryFrom ? {
+          retryFrom: options.retryFrom, automaticRetry: !!options.autoRetry,
+          ...(typeof retryGoalId === "string" && { retryGoalId }),
+        } : {}),
         ...(typeof sessionId === "string" && sessionId ? { sessionId, resumeSessionId: sessionId } : {}),
         model: task.model ?? null, presetId: task.presetId ?? null, permission: task.permission ?? null,
       });
@@ -395,6 +402,7 @@ export class ExecutionEngine {
             throw new Error("执行已取消、暂停或任务状态已改变");
           }
           execution.outcome = "running";
+          if (execution.resumeSessionId !== session.sessionId) delete execution.retryGoalId;
           execution.sessionId = session.sessionId;
           if (session.model) execution.model = session.model;
           if (session.fromSeq !== undefined) execution.fromSeq = session.fromSeq;
@@ -446,6 +454,7 @@ export class ExecutionEngine {
           task: structuredClone(dispatchTask), executionId, attempt: Number(record.attempt) || 1,
           continuationRound: Number(record.continuationRound) || 0,
           ...(typeof record.resumeSessionId === "string" ? { resumeSessionId: record.resumeSessionId } : {}),
+          ...(record.retryFrom && { retry: { automatic: record.automaticRetry === true, goalId: record.retryGoalId } }),
           prompt, beforeSubmit: recordSession,
         });
       } catch (error) {
@@ -475,7 +484,7 @@ export class ExecutionEngine {
   #watch(executionId: string, taskId: string, handle: ExecutionHandle): void {
     this.#active.set(executionId, { taskId, handle });
     void handle.completion.catch((error) => ({ ok: false, error: error instanceof Error ? error.message : String(error) }))
-      .then((completion) => this.#settle(executionId, taskId, completion))
+      .then((completion) => this.#settle(executionId, taskId, completion, handle.goalId))
       .catch((error) => console.error("[dsh-kanban-master] settlement failed", executionId, error));
   }
 
@@ -529,7 +538,7 @@ export class ExecutionEngine {
     } catch { return undefined; }
   }
 
-  async #settle(executionId: string, taskId: string, completion: ExecutionCompletion): Promise<void> {
+  async #settle(executionId: string, taskId: string, completion: ExecutionCompletion, goalId?: string): Promise<void> {
     let scheduled: { action: "retry" | "resume"; delayMs: number } | undefined;
     const worktreeEvidence = completion.ok ? await this.#collectWorktreeEvidence(taskId) : undefined;
     try {
@@ -537,6 +546,7 @@ export class ExecutionEngine {
         const task = draft.tasks.find((candidate: TaskV3) => candidate.id === taskId) as TaskV3 | undefined;
         const execution = task?.executions.find((candidate: any) => candidate?.id === executionId) as Record<string, any> | undefined;
         if (task === undefined || execution === undefined || execution.outcome !== "running") return;
+        if (goalId) execution.goalId = goalId;
         execution.outcome = completion.ok ? "succeeded" : "failed";
         execution.endedAt = this.#now();
         if (!completion.ok) execution.errorMessage = (completion.error ?? "execution failed").slice(0, 1000);

@@ -24,6 +24,8 @@
 
 - `createDshExecutionBackend` 新选项 `goals`（service 或 getter；index 通过 `agentCtx.get("goals")` 取 DSH `ctx.goals`）。
 - 启动：优先 `goals.create(agent,{objective: request.prompt, maxGoalRounds:20})`。没有可用 Goal 服务或创建失败且没有已激活的 Goal 时，仅发送一次带 id 和 role 的 `followup`。
+- 重试：DSH 在 `agent/error` 后可能保留 `active + disarmed` 的「待继续的目标」。结算时记录 `goalId`，下次在同一执行会话核对目标归属（旧记录按提示中的任务 ID 匹配），落账后复查版本，用 `goals.resume(agent, {id, revision})` 重新激活。由 DSH 继续下一轮，不清除目标、不重发提示。版本冲突或恢复失败时保留原目标，等待人工。
+- 自动重试不会恢复暂停、阻塞、已激活或轮次耗尽的目标。手动重试可恢复仍有轮次的暂停或阻塞目标。「继续并重置预算」只重置看板预算，不重置 DSH 目标轮次。
 - 完成：只检查此次派发之后的事件。使用 Goal 时必须是同一个 Goal 达到 `complete` 且本次没有失败轮次；暂停、阻塞、失去目标、解除激活或空闲期间长期无进展均按失败处理。普通 followup 则按本次 `turn/end` 判定。
 - 停止：先落账取消，再解除本次 Goal 的自动续轮并取消 agent；迟到的成功不能覆盖用户取消。
 - options：`goalMaxRounds` (默认20)、`goalPollMs` (100)、`goalIdleGraceMs` (10000)。

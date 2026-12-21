@@ -33,12 +33,14 @@ export interface DshAgentsLike {
 }
 export interface DshGoalViewLike {
   id?: string; revision?: number; phase?: "active" | "paused" | "blocked" | "complete" | string;
+  objective?: string;
   activation?: "armed" | "disarmed"; roundsStarted?: number; maxGoalRounds?: number;
   blockedReason?: { code?: string; message?: string };
 }
 export interface DshGoalsLike {
   create(agent: DshAgentLike, request: { objective: string; maxGoalRounds?: number }): DshGoalViewLike;
   get?(agent: DshAgentLike): DshGoalViewLike | undefined;
+  resume?(agent: DshAgentLike, ref: { id: string; revision: number }): DshGoalViewLike;
   clear?(agent: DshAgentLike, ref: { id: string; revision: number }): unknown;
   disarm?(agent: DshAgentLike): unknown;
 }
@@ -122,8 +124,7 @@ async function openAgent(options: DshExecutionBackendOptions, request: Execution
       const agent = agents.get(resumeSessionId);
       return agent ? { agent } : undefined;
     };
-    let live = borrow();
-    let resumed = live;
+    let resumed = borrow();
     if (!resumed) {
       const incompatible = new Error("DSH session workspace or preset changed");
       try {
@@ -136,8 +137,7 @@ async function openAgent(options: DshExecutionBackendOptions, request: Execution
           },
         });
       } catch (error) {
-        live = borrow();
-        resumed = live;
+        resumed = borrow();
         if (!resumed && error !== incompatible && !missingSession(error)) throw error;
       }
     }
@@ -151,7 +151,7 @@ async function openAgent(options: DshExecutionBackendOptions, request: Execution
       }
       if (compatible(resumed.agent)) {
         const model = agentOptions ?? normalizeTaskModel(resumed.agent.model?.current?.());
-        if (model) return { handle: resumed, resumed: true, borrowed: !!live, model };
+        if (model) return { handle: resumed, resumed: true, model };
         await resumed.dispose?.();
         throw new Error(MISSING_MODEL_MESSAGE);
       }
@@ -164,7 +164,7 @@ async function openAgent(options: DshExecutionBackendOptions, request: Execution
     ...((cwd || agentPreset) && { meta: { ...(cwd && { cwd }), ...(agentPreset && { agentPreset }) } }),
     ...settings,
   });
-  return { handle, resumed: false, borrowed: false, model: agentOptions };
+  return { handle, resumed: false, model: agentOptions };
 }
 
 /** Read the last recorded turn/end into an ExecutionCompletion. */
@@ -200,11 +200,38 @@ function nameExecutionSession(options: DshExecutionBackendOptions, sessionId: st
   titles.rename(session, title.trim());
 }
 
+/** DSH disarms a Goal on agent/error but retains its objective and admitted rounds. */
+function retryPendingGoal(
+  goals: DshGoalsLike, agent: DshAgentLike, existing: DshGoalViewLike,
+  taskId: string, retry: NonNullable<ExecutionStartRequest["retry"]>,
+): DshGoalViewLike {
+  const { id, revision, phase, activation, roundsStarted, maxGoalRounds } = existing;
+  // Older attempts predate goalId. Match the generated task or checkpoint line, not a title.
+  const ours = retry.goalId ? id === retry.goalId : existing.objective?.split("\n").some(
+    (line) => line.startsWith(`看板任务 ${taskId} · `) || line.startsWith(`任务: ${taskId} · `),
+  );
+  if (!ours) throw new Error("原执行目标已变更或无法确认归属，请检查会话。");
+  if (activation !== "disarmed" || !id || typeof revision !== "number" || !goals.resume) {
+    throw new Error("当前无法安全恢复原执行目标，请检查会话。");
+  }
+  if (phase !== "active" && (retry.automatic || (phase !== "paused" && phase !== "blocked"))) {
+    throw new Error("原执行目标已暂停或阻塞，请检查会话后手动重试。");
+  }
+  if (roundsStarted !== undefined && maxGoalRounds !== undefined && roundsStarted >= maxGoalRounds) {
+    throw new Error("原执行目标已达到轮次上限，请调整目标轮次后重试。");
+  }
+  // resume commits a revision and wakes the round driver. Never fall back to
+  // create/followup on a stale revision or a failure after that commit.
+  const result = goals.resume(agent, { id, revision });
+  if (result?.id !== id) throw new Error("未能恢复原执行目标，请检查会话。");
+  return result;
+}
+
 export function createDshExecutionBackend(options: DshExecutionBackendOptions): ExecutionBackend {
   const { agents } = options;
   return {
     async start(request: ExecutionStartRequest): Promise<ExecutionHandle> {
-      const { handle, resumed, borrowed, model } = await openAgent(options, request);
+      const { handle, resumed, model } = await openAgent(options, request);
       const agent = handle.agent;
       let goals: DshGoalsLike | undefined;
       let goal: DshGoalViewLike | undefined;
@@ -214,7 +241,8 @@ export function createDshExecutionBackend(options: DshExecutionBackendOptions): 
         if (agent.status === "running") throw new Error("DSH session is busy");
         goals = typeof options.goals === "function" ? options.goals() : options.goals;
         // An idle desktop agent can be between rounds of somebody else's live Goal.
-        if (borrowed && goals?.get?.(agent)?.activation === "armed") {
+        const initial = resumed ? goals?.get?.(agent) : undefined;
+        if (initial?.activation === "armed") {
           throw new Error("上次执行会话仍有进行中的目标，请等待目标结束。");
         }
         if (request.task.permission && options.applyPermission) await options.applyPermission(agent.id, request.task.permission);
@@ -233,9 +261,17 @@ export function createDshExecutionBackend(options: DshExecutionBackendOptions): 
         fromSeq = agent.session?.seq ?? (resumed ? agent.session?.snapshotEvents?.().length : 0) ?? 0;
         await request.beforeSubmit?.({ sessionId: agent.id, model, fromSeq });
         if (handle.agent.status === "running") throw new Error("DSH session is busy");
-        if (typeof goals?.get === "function" && typeof goals.create === "function") {
-          const existing = goals.get(agent);
-          if (borrowed && existing?.activation === "armed") throw new Error("上次执行会话仍有进行中的目标，请等待目标结束。");
+        const existing = goals?.get?.(agent);
+        if (resumed && existing?.activation === "armed") throw new Error("上次执行会话仍有进行中的目标，请等待目标结束。");
+        const retry = resumed ? request.retry : undefined;
+        if (retry && (initial?.id !== existing?.id || initial?.revision !== existing?.revision)) {
+          throw new Error("重试期间会话目标发生变化，请检查会话。");
+        }
+        if (retry && goals && existing && existing.phase !== "complete") {
+          goal = retryPendingGoal(goals, agent, existing, request.task.id, retry);
+        } else if (retry?.goalId && (!goals?.get || retry.automatic || (existing && existing.id !== retry.goalId))) {
+          throw new Error("原执行目标已完成、被清除或不可用，请检查会话。");
+        } else if (typeof goals?.get === "function" && typeof goals.create === "function") {
           if (existing !== undefined && existing.phase !== "complete" && typeof existing.id === "string" && typeof existing.revision === "number" && typeof goals.clear === "function") {
             goals.clear(agent, { id: existing.id, revision: existing.revision });
           }
@@ -279,6 +315,7 @@ export function createDshExecutionBackend(options: DshExecutionBackendOptions): 
       })();
       return {
         sessionId: agent.id,
+        goalId: goal?.id,
         model,
         completion,
         cancel: () => {
@@ -302,6 +339,7 @@ export function createDshExecutionBackend(options: DshExecutionBackendOptions): 
       let cancelled = false;
       return {
         sessionId,
+        goalId: goal?.id,
         completion: (async () => {
           const outcome = goal && goals ? await waitForGoalCompletion(agent, goals, {
             goalId: goal.id, pollMs: options.goalPollMs, idleGraceMs: options.goalIdleGraceMs, cancelled: () => cancelled,

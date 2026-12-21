@@ -30,6 +30,74 @@ async function setup(t) {
 }
 const newTask = async (service, title = "retry task") => (await service.dispatch("task.create", { title, status: "todo" })).data;
 
+test("ECONNRESET retries rearm one DSH goal across restart, desktop restore and manual retry", async (t) => {
+  const service = await setup(t);
+  const task = await newTask(service);
+  const timers = [], events = [], refs = [];
+  let goal, created = 0, restored = 0, opened = false;
+  const agent = {
+    id: "execution-session", status: "idle",
+    session: { get seq() { return events.length; }, readEvents: async (from) => events.slice(from) },
+    followup() { assert.fail("the Goal driver alone dispatches each round"); },
+    async whenIdle() {
+      if (goal?.activation !== "armed") return;
+      const done = ++goal.roundsStarted === 4;
+      goal.activation = "disarmed";
+      if (done) goal.phase = "complete";
+      const reason = done ? { kind: "completed" } : { kind: "error", error: { code: "NETWORK", message: "ECONNRESET: Client network socket disconnected before secure TLS connection was established" } };
+      events.push({ type: "turn/end", data: { reason } });
+    },
+  };
+  const backend = createDshExecutionBackend({
+    agents: {
+      get: () => opened ? agent : undefined,
+      async create() { created++; return { agent }; },
+      async resume() { restored++; return { agent }; },
+    },
+    getService: (key) => key === "agentDefaultModel" ? { currentSelection: () => ({ provider: "host", model: "test" }) } : undefined,
+    goals: {
+      get: () => goal && { ...goal },
+      clear() { assert.fail("do not clear the pending goal"); },
+      create(_, request) {
+        assert.equal(goal, undefined);
+        goal = { ...request, id: "goal-original", revision: 1, phase: "active", activation: "armed", roundsStarted: 0 };
+        return { ...goal };
+      },
+      resume(owner, ref) {
+        assert.equal(owner, agent);
+        refs.push(ref);
+        goal = { ...goal, revision: goal.revision + 1, activation: "armed" };
+        return { ...goal };
+      },
+    },
+  });
+  const makeEngine = () => new ExecutionEngine({ service, backend, retryPolicy: DEFAULT_RETRY_POLICY,
+    scheduleTimer: (fn) => { timers.push(fn); return () => {}; } });
+  const latest = () => service.snapshot().tasks[0].executions.at(-1);
+  service.executionEngine = makeEngine();
+  await service.dispatch("execution.start", { id: task.id });
+  await service.executionEngine.waitForIdle();
+  assert.equal(latest().errorCategory, "transient");
+  service.executionEngine.dispose();
+  timers.length = 0;
+  const engine = service.executionEngine = makeEngine();
+  assert.equal(engine.schedulePendingRetries(), 1);
+  timers.shift()();
+  await until(() => service.snapshot().tasks[0].executions.length === 2);
+  await engine.waitForIdle();
+  assert.equal(latest().errorCategory, "transient");
+  opened = true;
+  await service.dispatch("execution.retry", { executionId: latest().id });
+  await engine.waitForIdle();
+  await service.dispatch("task.retry_continue", { id: task.id, ifVersion: service.snapshot().tasks[0].version });
+  await engine.waitForIdle();
+  assert.equal(created, 1);
+  assert.equal(restored, 1);
+  assert.deepEqual(refs, [1, 2, 3].map((revision) => ({ id: "goal-original", revision })));
+  assert.ok(service.snapshot().tasks[0].executions.every((run) => run.goalId === goal.id && run.sessionId === agent.id));
+  assert.equal(service.snapshot().tasks[0].status, "in_review");
+});
+
 test("automatic retry after restart, manual retry and budget reset share one execution session", async (t) => {
   const service = await setup(t);
   const task = await newTask(service);

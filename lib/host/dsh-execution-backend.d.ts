@@ -57,6 +57,7 @@ export interface DshGoalViewLike {
     id?: string;
     revision?: number;
     phase?: "active" | "paused" | "blocked" | "complete" | string;
+    objective?: string;
     activation?: "armed" | "disarmed";
     roundsStarted?: number;
     maxGoalRounds?: number;
@@ -71,6 +72,10 @@ export interface DshGoalsLike {
         maxGoalRounds?: number;
     }): DshGoalViewLike;
     get?(agent: DshAgentLike): DshGoalViewLike | undefined;
+    resume?(agent: DshAgentLike, ref: {
+        id: string;
+        revision: number;
+    }): DshGoalViewLike;
     clear?(agent: DshAgentLike, ref: {
         id: string;
         revision: number;
