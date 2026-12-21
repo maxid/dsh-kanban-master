@@ -10,7 +10,7 @@ window.__ModuleLoader__.load({
     const PANEL_ID = "dsh-kanban-master";
     const STATUSES = ["backlog", "todo", "in_progress", "in_review", "done"];
     const STATUS_LABEL = { backlog: "待规划", todo: "待办", in_progress: "进行中", in_review: "待验收", done: "已完成", canceled: "已取消", archived: "已归档" };
-    const PRIORITY_LABEL = { P0: "P0 · 紧急", P1: "P1", P2: "P2", P3: "P3" };
+    const PRIORITY_LABEL = { P0: "P0", P1: "P1", P2: "P2", P3: "P3" };
     const TRANSITIONS = {
       backlog: ["todo", "canceled"], todo: ["in_progress", "backlog", "canceled"],
       in_progress: ["in_review", "todo", "canceled"], in_review: ["in_progress", "todo", "done", "canceled", "archived"],
@@ -26,7 +26,7 @@ window.__ModuleLoader__.load({
       "任务看板": "Task board", "DSH KANBAN MASTER · 统一任务中心": "DSH KANBAN MASTER · UNIFIED TASK CENTER",
       "来自 DSH 会话的证据、可认领的执行与人工验收，归在一本账上。": "Evidence from DSH sessions, claimable executions and human acceptance on one ledger.",
       "待规划": "Backlog", "待办": "Todo", "进行中": "In progress", "待验收": "In review", "已完成": "Done", "已取消": "Canceled", "已归档": "Archived",
-      "P0 · 紧急": "P0 · Urgent", "看板": "Board", "待处理": "Inbox", "项目": "Projects", "列表": "List", "层级": "Hierarchy",
+      "看板": "Board", "待处理": "Inbox", "项目": "Projects", "列表": "List", "层级": "Hierarchy",
       "时间线": "Timeline", "日程": "Schedule", "产出": "Outputs", "维护": "Maintenance", "未命名任务": "Untitled task",
       "任务详情": "Task details", "验收通过": "Accept", "退回修改": "Send back", "立即执行": "Run now", "停止": "Stop", "重试": "Retry", "续跑": "Resume", "释放认领": "Release claim", "继续并重置预算": "Continue & reset budget",
       "搜索标题、ID 或描述": "Search title, ID or description", "全部工作区": "All workspaces", "只看 blocked": "Blocked only", "最近更新": "Recently updated", "优先级": "Priority", "标题": "Title",
@@ -78,7 +78,7 @@ window.__ModuleLoader__.load({
     .km-card[data-priority="P2"] { border-left:3px solid var(--km-p2); }
     .km-card[data-priority="P3"] { border-left:3px solid var(--km-p3); }
     .km-card[data-blocked="true"] { background:color-mix(in srgb,var(--km-red) 7%, var(--km-panel)); }
-    .km-card h3 { margin:0 0 5px; font-size:13.5px; line-height:1.35; font-weight:600; color:var(--km-ink); }
+    .km-card h3 { margin:0 0 5px; font-size:13.5px; line-height:1.35; font-weight:400; color:var(--km-ink); }
     .km-card-line { margin:0 0 4px; font-size:11.5px; line-height:1.4; color:var(--km-ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .km-card-line-faint { color:var(--km-muted); }
     .km-card-line.km-warn { color:var(--km-gold); font-weight:600; }
@@ -108,7 +108,7 @@ window.__ModuleLoader__.load({
     .km-list { list-style:none; margin:0; padding:0; }
     .km-row { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:baseline; padding:9px 5px; border-bottom:1px solid var(--km-rule); border-radius:6px; cursor:pointer; }
     .km-row:hover { background:var(--km-hover); }
-    .km-row-title { font-weight:500; flex:1 1 240px; }
+    .km-row-title { font-weight:400; flex:1 1 240px; }
     .km-row small { font-size:11px; color:var(--km-muted); }
     .km-pager { display:flex; gap:10px; align-items:center; margin-top:12px; font-size:12px; }
     .km-btn { border:1px solid var(--km-border); background:var(--km-panel); color:inherit; padding:5px 10px; border-radius:7px; font:inherit; font-size:12px; cursor:pointer; }
@@ -116,19 +116,39 @@ window.__ModuleLoader__.load({
     .km-btn:disabled { opacity:.45; cursor:not-allowed; }
     .km-error { border:1px solid var(--km-red); border-radius:8px; padding:12px; margin:16px 0; color:var(--km-red); }
     .km-scrim { position:fixed; inset:0; background:rgba(0,0,0,.35); z-index:1000; display:flex; justify-content:flex-end; }
-    .km-drawer { width:min(720px,94vw); height:100%; overflow:auto; background:var(--km-paper); color:var(--km-ink); padding:20px 24px 50px; border-left:1px solid var(--km-rule); }
-    .km-drawer h2 { margin:4px 0 8px; font-size:22px; line-height:1.25; }
-    .km-drawer h3 { font-size:12px; color:var(--km-muted); letter-spacing:.02em; border-bottom:1px solid var(--km-rule); padding-bottom:4px; margin:20px 0 8px; }
+    .km-drawer { flex:0 0 auto; align-self:stretch; width:100%; max-width:100%; max-height:55%; min-height:180px; overflow-y:auto; overscroll-behavior:contain; background:var(--km-paper); color:var(--km-ink); padding:10px 14px 14px; margin-top:6px; border:1px solid var(--km-border); border-radius:12px; box-shadow:0 -4px 18px rgba(0,0,0,.12); scrollbar-width:thin; scrollbar-color:var(--km-border-strong) transparent; container:km-drawer / inline-size; }
+    .km-drawer[data-priority="P0"] { border-top:3px solid var(--km-p0); }
+    .km-drawer[data-priority="P1"] { border-top:3px solid var(--km-p1); }
+    .km-drawer[data-priority="P2"] { border-top:3px solid var(--km-p2); }
+    .km-drawer[data-priority="P3"] { border-top:3px solid var(--km-p3); }
+    .km-drawer::-webkit-scrollbar { width:10px; }
+    .km-drawer::-webkit-scrollbar-thumb { background:var(--km-border-strong); border-radius:999px; border:2px solid var(--km-paper); }
+    .km-drawer::-webkit-scrollbar-track { background:transparent; }
+    .km-drawer h2 { margin:0; font-size:17px; line-height:1.3; font-weight:400; overflow-wrap:anywhere; }
+    .km-drawer h3 { font-size:11px; color:var(--km-muted); letter-spacing:.04em; text-transform:uppercase; border-bottom:1px solid var(--km-rule); padding-bottom:4px; margin:0 0 6px; }
     .km-drawer small { color:var(--km-faint); }
-    .km-drawer p { white-space:pre-wrap; line-height:1.55; }
-    .km-drawer-top { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
-    .km-drawer-top > div:first-child { min-width:0; flex:1 1 auto; }
+    .km-drawer p { white-space:pre-wrap; line-height:1.5; margin:4px 0; }
+    .km-drawer-head { display:flex; align-items:flex-start; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
+    .km-drawer-titlewrap { flex:1 1 260px; min-width:0; display:flex; flex-direction:column; gap:6px; }
+    .km-drawer-titlebar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .km-drawer-sub { font-size:11px; color:var(--km-faint); font-variant-numeric:tabular-nums; }
+    .km-drawer-top { display:flex; align-items:center; gap:6px; flex:0 0 auto; max-width:100%; flex-wrap:wrap; margin:0; }
     .km-drawer-top > .km-btn { flex:0 0 auto; white-space:nowrap; }
-    .km-drawer h2 { overflow-wrap:anywhere; }
     .km-drawer, .km-drawer * { min-width:0; }
     .km-drawer p, .km-drawer li, .km-drawer h2, .km-drawer h3, .km-drawer small, .km-drawer span, .km-drawer a { overflow-wrap:anywhere; word-break:break-word; }
-    .km-drawer ul { max-width:100%; padding-left:20px; }
+    .km-drawer ul { max-width:100%; padding-left:18px; margin:4px 0; }
     .km-drawer textarea, .km-drawer input, .km-drawer select { max-width:100%; }
+    .km-status-pill { font-weight:600; }
+    .km-status-pill[data-status-pill="backlog"], .km-status-pill[data-status-pill="canceled"], .km-status-pill[data-status-pill="archived"] { background:rgba(128,128,128,.16); color:var(--km-muted); }
+    .km-status-pill[data-status-pill="todo"] { color:var(--km-p2); background:color-mix(in srgb,var(--km-p2) 14%,transparent); }
+    .km-status-pill[data-status-pill="in_progress"] { color:var(--km-p1); background:color-mix(in srgb,var(--km-p1) 15%,transparent); }
+    .km-status-pill[data-status-pill="in_review"] { color:#8e4ec6; background:rgba(142,78,198,.15); }
+    .km-status-pill[data-status-pill="done"] { color:var(--km-p3); background:color-mix(in srgb,var(--km-p3) 14%,transparent); }
+    .km-drawer-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:0 0 8px; border-bottom:1px solid var(--km-rule); margin-bottom:8px; }
+    .km-drawer-actions .km-btn { padding:3px 10px; border-radius:999px; font-size:11.5px; }
+    .km-drawer-actions .km-actions { gap:6px; }
+    .km-acceptance-panel { border:1px solid color-mix(in srgb,var(--km-gold) 45%,var(--km-border)); border-radius:9px; padding:8px 11px; margin:0 0 8px; background:color-mix(in srgb,var(--km-gold) 7%,transparent); }
+    .km-acceptance-panel p { margin:0 0 4px; }
     .km-actions { display:flex; flex-wrap:wrap; gap:6px; }
     .km-detail-meta { display:flex; flex-wrap:wrap; gap:6px 12px; font-size:12px; color:var(--km-muted); }
     .km-toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:var(--dsw-alias-bg-overlay,var(--km-ink)); color:var(--dsw-alias-label-primary,var(--km-paper)); border:1px solid var(--km-border); border-radius:8px; padding:8px 14px; z-index:1200; max-width:min(620px,90vw); font-size:12.5px; }
@@ -168,18 +188,23 @@ window.__ModuleLoader__.load({
     .km-chip.km-session-link { border:1px solid color-mix(in srgb,var(--km-teal) 35%,transparent); background:color-mix(in srgb,var(--km-teal) 10%,transparent); color:var(--km-teal); cursor:pointer; font:inherit; font-size:11px; line-height:1.35; }
     .km-chip.km-session-link:hover { background:color-mix(in srgb,var(--km-teal) 20%,transparent); }
     .km-btn.km-action-primary { font-weight:600; }
-    .km-detail-columns { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(260px,.85fr); gap:0 26px; align-items:start; }
-    .km-detail-main, .km-detail-side { min-width:0; }
-    .km-detail-side > section[data-section] { background:var(--km-inset); border-radius:8px; padding:8px 10px; margin:10px 0 0; }
-    .km-detail-side > section[data-section] h3 { margin-top:0; }
-    .km-drawer { max-height:calc(100vh - 40px); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--km-border-strong) transparent; }
-    .km-drawer::-webkit-scrollbar { width:10px; }
-    .km-drawer::-webkit-scrollbar-thumb { background:var(--km-border-strong); border-radius:999px; border:2px solid var(--km-paper); }
-    .km-drawer::-webkit-scrollbar-track { background:transparent; }
-    .km-scrim { justify-content:center; align-items:flex-start; padding:20px 18px; overflow:auto; }
-    .km-drawer { width:min(1100px,100%); height:auto; padding:22px 26px 28px; border:1px solid var(--km-border); border-radius:14px; box-shadow:0 20px 60px rgba(0,0,0,.25); }
-    @media (max-width: 860px) { .km-detail-columns { grid-template-columns:minmax(0,1fr); gap:0; } .km-form-grid { grid-template-columns:minmax(0,1fr); } }
-    @media (max-width: 760px) { .km-root { padding:16px 12px 45px; } .km-board { grid-template-columns:repeat(5, minmax(82vw, 1fr)); scroll-snap-type:x mandatory; } .km-column { scroll-snap-align:start; } .km-tabs { gap:0 12px; } .km-tabs .km-tab { font-size:12px; } .km-drawer { width:100%; padding:16px; } .km-detail-columns { grid-template-columns:minmax(0,1fr); gap:0; } .km-form-grid { grid-template-columns:minmax(0,1fr); } .km-scrim { padding:10px 8px; } }
+    .km-detail-body { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:10px 14px; align-items:start; }
+    .km-detail-main, .km-detail-side { min-width:0; display:flex; flex-direction:column; gap:10px; }
+    .km-detail-body section[data-section] { background:var(--km-panel); border:1px solid var(--km-border); border-radius:9px; padding:8px 11px 9px; }
+    .km-detail-body [data-section="report"] { margin-top:6px; border-top:1px dashed var(--km-rule); padding-top:6px; }
+    .km-comment-form { display:flex; gap:8px; align-items:flex-end; }
+    .km-comment-form textarea { flex:1 1 auto; min-height:44px; }
+    @container km-drawer (max-width: 760px) {
+      .km-detail-body { grid-template-columns:minmax(0,1fr); }
+    }
+    @container km-drawer (max-width: 520px) {
+      .km-drawer-top { width:100%; justify-content:flex-end; }
+      .km-comment-form { flex-direction:column; align-items:stretch; }
+      .km-comment-form button { align-self:flex-end; }
+    }
+    @media (max-width: 860px) { .km-detail-body { grid-template-columns:minmax(0,1fr); } .km-form-grid { grid-template-columns:minmax(0,1fr); } }
+    @media (max-width: 760px) { .km-root { padding:16px 12px 45px; } .km-board { grid-template-columns:repeat(5, minmax(82vw, 1fr)); scroll-snap-type:x mandatory; } .km-column { scroll-snap-align:start; } .km-tabs { gap:0 12px; } .km-tabs .km-tab { font-size:12px; } .km-drawer { padding:10px; max-height:60%; } .km-form-grid { grid-template-columns:minmax(0,1fr); } .km-scrim { padding:10px 8px; } }
+    .km-root.km-embedded .km-drawer { max-height:420px; }
     @media (prefers-reduced-motion: reduce) { .km-card, .km-card:hover { transition:none; transform:none; } }
     @media (prefers-color-scheme: dark) { .km-root { --km-ink:var(--dsw-alias-label-primary,#e6e8eb); --km-paper:var(--dsw-alias-bg-base,#17181b); --km-panel:var(--dsw-alias-bg-layer-1,#23252b); --km-rule:var(--dsw-alias-border-l1,#3b3d45); --km-muted:var(--dsw-alias-label-secondary,#9aa0a6); --km-border:var(--dsw-alias-border-l1,#3b3d45); --km-border-strong:var(--dsw-alias-border-l2,#50535d); --km-inset:var(--dsw-bg-inset,rgba(128,128,128,.12)); --km-hover:var(--dsw-bg-hover,rgba(128,128,128,.18)); color-scheme:dark; --km-p0:#ff6b6f; --km-p1:#ffa63d; --km-p2:#6b9bff; --km-p3:#45c98a; } }
     /* INT-324 compact full-height board */
@@ -203,14 +228,18 @@ window.__ModuleLoader__.load({
     .km-cards::-webkit-scrollbar-thumb { background:var(--km-border-strong); border-radius:999px; }
     .km-root.km-embedded { height:auto; max-height:none; display:block; overflow:visible; }
     .km-error { overflow-y:auto; }
-    .km-ws-group { margin-bottom:8px; }
-    .km-ws-group + .km-ws-group { border-top:1px dashed var(--km-border); padding-top:6px; }
-    .km-grouphead { display:flex; align-items:center; gap:5px; width:100%; border:0; background:transparent; color:var(--km-muted); font:inherit; font-size:11.5px; font-weight:600; padding:2px 2px 5px; cursor:pointer; text-align:left; }
+    .km-ws-group { display:flex; flex-direction:column; gap:6px; }
+    .km-ws-group + .km-ws-group { margin-top:6px; padding-top:6px; border-top:1px dashed var(--km-border); }
+    .km-grouphead { display:flex; align-items:center; gap:5px; width:100%; box-sizing:border-box; border:0; color:var(--km-muted); font:inherit; font-size:11.5px; font-weight:600; padding:3px 6px; border-radius:6px; cursor:pointer; text-align:left; position:sticky; top:0; z-index:2; user-select:none;
+      background:linear-gradient(var(--km-hover),var(--km-hover)), linear-gradient(var(--km-inset),var(--km-inset)), var(--km-paper); }
     .km-grouphead:hover { color:var(--km-ink); }
-    .km-groupchev { flex:0 0 12px; font-size:10px; }
-    .km-groupname { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .km-groupcount { margin-left:auto; font-size:11px; font-weight:400; color:var(--km-muted); font-variant-numeric:tabular-nums; }
-    .km-groupitems { display:flex; flex-direction:column; }
+    .km-groupchev { flex-shrink:0; }
+    .km-grouphead[aria-expanded="true"] .km-groupchev { transform:rotate(90deg); }
+    .km-groupicon { display:inline-flex; align-items:center; justify-content:center; opacity:.8; line-height:1; }
+    .km-groupname { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .km-groupcount { font-size:10px; font-weight:500; padding:0.5px 5px; border-radius:10px; background:var(--km-inset); color:var(--km-muted); font-variant-numeric:tabular-nums; }
+    .km-groupitems { display:flex; flex-direction:column; gap:8px; }
+    .km-groupitems .km-card { margin:0; }
     .km-list-group-title { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--km-muted); margin:12px 0 4px; }
     `;
 
@@ -344,12 +373,25 @@ window.__ModuleLoader__.load({
       const [rejectReason, setRejectReason] = useState("");
       const [actionHint, setActionHint] = useState("");
       const closeRef = useRef(null);
+      const drawerRef = useRef(null);
       useEffect(() => { setNote(""); setConfirmUnchecked(false); setRejectReason(""); setActionHint(""); }, [task.id]);
       useEffect(() => { if (closeRef.current) closeRef.current.focus(); }, [task.id]);
       useEffect(() => {
         const onKey = (event) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
+      }, [onClose]);
+      useEffect(() => {
+        const onPointerDown = (event) => {
+          const panel = drawerRef.current;
+          if (!panel) return;
+          const target = event.target;
+          if (!(target instanceof Element) || panel.contains(target)) return;
+          if (target.closest(".km-card, .km-row, .km-scrim, .km-toast")) return;
+          onClose();
+        };
+        document.addEventListener("pointerdown", onPointerDown);
+        return () => document.removeEventListener("pointerdown", onPointerDown);
       }, [onClose]);
       if (!task) return null;
       const transitions = (TRANSITIONS[task.status] || []).filter((to) => to !== "done");
@@ -379,7 +421,6 @@ window.__ModuleLoader__.load({
       const list = (items, render) => h("ul", null, items.map(render));
       const chip = (key, text, tone) => h("span", { key, className: `km-chip${tone ? ` ${tone}` : ""}` }, text);
       const metaChips = [
-        chip("status", statusLabel(task.status), task.status === "in_review" ? "km-gold" : undefined),
         chip("priority", priorityLabel(task.priority), `km-prio-${task.priority || "P3"}`),
         chip("version", `v${task.version}`),
         task.workspaceId ? chip("workspace", task.workspaceId) : null,
@@ -393,23 +434,18 @@ window.__ModuleLoader__.load({
         ...(task.tags || []).map((tag) => chip(`tag-${tag}`, `#${tag}`)),
       ].filter(Boolean);
 
-      return h("div", { className: "km-scrim", onMouseDown: (event) => { if (event.target === event.currentTarget) onClose(); } },
-        h("aside", { className: "km-drawer", role: "dialog", "aria-modal": "true", "aria-label": "任务详情",
-          onKeyDown: (event) => {
-            if (event.key !== "Tab") return;
-            const focusables = Array.from(event.currentTarget.querySelectorAll('button,input,textarea,select,a[href]')).filter((el) => !el.disabled && el.offsetParent !== null);
-            if (focusables.length === 0) return;
-            const first = focusables[0], last = focusables[focusables.length - 1];
-            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-            else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-          } },
+      return h("aside", { ref: drawerRef, className: "km-drawer", "data-surface": "bottom-drawer", "data-priority": task.priority || "P3", "data-status": task.status, role: "region", "aria-label": "任务详情" },
+        h("div", { className: "km-drawer-head" },
+          h("div", { className: "km-drawer-titlewrap" },
+            h("div", { className: "km-drawer-titlebar" },
+              h("h2", null, task.title || "未命名任务"),
+              h("span", { className: "km-chip km-status-pill", "data-status-pill": task.status }, statusLabel(task.status))),
+            h("div", { className: "km-detail-meta" }, metaChips),
+            h("div", { className: "km-drawer-sub" }, `更新 ${fmtTime(task.updatedAt)} · TASK ${task.id}`)),
           h("div", { className: "km-drawer-top" },
-            h("div", null, h("div", { className: "km-kicker" }, `TASK · ${task.id}`), h("h2", null, task.title || "未命名任务")),
-            h("div", { className: "km-actions" },
-              h("button", { type: "button", className: "km-btn", "data-action": "edit-task", disabled: busy, onClick: () => onEdit && onEdit(task) }, "编辑任务"),
-              h("button", { type: "button", className: "km-btn km-drawer-close", ref: closeRef, onClick: onClose, "aria-label": "关闭任务详情" }, "关闭"))),
-          h("div", { className: "km-detail-meta" }, metaChips),
-          h("div", { className: "km-actions", style: { marginTop: "14px" } },
+            h("button", { type: "button", className: "km-btn", "data-action": "edit-task", disabled: busy, onClick: () => onEdit && onEdit(task) }, "编辑任务"),
+            h("button", { type: "button", className: "km-btn km-drawer-close", ref: closeRef, onClick: onClose, "aria-label": "关闭任务详情" }, "关闭"))),
+        h("div", { className: "km-drawer-actions", "data-section": "workflow-actions" },
             transitions.map((to) => h("button", { key: to, type: "button", className: "km-btn km-move", disabled: busy || task.trashedAt !== undefined,
               onClick: () => onMove(task, to) }, `移至 ${statusLabel(to)}`)),
             task.trashedAt !== undefined ? h("span", { className: "km-inline" }, "该任务在回收站，只读查看。") : null,
@@ -426,7 +462,7 @@ window.__ModuleLoader__.load({
               const canResume = latest !== undefined && latest.outcome === "succeeded" && active === undefined;
               const canRelease = task.status === "in_progress" && task.claimedBy !== undefined;
               if (!canStart && !canStop && !canContinue && !canRetry && !canResume && !canRelease) return null;
-              return h("span", { className: "km-actions", "data-section": "execution-actions", style: { marginLeft: "10px" } },
+              return h("span", { className: "km-actions", "data-section": "execution-actions" },
                 canStart ? h("button", { type: "button", className: "km-btn km-btn-primary km-action-primary", "data-action": "execution-start", disabled: busy, onClick: () => onExecution(task, "start") }, "立即执行") : null,
                 canStop ? h("button", { type: "button", className: "km-btn", "data-action": "execution-stop", disabled: busy, onClick: () => onExecution(task, "stop", active.id) }, "停止") : null,
                 canContinue ? h("button", { type: "button", className: "km-btn km-btn-primary km-action-primary", "data-action": "retry-continue", disabled: busy, onClick: () => onRetryContinue(task) }, "继续并重置预算") : null,
@@ -434,7 +470,7 @@ window.__ModuleLoader__.load({
                 canResume ? h("button", { type: "button", className: "km-btn km-btn-primary km-action-primary", "data-action": "execution-resume", disabled: busy, onClick: () => onExecution(task, "resume", latest.id) }, "续跑") : null,
                 canRelease ? h("button", { type: "button", className: "km-btn", "data-action": "release", disabled: busy, onClick: () => onRelease(task) }, "释放认领") : null);
             })()),
-          task.status === "in_review" ? h("div", { className: "km-acceptance-panel", "data-section": "acceptance-actions", style: { marginTop: "12px" } },
+        task.status === "in_review" ? h("div", { className: "km-acceptance-panel", "data-section": "acceptance-actions" },
             unchecked > 0 ? h(React.Fragment, null,
               h("p", { role: "note" }, `还有 ${unchecked} 项验收清单未勾选。`),
               h("label", { className: "km-toggle" }, h("input", { type: "checkbox", checked: confirmUnchecked, disabled: busy, "aria-label": "未勾完也确认验收", onChange: (event) => setConfirmUnchecked(event.target.checked) }), "未勾完也确认验收")) : h("p", null, "验收清单已全部勾选。"),
@@ -451,7 +487,7 @@ window.__ModuleLoader__.load({
               } }, "退回修改")),
             h("input", { className: "km-select", style: { width: "100%", marginTop: "8px" }, "aria-label": "退回原因", placeholder: "退回原因（验收不通过时填写）", value: rejectReason, disabled: busy, maxLength: 4000, onChange: (event) => setRejectReason(event.target.value) }),
             actionHint ? h("p", { className: "km-error-detail", role: "alert", style: { color: "var(--km-red)" } }, actionHint) : null) : null,
-          h("div", { className: "km-detail-columns" },
+        h("div", { className: "km-detail-body" },
             h("div", { className: "km-detail-main" },
           section("overview", "目标与来源会话",
             h(React.Fragment, null,
@@ -473,7 +509,7 @@ window.__ModuleLoader__.load({
                 latestReport.risk ? h("p", null, `剩余风险：${latestReport.risk}`) : null) : null) : h("p", null, "尚无验收条件或 checklist。")),
           section("timeline", "评论与历史", timeline.length ? list(timeline, (item) => item) : h("p", null, "暂无评论或历史。")),
           section("comment", "添加评论",
-            h("form", { onSubmit: async (event) => {
+            h("form", { className: "km-comment-form", onSubmit: async (event) => {
               event.preventDefault();
               if (!note.trim() || sending) return;
               setSending(true);
@@ -481,7 +517,7 @@ window.__ModuleLoader__.load({
               if (ok) setNote("");
               setSending(false);
             } },
-              h("textarea", { className: "km-select", style: { width: "100%", minHeight: "68px" }, value: note, onChange: (event) => setNote(event.target.value), "aria-label": "评论内容", maxLength: 4000, placeholder: "写下补充或验收意见…" }),
+              h("textarea", { className: "km-select", value: note, onChange: (event) => setNote(event.target.value), "aria-label": "评论内容", maxLength: 4000, placeholder: "写下补充或验收意见…" }),
               h("button", { type: "submit", className: "km-btn", disabled: sending || !note.trim() || task.trashedAt !== undefined }, sending ? "添加中…" : "添加评论"))),
             ),
             h("div", { className: "km-detail-side" },
@@ -514,7 +550,7 @@ window.__ModuleLoader__.load({
               task.origin ? h("p", null, `来源：${task.origin} · 创建者：${task.createdBy && task.createdBy.kind ? task.createdBy.kind : "—"} · 更新者：${task.updatedBy && task.updatedBy.kind ? task.updatedBy.kind : "—"}`) : null,
               task.legacyRefs && task.legacyRefs.length ? h("p", null, `旧账本：${task.legacyRefs.map((ref) => `${ref.system}:${ref.id}`).join("、")}`) : null) : h("p", null, "无附加关系。")),
             ))
-          ));
+          );
     }
 
     function SettingsPanel({ ledger, busy, onSave }) {
@@ -1058,7 +1094,9 @@ window.__ModuleLoader__.load({
                 const collapsed = collapsedGroups.has(groupKey);
                 return h("section", { key: wsId || "none", className: "km-ws-group", "data-workspace-id": wsId },
                   h("button", { type: "button", className: "km-grouphead", "data-group-key": groupKey, "aria-expanded": collapsed ? "false" : "true", onClick: () => toggleWorkspaceGroup(groupKey) },
-                    h("span", { className: "km-groupchev", "aria-hidden": "true" }, collapsed ? "▸" : "▾"),
+                    h("svg", { className: "km-groupchev", viewBox: "0 0 16 16", width: 12, height: 12, fill: "none", stroke: "currentColor", strokeWidth: 1.5, "aria-hidden": "true" }, h("path", { d: "m5 3 5 5-5 5" })),
+                    h("span", { className: "km-groupicon", "aria-hidden": "true" },
+                      h("svg", { viewBox: "0 0 16 16", width: 12, height: 12, fill: "none", stroke: "currentColor", strokeWidth: 1.3, strokeLinecap: "round", strokeLinejoin: "round" }, h("path", { d: "M1.5 3.5a1 1 0 0 1 1-1h3.5a1 1 0 0 1 .8.4L8 4.5h5.5a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-8z" }))),
                     h("span", { className: "km-groupname" }, workspaceName(wsId) || "未分配"),
                     h("span", { className: "km-groupcount" }, String(items.length))),
                   collapsed ? null : h("div", { className: "km-groupitems" }, items.map(cardFor)));

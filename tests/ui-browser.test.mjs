@@ -269,7 +269,9 @@ test("Chrome: detail drawer covers observation & execution tasks, checklist/comm
   assert.ok(box.width <= 391, `drawer fits 390 viewport: ${box.width}`);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "narrow layout does not overflow");
 
-  for (let i = 0; i < 6; i += 1) { await page.keyboard.press("Tab"); assert.equal(await page.evaluate(() => !!document.activeElement.closest(".km-drawer")), true); }
+  assert.equal(await page.locator(".km-drawer").getAttribute("role"), "region");
+  assert.equal(await page.locator(".km-drawer").getAttribute("aria-modal"), null, "bottom drawer is not a modal dialog");
+  assert.equal(await page.locator(".km-scrim").count(), 0, "bottom drawer renders no modal scrim");
 
   await page.getByRole("checkbox", { name: "验收项：Check it" }).click();
   await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-review").version === 2, "checklist did not bump version to 2");
@@ -869,15 +871,17 @@ test("Chrome: task cards and detail text use distinct primary/secondary/faint co
     weight: getComputedStyle(el.querySelector("h3")).fontWeight,
   }));
   assert.ok(new Set([cardColors.title, cardColors.meta, cardColors.time]).size >= 3, "card has 3 distinct text color depths: " + JSON.stringify(cardColors));
-  assert.ok(Number(cardColors.weight) >= 600);
+  assert.ok(Number(cardColors.weight) < 600, "task card title is not bold: " + JSON.stringify(cardColors));
   await page.goto(fixture.base + "/?task=t-ui-review", { waitUntil: "domcontentloaded" });
   await page.locator(".km-drawer").waitFor();
   const detail = await page.locator(".km-drawer").evaluate((el) => ({
     title: getComputedStyle(el.querySelector("h2")).color,
+    titleWeight: getComputedStyle(el.querySelector("h2")).fontWeight,
     section: getComputedStyle(el.querySelector("h3")).color,
     body: getComputedStyle(el.querySelector("p")).color,
     small: getComputedStyle(el.querySelector("small")).color,
   }));
+  assert.ok(Number(detail.titleWeight) < 600, "detail task title is not bold: " + JSON.stringify(detail));
   assert.notEqual(detail.title, detail.section, "detail title vs section heading colors differ: " + JSON.stringify(detail));
   assert.notEqual(detail.body, detail.small, "detail body vs metadata colors differ: " + JSON.stringify(detail));
 });
@@ -1001,7 +1005,7 @@ test("Chrome: every priority level gets its own bright chip color and card edge"
       const chip = card.querySelector(".km-card-meta .km-chip");
       const chipStyle = getComputedStyle(chip);
       const cardStyle = getComputedStyle(card);
-      out[prio] = { color: chipStyle.color, background: chipStyle.backgroundColor, borderColor: cardStyle.borderLeftColor, borderWidth: cardStyle.borderLeftWidth };
+      out[prio] = { text: chip.textContent.trim(), color: chipStyle.color, background: chipStyle.backgroundColor, borderColor: cardStyle.borderLeftColor, borderWidth: cardStyle.borderLeftWidth };
     }
     return out;
   });
@@ -1009,6 +1013,7 @@ test("Chrome: every priority level gets its own bright chip color and card edge"
   assert.equal(new Set(Object.values(info).map((row) => row.color)).size, 4, "all four priority chip colors must differ");
   assert.equal(new Set(Object.values(info).map((row) => row.background)).size, 4, "all four priority chip backgrounds must differ");
   for (const prio of ["P0", "P1", "P2", "P3"]) {
+    assert.equal(info[prio].text, prio, `${prio} chip must show only the plain priority code`);
     assert.equal(info[prio].borderWidth, "3px", `${prio} card edge must be visible`);
     assert.equal(info[prio].borderColor, info[prio].color, `${prio} card edge matches its chip color`);
   }
@@ -1113,4 +1118,179 @@ test("Chrome: task cards show only lane-specific information and quick review ac
   // Quick reject opens the detail drawer (a reason is required there).
   await delta.locator('[data-action="card-reject"]').click();
   await page.locator(".km-drawer").waitFor();
+});
+
+test("Chrome: task detail is a non-modal bottom drawer docked under the board", async (t) => {
+  const fixture = await startFixture(t, [{ id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" }]);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-card").first().waitFor();
+  await page.locator('.km-card[data-task-id="t-ui-review"]').click();
+  const drawer = page.locator(".km-drawer");
+  await drawer.waitFor();
+  const geometry = await page.evaluate(() => {
+    const drawer = document.querySelector(".km-drawer");
+    const board = document.querySelector(".km-board");
+    const root = document.querySelector(".km-root");
+    const drawerRect = drawer.getBoundingClientRect();
+    const boardRect = board.getBoundingClientRect();
+    const rootRect = root.getBoundingClientRect();
+    const style = getComputedStyle(drawer);
+    return {
+      drawerTop: drawerRect.top, drawerBottom: drawerRect.bottom, drawerLeft: drawerRect.left, drawerRight: drawerRect.right,
+      boardTop: boardRect.top, boardBottom: boardRect.bottom,
+      rootLeft: rootRect.left, rootRight: rootRect.right, vh: window.innerHeight,
+      position: style.position, role: drawer.getAttribute("role"), ariaModal: drawer.getAttribute("aria-modal"),
+      scrims: document.querySelectorAll(".km-scrim").length, overflowY: style.overflowY,
+    };
+  });
+  assert.equal(geometry.position, "static", "detail is an in-flow panel, not a fixed overlay: " + JSON.stringify(geometry));
+  assert.equal(geometry.scrims, 0, "detail drawer must not render a modal scrim");
+  assert.equal(geometry.role, "region");
+  assert.equal(geometry.ariaModal, null);
+  assert.ok(geometry.drawerTop >= geometry.boardBottom - 1, "drawer sits below the board: " + JSON.stringify(geometry));
+  assert.ok(geometry.drawerBottom <= geometry.vh + 1, "drawer stays inside the viewport: " + JSON.stringify(geometry));
+  assert.ok(geometry.boardTop < geometry.boardBottom, "board keeps its space above the drawer");
+  assert.ok(geometry.drawerRight - geometry.drawerLeft > (geometry.rootRight - geometry.rootLeft) * 0.9, "drawer spans the board width: " + JSON.stringify(geometry));
+  assert.equal(geometry.overflowY, "auto");
+  assert.ok(await drawer.locator(".km-drawer-head .km-drawer-close").count(), "close button lives in the drawer header");
+  // Clicking a card switches the selected task directly.
+  await page.locator('.km-card[data-task-id="t-ui-backlog"]').click();
+  await page.waitForFunction(() => /Alpha blocked task/.test(document.querySelector(".km-drawer h2")?.textContent || ""));
+  // Resizing the window resizes the drawer with it.
+  await page.setViewportSize({ width: 900, height: 700 });
+  const resized = await page.evaluate(() => {
+    const rect = document.querySelector(".km-drawer").getBoundingClientRect();
+    return { width: rect.width, right: rect.right, vw: window.innerWidth };
+  });
+  assert.ok(resized.width > resized.vw * 0.85, "drawer follows viewport resize: " + JSON.stringify(resized));
+  assert.ok(resized.right <= resized.vw + 1, "resized drawer stays inside the viewport: " + JSON.stringify(resized));
+  // Clicking outside dismisses the drawer.
+  await page.locator(".km-title").click();
+  await drawer.waitFor({ state: "detached" });
+});
+
+test("Chrome: bottom drawer width and columns adapt to a narrow container (embedded side pane)", async (t) => {
+  const fixture = await startFixture(t, [{ id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" }]);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-card").first().waitFor();
+  await page.evaluate(() => {
+    window.__kmRenderEntry("sidebar.right.pane.tab");
+    const host = document.getElementById("km-extra-sidebar-right-pane-tab");
+    host.style.cssText = "position:fixed;left:0;top:0;width:420px;height:800px;background:#fff;z-index:9999;";
+  });
+  const pane = page.locator("#km-extra-sidebar-right-pane-tab");
+  await pane.locator(".km-column").first().waitFor();
+  await pane.locator('.km-card[data-task-id="t-ui-review"]').evaluate((el) => el.click());
+  await pane.locator(".km-drawer").waitFor();
+  const m = await pane.evaluate((host) => {
+    const drawer = host.querySelector(".km-drawer");
+    const root = host.querySelector(".km-root");
+    const body = host.querySelector(".km-detail-body");
+    const form = host.querySelector('section[data-section="comment"] form');
+    const hostRect = host.getBoundingClientRect();
+    const drawerRect = drawer.getBoundingClientRect();
+    const rootRect = root.getBoundingClientRect();
+    return {
+      hostW: hostRect.width, rootW: rootRect.width, drawerW: drawerRect.width, drawerRight: drawerRect.right, rootRight: rootRect.right,
+      drawerScrollW: drawer.scrollWidth, drawerClientW: drawer.clientWidth,
+      bodyCols: getComputedStyle(body).gridTemplateColumns,
+      formDirection: form ? getComputedStyle(form).flexDirection : null,
+    };
+  });
+  assert.ok(m.rootW <= m.hostW + 1, "embedded root fits its host: " + JSON.stringify(m));
+  assert.ok(m.drawerW >= m.rootW * 0.85, "drawer fills the container width instead of a fixed width: " + JSON.stringify(m));
+  assert.ok(m.drawerRight <= m.rootRight + 1, "drawer does not overflow the container: " + JSON.stringify(m));
+  assert.ok(m.drawerScrollW <= m.drawerClientW + 1, "drawer content does not overflow horizontally: " + JSON.stringify(m));
+  assert.equal(m.bodyCols.trim().split(/\s+/).length, 1, "detail columns stack in a narrow container: " + JSON.stringify(m));
+  assert.equal(m.formDirection, "column", "comment composer stacks in a narrow container: " + JSON.stringify(m));
+});
+
+test("Chrome: workspace group headers in columns match taskboard styling and icon sizes", async (t) => {
+  const fixture = await startFixture(t, [
+    { id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" },
+    { id: "ws-other", title: "Other Workspace", path: "/Users/demo/other" },
+  ]);
+  await fixture.service.store.mutate("group-style-seed", (draft) => {
+    for (const task of draft.tasks) if (task.id === "t-ui-todo" || task.id === "t-ui-search") task.workspaceId = "ws-other";
+  });
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-column").first().waitFor();
+  const styles = await page.evaluate(() => {
+    const column = document.querySelector('.km-column[data-status="todo"]');
+    const group = column.querySelector(".km-ws-group");
+    const head = group.querySelector(".km-grouphead");
+    const chevron = head.querySelector(".km-groupchev");
+    const folder = head.querySelector(".km-groupicon svg");
+    const count = head.querySelector(".km-groupcount");
+    const items = group.querySelector(".km-groupitems");
+    const card = items.querySelector(".km-card");
+    const headStyle = getComputedStyle(head);
+    const chevronRect = chevron.getBoundingClientRect();
+    const folderRect = folder.getBoundingClientRect();
+    return {
+      svgCount: head.querySelectorAll("svg").length,
+      chevronRect: { w: chevronRect.width, h: chevronRect.height },
+      folderRect: { w: folderRect.width, h: folderRect.height },
+      headDisplay: headStyle.display, headGap: headStyle.gap, headPadding: headStyle.padding,
+      headRadius: headStyle.borderRadius, headFontSize: headStyle.fontSize, headWeight: headStyle.fontWeight,
+      headPosition: headStyle.position, headTop: headStyle.top,
+      countFontSize: getComputedStyle(count).fontSize, countWeight: getComputedStyle(count).fontWeight,
+      countRadius: getComputedStyle(count).borderRadius, countPadding: getComputedStyle(count).padding,
+      groupDirection: getComputedStyle(group).flexDirection, groupGap: getComputedStyle(group).gap,
+      itemsGap: getComputedStyle(items).gap, cardMarginBottom: getComputedStyle(card).marginBottom,
+      chevronTransformCollapsed: getComputedStyle(chevron).transform,
+      expanded: head.getAttribute("aria-expanded"),
+    };
+  });
+  assert.equal(styles.svgCount, 2, "group header has chevron + folder icons");
+  assert.deepEqual(styles.chevronRect, { w: 12, h: 12 }, "chevron icon is 12x12 like taskboard");
+  assert.deepEqual(styles.folderRect, { w: 12, h: 12 }, "folder icon is 12x12 like taskboard");
+  assert.equal(styles.headDisplay, "flex");
+  assert.equal(styles.headGap, "5px");
+  assert.equal(styles.headPadding, "3px 6px");
+  assert.equal(styles.headRadius, "6px");
+  assert.equal(styles.headFontSize, "11.5px");
+  assert.equal(styles.headWeight, "600");
+  assert.equal(styles.headPosition, "sticky");
+  assert.equal(styles.headTop, "0px");
+  assert.equal(styles.countFontSize, "10px");
+  assert.equal(styles.countWeight, "500");
+  assert.equal(styles.countRadius, "10px");
+  assert.equal(styles.countPadding, "0.5px 5px");
+  assert.equal(styles.groupDirection, "column");
+  assert.equal(styles.groupGap, "6px");
+  assert.equal(styles.itemsGap, "8px");
+  assert.equal(styles.cardMarginBottom, "0px");
+  assert.equal(styles.expanded, "true");
+  assert.notEqual(styles.chevronTransformCollapsed, "none", "expanded chevron is rotated");
+  // Collapsing rotates the chevron back to a right-pointing arrow.
+  await page.locator('.km-column[data-status="todo"] .km-grouphead').first().click();
+  const collapsedTransform = await page.locator('.km-column[data-status="todo"] .km-grouphead').first().locator(".km-groupchev").evaluate((el) => getComputedStyle(el).transform);
+  assert.notEqual(collapsedTransform, styles.chevronTransformCollapsed, "collapsed chevron returns to the unrotated state");
+  await page.locator('.km-column[data-status="todo"] .km-grouphead').first().click();
+  // Sticky: the group header stays pinned at the top while the column scrolls.
+  const sticky = await page.evaluate(() => {
+    const cards = document.querySelector('.km-column[data-status="todo"] .km-cards');
+    cards.scrollTop = 180;
+    const head = cards.querySelector(".km-grouphead").getBoundingClientRect();
+    const view = cards.getBoundingClientRect();
+    return { scrollTop: cards.scrollTop, delta: Math.abs(head.top - view.top) };
+  });
+  assert.ok(sticky.scrollTop > 0, JSON.stringify(sticky));
+  assert.ok(sticky.delta <= 2, "group header stays pinned while scrolling: " + JSON.stringify(sticky));
 });

@@ -57,7 +57,7 @@
 ## 语言切换（INT-310 部分）
 
 - `client.js` 现在根据 `ledger.settings.unified.locale` 读取 `zh|en`；`uiLocale` + `tr()` + `I18N_EN` 字典。
-- 已翻译外壳：header title/kicker/subtitle、9 个 tab 名称、状态标签（Backlog/Todo/In progress/In review/Done/Canceled/Archived）、P0 紧急 label、搜索 placeholder、全部工作区、blocked 复选框、若干按钮。
+- 已翻译外壳：header title/kicker/subtitle、9 个 tab 名称、状态标签（Backlog/Todo/In progress/In review/Done/Canceled/Archived）、P0–P3 优先级标签、搜索 placeholder、全部工作区、blocked 复选框、若干按钮。
 - Chrome 新用例：`settings.update {locale:"en"}` 后刷新 → `.km-title` 为 Task board、`.km-tab` 首项 Board、todo/in_review 列头 Todo/In review；切回 zh 刷新恢复「任务看板」。
 - 仍未做：detail/字段标签/多数按钮/错误/长文案仍中文硬编码；无逐条硬编码漏检脚本。因此 INT-310 清单1仍未勾。
 
@@ -116,3 +116,20 @@
 - 选中单个 workspace 时保持平铺（不渲染 grouphead）。列表视图在全部工作区时也按 workspace 分组（`.km-list-group-title` + `.km-ws-group`），单工作区时平铺。
 - 文字层级：新增 `--km-faint: color-mix(in srgb,var(--km-muted) 72%, transparent)`；卡片标题 ink + font-weight600，描述 secondary + 2 行 clamp，ID faint，meta muted；priority chip 带色（P0 red/P1 gold/P2 teal），详情 meta same。detail：h2 primary ink，h3 secondary muted+12px，body ink，small/时间 metadata faint。Chrome 用例断言卡片三种颜色且 weight≥600，详情 title/section/body/small colors differ。
 - API 前缀重命名：`/task-center/api` → **`/kanban-master/api`**（全局 client/tests/docs/site）避免与其它插件冲突；仅 host 实际注册它 + `/dsh-taskboard`/`/super-kanban/api` compat 仍只存在 direct API 测试路径（index compat:false 不注册）。`npm test` 156 tests/155 pass/1 skip。
+
+## 底部抽屉式任务详情（taskboard 风格）
+
+- 取消居中模态：不再渲染 `.km-scrim`，不再使用 `role="dialog"`/`aria-modal`/Tab 焦点陷阱；`.km-drawer` 改为 `.km-root` flex 列中 `.km-board` 之后的 `flex:0 0 auto` 内嵌面板（`role="region"`，`max-height:55%`，`min-height:180px`，内部 `overflow-y:auto`），随看板列收缩让出空间；`data-priority` 在顶部显示 3px 优先级色条。
+- 头部重排：标题 + 状态胶囊（`data-status-pill`）同一行；下方 meta chips、`更新 <time> · TASK <id>` 摘要；右侧 `编辑任务` / `关闭` 按钮。动作条 `.km-drawer-actions` 横向排列状态迁移 pill、回收站/恢复与执行动作；验收面板常驻其下。内容区 `.km-detail-body` 两栏卡片（≤860px 单栏）：主栏 目标与来源会话/验收/评论与历史/添加评论；侧栏 执行配置/执行记录/分支worktree/证据/问题/下一步/产出/子任务/关系与属性；评论输入框与按钮同行。
+- 交互：Escape 关闭；点击抽屉外部关闭（卡片、列表行、模态弹窗、toast 除外，点击其他卡片直接切换任务）；不再自动困住 Tab 焦点（仍聚焦关闭按钮）。
+- 测试：新 Chrome 用例验证无遮罩、role=region、无 aria-modal、位置在 `.km-board` 下方且不超出视口、宽度覆盖 90% 以上、overflow-y:auto、点击卡片切换任务、点击外部关闭；原有焦点陷阱断言更新为非线性（非模态）合同；长内容滚动/窄屏无溢出用例继续通过。`npm test` 190 tests / 189 pass / 1 skip。
+
+- 宽度自适应：`.km-drawer` 增加 `align-self:stretch; width:100%; max-width:100%` 并作为 CSS container（`container: km-drawer / inline-size`）。`@container km-drawer (max-width:760px)` 将 `.km-detail-body` 折为单栏；`(max-width:520px)` 让头部按钮换行到独立一行、`.km-comment-form` 纵向堆叠（textbox 自适应宽度、按钮右对齐）。Chrome 用例：在 1280 视口内嵌 420px 侧栏渲染 `sidebar.right.pane.tab`，打开详情后断言 drawer 填满容器、无横向溢出、内容为单栏、评论表单 column；主看板用例追加窗口 resize 到 900px 后 drawer 随视口缩放的断言。`npm test` 191 tests / 190 pass / 1 skip。
+
+## 泳道分组样式对齐 taskboard
+
+- `.km-ws-group` 改为 `display:flex; flex-direction:column; gap:6px`，相邻分组 `margin-top:6px; padding-top:6px; border-top:1px dashed var(--km-border)`。
+- `.km-grouphead`：`padding:3px 6px; border-radius:6px; gap:5px; font-size:11.5px; font-weight:600; color:var(--km-muted)`；`position:sticky; top:0; z-index:2` 并在卡片滚动容器内吸顶（不透明叠层背景：hover + inset 渐变叠在 `--km-paper` 上）；`user-select:none`。
+- 图标改为与 taskboard 相同的内联 SVG：12×12 折叠箭头（`m5 3 5 5-5 5`，`aria-expanded=true` 时 `rotate(90deg)`）+ 12×12 文件夹图标（stroke 1.3，容器 `opacity:.8`）。
+- 名称 `flex:1` 省略号；计数改为胶囊（10px / 500 / padding 0.5px 5px / radius 10px / inset 背景）；组内卡片间距 8px 且卡片 `margin:0`。
+- Chrome 用例验证上述 computed styles、两个 SVG 均渲染 12×12、展开/折叠箭头旋转、滚动时组头吸顶。`npm test` 192 tests / 191 pass / 1 skip。
