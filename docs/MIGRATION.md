@@ -49,4 +49,4 @@ node scripts/migrate-v3.mjs rollback --yes --dsh-home ~/.dsh
 ## 演练
 
 - `npm run rehearsal`：临时 home 上重放 dry-run → apply → 第二次 apply → rollback 并打印 JSON。
-- 实测（2026-12-20）：见 [m2-migration-rehearsal.md](./design/m2-migration-rehearsal.md)、[真实宿主验证](./design/m2-host-validation.md)、[回归差异](./design/m2-regression-report.md)。
+- 实测（2026-12-20）：见 [m2-migration-rehearsal.md](./archive/design/m2-migration-rehearsal.md)、[真实宿主验证](./archive/design/m2-host-validation.md)、[回归差异](./archive/design/m2-regression-report.md)。

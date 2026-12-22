@@ -51,7 +51,7 @@
 
 ## 5. 之后的迁移（M2，未实现）
 
-正式方案见 [整合设计说明书](./design/2026-12-20-super-kanban-taskboard-integration-design.md) 与 [任务规范清单](./design/2026-12-20-super-kanban-taskboard-task-specs.md)。计划（**尚未可用**）：
+正式方案见 [整合设计说明书](../design/2026-12-20-super-kanban-taskboard-integration-design.md) 与 [任务规范清单](../design/2026-12-20-super-kanban-taskboard-task-specs.md)。计划（**尚未可用**）：
 
 1. 双账本 → 统一 Task v3（`docs/design/task-v3-field-mapping.md` 是映射基准）；
 2. **dry-run 预览 → 用户确认 → 备份 → 写入 → 报告**；支持回滚、幂等；

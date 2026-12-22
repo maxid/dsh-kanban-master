@@ -131,6 +131,6 @@ Base: `http://<DSH host>/kanban-master/api`。响应为 JSON（除 `/events`）�
 ## 6. 兼容与实现限制（当前）
 
 - 统一账本路径 `$DSH_HOME/dsh-kanban-master.json`；重写/迁移见 `docs/MIGRATION.md`。
-- 未提供查询分页：`/tasks` 返回全部匹配任务（1000 任务基准见 `docs/design/m2-ledger-bench.md`）。
+- 未提供查询分页：`/tasks` 返回全部匹配任务（1000 任务基准见 `docs/archive/design/m2-ledger-bench.md`）。
 - `GET /state` 返回整本账本（含 settings/scans 等），可能较大；SSE 事件只通知 revision。
 - `taskCenter` 服务默认对同一进程的其他 Cordis 插件可见；跨进程/HTTP 均须走 owner 鉴权。

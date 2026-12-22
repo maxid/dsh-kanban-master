@@ -11,7 +11,7 @@
 ## 差异清单
 
 - **SK**：1115 → 1122（全部新增 M1 测试）；`npm run check` 与 `npm test` 均 exit 0（M1 当时实测）。
-- **TB**：835 → 836 pass（新增 `tests/super-kanban-link.spec.ts` 1 项）；同一组 4 个 mirror-real-git 本机失败（基线 `docs/design/legacy-baseline.md` 已记录），**无未解释的 P0/P1 回退**。
+- **TB**：835 → 836 pass（新增 `tests/super-kanban-link.spec.ts` 1 项）；同一组 4 个 mirror-real-git 本机失败（基线 `docs/archive/design/legacy-baseline.md` 已记录），**无未解释的 P0/P1 回退**。
 - **新仓库**：M0 13 → 20 (INT-201) → 26 (INT-203) → 31 (INT-202) → 40 (INT-204) → 46 (INT-205) → 51 (INT-206)。所有测试通过；无跳过用例。
 - 未跑：SK/TB 的浏览器 suite（时间；M1 的 Chrome 工作流测试已单独通过，见 INT-102 记录）、既有 TS 类型检查已通过（TB `npm run typecheck`、SK build/check）。
 

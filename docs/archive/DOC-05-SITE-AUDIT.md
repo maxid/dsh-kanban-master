@@ -1,6 +1,6 @@
 # DOC-05 站点验收记录（部分）
 
-日期 2026-12-20。脚本：`node site/scripts/site-audit.mjs`（root `npm run audit:site`），结果 JSON：[site-audit-results.json](./site-audit-results.json)。**不是完整 Lighthouse / WCAG 审计，也不是人类内容负责人评审。**
+日期 2026-12-20。脚本：`node site/scripts/site-audit.mjs`（root `npm run audit:site`），结果 JSON：[site-audit-results.json](../reports/site-audit-results.json)。**不是完整 Lighthouse / WCAG 审计，也不是人类内容负责人评审。**
 
 ## 范围
 
@@ -40,7 +40,7 @@
 ## Lighthouse 实测（补口）
 
 - 2026-12-20：`npm install --save-dev lighthouse`（13.9.1），`npm run docs:build`，本地 `vite preview`（built site）。
-- 移动端 Lighthouse（Chrome headless，`--only-categories=performance,accessibility,best-practices,seo`）；结果 JSON 已存 [lighthouse-mobile.json](./lighthouse-mobile.json)。
+- 移动端 Lighthouse（Chrome headless，`--only-categories=performance,accessibility,best-practices,seo`）；结果 JSON 已存 [lighthouse-mobile.json](../reports/lighthouse-mobile.json)。
 - 初轮 score：performance 100 / accessibility 98 / best-practices 100 / seo 100；唯一 a11y 失败 = `landmark-one-main`（VitePress `VPContent` 是 div）。
 - 修复：`site/.vitepress/config.mts` 加 `transformHtml` 给 `id="VPContent"` 加 `role="main"`（构建期所有页）。重启 preview 后重测：**100 / 100 / 100 / 100**。
 - 注：第一次重测 best-practices 96 是 preview server 仍 serve 旧 index（assets 404 console error），重启 preview 后恢复 100；重测步骤与分数已记录。

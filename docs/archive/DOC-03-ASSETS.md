@@ -17,7 +17,7 @@
 
 嵌入：`architecture.md` / `en/architecture.md` 使用 architecture.svg；`guide/execution.md` / `en/guide/execution.md` 使用 state-machine、reliability-timeline、execution-groups。所有嵌入 `<img>` 有 `alt`、`width`/`height`、`loading="lazy"`。config head 添加 favicon、og:image、twitter:card。
 
-验证：`cd site && npm run check` 通过（build 1.24s，质量门 32 sitemap/33 HTML）。`node site/scripts/site-audit.mjs`：execution 页 images=3，imagesWithoutAlt=0，5 页 h1=1、mobile overflow false、dark true。旧 `docs/site-audit-results.json` 已更新。
+验证：`cd site && npm run check` 通过（build 1.24s，质量门 32 sitemap/33 HTML）。`node site/scripts/site-audit.mjs`：execution 页 images=3，imagesWithoutAlt=0，5 页 h1=1、mobile overflow false、dark true。旧 `docs/reports/site-audit-results.json` 已更新。
 
 ## 未完成（明确）
 
@@ -33,7 +33,7 @@
 cd site && npm run build
 node scripts/generate-assets.mjs
 npm run check   # build + quality gate
-node scripts/site-audit.mjs > ../docs/site-audit-results.json
+node scripts/site-audit.mjs > ../docs/reports/site-audit-results.json
 ```
 
 `generate-assets.mjs` 通过 Playwright Chrome 生成 OG 与 docs 站截图；所有 SVG/JSON 为脚本内联文本。

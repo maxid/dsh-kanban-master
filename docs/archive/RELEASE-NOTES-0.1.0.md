@@ -24,7 +24,7 @@
 
 ## 迁移指南（从旧插件升级前必读）
 
-- **完整步骤**：[MIGRATION-GUIDE.md](https://github.com/maxid/dsh-kanban-master/blob/v0.1.0/docs/MIGRATION-GUIDE.md)（仓库内链接：[docs/MIGRATION-GUIDE.md](./MIGRATION-GUIDE.md)）。
+- **完整步骤**：[MIGRATION-GUIDE.md](https://github.com/maxid/dsh-kanban-master/blob/v0.1.0/docs/MIGRATION-GUIDE.md)（仓库内链接：[docs/MIGRATION-GUIDE.md](../MIGRATION-GUIDE.md)）。
 - **流程**：备份 `$DSH_HOME` → 只读 dry-run 预演 → apply → 在统一 UI/API 核验任务、清单、评论与迁移记录 → 停用旧插件。旧账本只读保留，兼容窗口至少一个版本；只保留一个写入方。
 - **回滚**：`node scripts/migrate-v3.mjs rollback --yes --dsh-home "$DSH_HOME"` 恢复旧源文件、删除本次新建的统一账本并记录 `rolled-back`。apply 之后写入新账本的改动会丢失，回滚前先备份/导出。
 

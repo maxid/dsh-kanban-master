@@ -43,8 +43,11 @@ new ExecutionEngine({ service, backend, maxConcurrent = 1, now });
 - 旧 host 的 running 记录如果在重启后 session 已死：标 interrupted、清 claim、进入 waitingForHuman（`autoResume:true` 时用 resume 重新派发）。
 - 一个 task 同时只允许一个 queued 或 running execution（start 返回 409 conflict）。
 
-## 当前限制
+## 关联实现
 
-- 真实 DSH `ctx.agents` 会话创建/输入/adopted-run 的 backend 适配与真实宿主 tool-call 回归尚未接入；本里程碑提供稳定的后端接口和确定性测试（fake backend）。INT-304/311 等后续任务会提供实际 Git/租约能力。
-- `maxConcurrent` 的默认值是 1（不是产品最终默认 3）；M3 后续调度/执行组会统一设置。
-- 不使用租约/心跳（INT-311 引入）；目前 reconcile 以 `backend.isAlive` 为准。
+- DSH 会话 / Goal 后端与子智能体委派：[DSH-EXECUTION-BACKEND.md](./DSH-EXECUTION-BACKEND.md)
+- 租约、心跳与启动对账：[RUN-SUPERVISOR.md](./RUN-SUPERVISOR.md)
+- 错误分类、退避与续跑预算：[RETRY-POLICY.md](./RETRY-POLICY.md)
+- 断点续跑与上下文交接：[CHECKPOINT.md](./CHECKPOINT.md)
+- 执行组串行 / 并行编排：[EXECUTION-GROUPS.md](./EXECUTION-GROUPS.md)
+- 并发上限来自统一设置 `maxConcurrent`（未显式设置时由宿主回退到默认值 3）。

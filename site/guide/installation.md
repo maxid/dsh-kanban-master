@@ -14,7 +14,7 @@ github:maxid/dsh-kanban-master
 
 ## 从源码安装（本地开发）
 
-如果要修改插件或验证本地改动，请准备 Git、Node.js 24.9 或更新版本和 `dsh` 命令。以下示例使用 `web` 配置：
+如果要修改插件或验证本地改动，请准备 Git、Node.js 22.19 或更新版本和 `dsh` 命令。以下示例使用 `web` 配置：
 
 ```bash
 git clone https://github.com/maxid/dsh-kanban-master

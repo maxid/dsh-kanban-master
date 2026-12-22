@@ -1,6 +1,6 @@
 # M3 可靠性故障注入与恢复演练（INT-315，部分）
 
-**可重放命令**：`npm run drill:reliability` → `scripts/reliability-drill.mjs`，机器可读结果 `docs/reliability-drill-results.json`。
+**可重放命令**：`npm run drill:reliability` → `scripts/reliability-drill.mjs`，机器可读结果 `docs/reports/reliability-drill-results.json`。
 **环境**：Node 确定性 fixture（纯 `retry-policy` + `RunSupervisor` + temp LedgerStore）；**不是真实 DSH 0.3.0-rc.4 宿主故障演练**。以下是 2026-12-20 运行输出（recoveryMs 每次略变）。
 
 ## 默认阈值

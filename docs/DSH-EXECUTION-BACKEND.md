@@ -21,7 +21,7 @@
 
 ## 隔离真实宿主尝试（2026-12-20）
 
-见 [m3-host-validation.md](./design/m3-host-validation.md)：DSH 0.3.0-rc.4 / 端口 56793 加载插件并 `execution.start` 成功 queued，真实 `ctx.agents.create` 生成 session、真实 turn/end 失败映射；三个合成任务都因 isolate home 无 provider adapter/凭据而 failed（`UNKNOWN: ... no provider/model`、`NO_ADAPTER`）。未得到成功模型回复，未完成 real host in_review→done 闭环。
+见 [m3-host-validation.md](./archive/design/m3-host-validation.md)：DSH 0.3.0-rc.4 / 端口 56793 加载插件并 `execution.start` 成功 queued，真实 `ctx.agents.create` 生成 session、真实 turn/end 失败映射；三个合成任务都因 isolate home 无 provider adapter/凭据而 failed（`UNKNOWN: ... no provider/model`、`NO_ADAPTER`）。未得到成功模型回复，未完成 real host in_review→done 闭环。
 
 ## Goal 自动执行（INT-322）
 

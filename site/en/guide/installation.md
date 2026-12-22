@@ -14,7 +14,7 @@ Check the source and install location, then click **Install**. Under **Installed
 
 ## Install from source (local development)
 
-To change the plugin or test local edits, use Git, Node.js 24.9 or later and the `dsh` CLI. The example uses the `web` profile.
+To change the plugin or test local edits, use Git, Node.js 22.19 or later and the `dsh` CLI. The example uses the `web` profile.
 
 ```bash
 git clone https://github.com/maxid/dsh-kanban-master
