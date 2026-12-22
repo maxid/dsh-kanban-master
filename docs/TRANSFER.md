@@ -9,7 +9,7 @@
 - `validateAttachmentMetadata(value)`、`fingerprintAttachment(bytes,name?)`：sha256 + size（≤5MiB，超限抛错），返回 metadata only。
 - `previewImport(current,input,mode:"merge"|"replace",workspaceMap?)`：不写文件；返回 added/updated/unchanged/removedCount/workspaces（`{id,count}[]`）/attachmentsOmitted/warnings；不合法返回 `{ok:false,error}`。合并的移除数始终为 0。`workspaceMap` 为 `{导入ID: 本机ID}`，在 diff 前重写导入任务的 `workspaceId`、清除旧 `workspacePath`/`workspaceTitle`，并迁移 `progressPolicies`/执行组的 workspaceId；不是非空字符串映射时返回 `ok:false`。
 - `applyImport(store,input,mode,workspaceMap?)`：先 parse+preview 验证，再经 `LedgerStore.mutate` 串行写入；merge 按 id 更新或新增任务，不改设置；replace 替换整个台账。返回备份路径和新 revision。无效输入不改台账与 revision。
-- HTTP `/import/preview` 额外返回 `missingWorkspaces`：当宿主提供工作区列表（`workspaces` provider）时，列出导入任务中出现但本机注册表不存在的工作区（按映射后计算）。UI 会要求逐个选择「合并到已有工作区」或「创建新工作区」（调用 `workspace.create` 后映射到新 ID）才允许确认导入。
+- HTTP `/import/preview` 额外返回 `missingWorkspaces`：当宿主提供工作区列表（`workspaces` provider）时，列出导入任务中出现但本机注册表不存在的工作区（按映射后计算）。UI 会要求逐个选择「合并到已有工作区」或「创建新工作区」（调用 `workspace.create` 后映射到新 ID）才允许确认导入。新工作区路径输入旁的「选择目录」按钮调用宿主原生目录选择器（`uiWorkspace.pickDirectory()`），也可手动输入。
 - `exportCsv(ledger)`：id,title,status,blocked,priority,workspaceId,version,updatedAt；逗号/引号/换行按 CSV 转义。
 
 ## 测试

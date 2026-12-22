@@ -47,7 +47,10 @@ const APP_JS = `(function () {
       if (name === "modelDirectories") return window.__kmModelDirectories;
       if (name === "remote") return window.__kmRemote;
       if (name === "layout") return { selectPanel(panel) { window.__kmOpenedPanel = panel; } };
-      if (name === "uiWorkspace") return { openSession(id) { window.__kmOpenedSession = id; } };
+      if (name === "uiWorkspace") return {
+        openSession(id) { window.__kmOpenedSession = id; },
+        async pickDirectory() { return typeof window.__kmPickDirectory === "function" ? await window.__kmPickDirectory() : null; },
+      };
       return undefined;
     },
   };
@@ -2004,7 +2007,10 @@ test("Chrome: import preview maps unknown workspaces by merging or creating a lo
   await page.locator(".km-import-preview", { hasText: "待导入 2 张" }).waitFor();
   assert.ok(await confirm.isDisabled(), "still missing the second workspace");
   await createRow.locator('[data-action="import-workspace-mode"]').selectOption("create");
-  await createRow.locator('[data-action="import-create-workspace-path"]').fill("/tmp/import-project");
+  await page.evaluate(() => { window.__kmPickDirectory = async () => "/tmp/import-project"; });
+  await createRow.locator('[data-action="import-pick-workspace-path"]').click();
+  await createRow.locator('[data-action="import-create-workspace-path"]').waitFor();
+  assert.equal(await createRow.locator('[data-action="import-create-workspace-path"]').inputValue(), "/tmp/import-project");
   await createRow.locator('[data-action="import-create-workspace-title"]').fill("Import project");
   await createRow.locator('[data-action="import-create-workspace"]').click();
   await confirm.click();
@@ -2017,4 +2023,66 @@ test("Chrome: import preview maps unknown workspaces by merging or creating a lo
   assert.equal(fresh.workspaceId, "ws-import-created-1");
   assert.equal(fresh.workspacePath, undefined);
   assert.equal(fresh.workspaceTitle, undefined);
+});
+
+
+test("Chrome: projects tab picks a system directory for a new workspace and removes a missing-workspace project", async (t) => {
+  const workspaceList = [
+    { id: "ws-ui", title: "Local workspace", path: "/local" },
+    { id: "ws-other", title: "Other workspace", path: "/other" },
+  ];
+  const fixture = await startFixture(t, workspaceList);
+  const created = [];
+  fixture.service.workspaceCreator = async ({ path, title }) => {
+    const row = { id: `ws-picked-${created.length + 1}`, title: title || "picked", path };
+    created.push({ path, title, row });
+    workspaceList.push(row);
+    return row;
+  };
+  await fixture.service.store.mutate("remove-and-pick", (draft) => {
+    const template = draft.tasks[0];
+    draft.tasks.push({ ...structuredClone(template), id: "t-pick-1", title: "Pick one", workspaceId: "ws-pick-src", workspaceTitle: "Pick source", workspacePath: "/old/pick", history: [] });
+    draft.tasks.push({ ...structuredClone(template), id: "t-pick-2", title: "Pick two", workspaceId: "ws-pick-src", workspaceTitle: "Pick source", workspacePath: "/old/pick", history: [] });
+    draft.tasks.push({ ...structuredClone(template), id: "t-remove-1", title: "Remove one", workspaceId: "ws-remove-src", workspaceTitle: "Remove source", workspacePath: "/old/remove", history: [] });
+    draft.tasks.push({ ...structuredClone(template), id: "t-remove-2", title: "Remove two", workspaceId: "ws-remove-src", workspaceTitle: "Remove source", workspacePath: "/old/remove", history: [] });
+  });
+  const browser = await launch(t);
+  if (!browser) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/?view=projects", { waitUntil: "domcontentloaded" });
+  const pickCard = page.locator('[data-missing-workspace="ws-pick-src"]');
+  await pickCard.waitFor();
+  await page.evaluate(() => { window.__kmPickDirectory = async () => "/tmp/picked/project"; });
+  await pickCard.locator('[data-action="pick-workspace-path"]').click();
+  await page.waitForFunction(() => document.querySelector('[data-missing-workspace="ws-pick-src"] [data-action="create-workspace-path"]')?.value === "/tmp/picked/project");
+  await pickCard.locator('[data-action="create-workspace-title"]').fill("Picked project");
+  await pickCard.locator('[data-action="create-workspace-merge"]').click();
+  await page.locator(".km-toast", { hasText: "已将 2 个任务合并到「Picked project」" }).waitFor();
+  await pickCard.waitFor({ state: "detached" });
+  assert.deepEqual(created.map((item) => ({ path: item.path, title: item.title })), [{ path: "/tmp/picked/project", title: "Picked project" }]);
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-pick-1").workspaceId, "ws-picked-1");
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-pick-2").workspaceId, "ws-picked-1");
+
+  const removeCard = page.locator('[data-missing-workspace="ws-remove-src"]');
+  await removeCard.waitFor();
+  await removeCard.locator('[data-action="remove-missing-workspace"]').click();
+  await page.locator(".km-toast", { hasText: "已将「Remove source」的 2 个任务移入回收站" }).waitFor();
+  await removeCard.waitFor({ state: "detached" });
+  const removed = fixture.service.snapshot().tasks.filter((task) => task.id === "t-remove-1" || task.id === "t-remove-2");
+  assert.equal(removed.length, 2);
+  assert.ok(removed.every((task) => typeof task.trashedAt === "number" && task.version === 2));
+  assert.equal(await page.locator(".km-project").filter({ hasText: "Remove source" }).count(), 0);
+
+  await page.evaluate(() => { window.__kmPickDirectory = async () => null; });
+  await fixture.service.store.mutate("add-pick-cancel", (draft) => {
+    draft.tasks.push({ ...structuredClone(draft.tasks[0]), id: "t-pick-cancel", title: "Cancel pick", workspaceId: "ws-pick-cancel", workspaceTitle: "Cancel source", workspacePath: "/old/cancel", history: [] });
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const cancelCard = page.locator('[data-missing-workspace="ws-pick-cancel"]');
+  await cancelCard.waitFor();
+  await cancelCard.locator('[data-action="pick-workspace-path"]').click();
+  assert.equal(await cancelCard.locator('[data-action="create-workspace-path"]').inputValue(), "");
+  assert.equal(await cancelCard.locator('[data-action="create-workspace-merge"]').isDisabled(), true);
 });

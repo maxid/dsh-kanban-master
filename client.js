@@ -562,6 +562,21 @@ window.__ModuleLoader__.load({
       return requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op, payload }) });
     }
 
+    async function pickSystemDirectory() {
+      const desktop = globalThis.__DSH_DIRECTORY_PICKER__;
+      if (desktop && typeof desktop.pick === "function") {
+        const picked = await desktop.pick();
+        return typeof picked === "string" && picked.length > 0 ? picked : null;
+      }
+      let service;
+      try { service = runtimeCtx?.get?.("uiWorkspace") || runtimeCtx?.uiWorkspace; } catch { service = undefined; }
+      if (!service || typeof service.pickDirectory !== "function") {
+        throw new Error("当前环境不支持系统目录选择，请手动输入路径。");
+      }
+      const picked = await service.pickDirectory();
+      return typeof picked === "string" && picked.length > 0 ? picked : null;
+    }
+
     function permissionText(value) {
       return ({ "read-only": "只读", "workspace-write": "工作区写入", "danger-full-access": "完全访问" }[value] || value || "");
     }
@@ -737,13 +752,28 @@ window.__ModuleLoader__.load({
             }))));
     }
 
-    function MissingWorkspaceActions({ workspace, registeredOptions, busy, onMerge, onCreate }) {
+    function MissingWorkspaceActions({ workspace, registeredOptions, busy, onMerge, onCreate, onRemove }) {
       const [target, setTarget] = useState(registeredOptions[0]?.id || "");
       const [pathValue, setPathValue] = useState("");
       const [title, setTitle] = useState("");
       const [working, setWorking] = useState(false);
       const [error, setError] = useState("");
       const label = workspace.title || workspace.path || displayId(workspace.id);
+      const pickPath = async () => {
+        if (working || busy) return;
+        try {
+          const picked = await pickSystemDirectory();
+          if (picked) { setPathValue(picked); setError(""); }
+        } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+      };
+      const remove = async () => {
+        if (working || busy) return;
+        setWorking(true);
+        setError("");
+        try { await onRemove(workspace.id); }
+        catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+        finally { setWorking(false); }
+      };
       const merge = async () => {
         if (working || busy) return;
         if (!target) { setError("请选择要合并到的已有工作区。"); return; }
@@ -777,17 +807,21 @@ window.__ModuleLoader__.load({
           : h("small", null, "本机暂无可合并的已有工作区，请直接新建。"),
         h("div", { className: "km-ws-missing-row" },
           h("input", { type: "text", className: "km-select", "aria-label": `新工作区路径 ${label}`, "data-action": "create-workspace-path", placeholder: "/path/to/project", value: pathValue, disabled: working || busy, onChange: (event) => { setPathValue(event.target.value); setError(""); } }),
+          h("button", { type: "button", className: "km-btn", "data-action": "pick-workspace-path", "aria-label": `选择系统目录 ${label}`, disabled: working || busy, onClick: () => void pickPath() }, "选择目录"),
           h("input", { type: "text", className: "km-select", "aria-label": `新工作区标题 ${label}`, "data-action": "create-workspace-title", placeholder: "标题（可选）", value: title, disabled: working || busy, onChange: (event) => { setTitle(event.target.value); setError(""); } }),
           h("button", { type: "button", className: "km-btn", "data-action": "create-workspace-merge", disabled: working || busy || !pathValue.trim(), onClick: () => void create() }, working ? "处理中…" : "新建工作区并合并")),
+        h("div", { className: "km-ws-missing-row" },
+          h("button", { type: "button", className: "km-btn", "data-action": "remove-missing-workspace", disabled: working || busy, onClick: () => void remove() }, working ? "处理中…" : "移除项目"),
+          h("small", null, "将其中的任务移入回收站，可在维护页恢复")),
         error ? h("div", { className: "km-red", role: "alert" }, error) : null);
     }
 
-    function ProjectsView({ tasks, workspaces, workspacesKnown, scanButton, visit, query, blockedOnly, workspaceFilter, sortBy, onCreateWorkspace, onReassignWorkspace, busy }) {
+    function ProjectsView({ tasks, workspaces, workspacesKnown, scanButton, visit, query, blockedOnly, workspaceFilter, sortBy, onCreateWorkspace, onReassignWorkspace, onRemoveWorkspace, busy }) {
       const byId = new Map(workspaces.map((ws) => [ws.id, []]));
       for (const task of tasks) byId.get(task.workspaceId)?.push(task);
       const rank = new Map(tasks.map((task, index) => [task.id, index]));
       const visible = workspaces.filter((ws) => (!workspaceFilter || workspaceFilter === ws.id) &&
-        (byId.get(ws.id).length || (!query.trim() && !blockedOnly)));
+        (byId.get(ws.id).length || (!query.trim() && !blockedOnly && !(workspacesKnown && ws.registered === false))));
       visible.sort((a, b) => sortBy === "title" ? (a.title || a.path || a.id).localeCompare(b.title || b.path || b.id)
         : (rank.get(byId.get(a.id)[0]?.id) ?? tasks.length) - (rank.get(byId.get(b.id)[0]?.id) ?? tasks.length));
       const missingCount = visible.filter((ws) => workspacesKnown && ws.registered === false).length;
@@ -810,6 +844,7 @@ window.__ModuleLoader__.load({
               busy: !!busy,
               onMerge: onReassignWorkspace,
               onCreate: onCreateWorkspace,
+              onRemove: onRemoveWorkspace,
             }) : null,
             h("div", { className: "km-between" }, h("small", null, `已完成 ${done} / ${active}`), h("small", null, active ? `${Math.round(done * 100 / active)}%` : "—")),
             h("div", { className: "km-meter" }, counts.map(([status, count]) => count ? h("span", { key: status, "data-status": status, style: { flex: count } }) : null)),
@@ -1671,6 +1706,13 @@ window.__ModuleLoader__.load({
           setWorking(false);
         }
       };
+      const pickForImport = async (id) => {
+        if (working || busy) return;
+        try {
+          const picked = await pickSystemDirectory();
+          if (picked) updateMap(id, { path: picked });
+        } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+      };
       const applyNow = async () => {
         if (working || busy || !preview?.ok || (preview.missingWorkspaces || []).length > 0) return;
         setWorking(true);
@@ -1729,6 +1771,7 @@ window.__ModuleLoader__.load({
                       : h("small", null, "本机暂无可合并的已有工作区，请创建新工作区。"))
                 : h("div", { className: "km-import-workspace-row" },
                     h("input", { type: "text", className: "km-select", "aria-label": `新工作区路径 ${ws.id}`, "data-action": "import-create-workspace-path", placeholder: "/path/to/project", value: entry.path || "", disabled: working || busy || !!entry.target, onChange: (e) => updateMap(ws.id, { path: e.target.value }) }),
+                    h("button", { type: "button", className: "km-btn", "data-action": "import-pick-workspace-path", "aria-label": `选择系统目录 ${ws.id}`, disabled: working || busy || !!entry.target, onClick: () => void pickForImport(ws.id) }, "选择目录"),
                     h("input", { type: "text", className: "km-select", "aria-label": `新工作区标题 ${ws.id}`, "data-action": "import-create-workspace-title", placeholder: "标题（可选）", value: entry.title || "", disabled: working || busy || !!entry.target, onChange: (e) => updateMap(ws.id, { title: e.target.value }) }),
                     h("button", { type: "button", className: "km-btn", "data-action": "import-create-workspace", disabled: working || busy || !!entry.target || !(entry.path || "").trim(), onClick: () => void createForImport(ws.id) }, entry.target ? "已创建" : "新建工作区")));
           })) : null);
@@ -1842,7 +1885,7 @@ window.__ModuleLoader__.load({
         const byId = new Map(rows.map((row) => [String(row.id), row]));
         const taskInfo = new Map();
         for (const task of tasks) {
-          if (!task.workspaceId || taskInfo.has(task.workspaceId)) continue;
+          if (!task.workspaceId || task.trashedAt !== undefined || taskInfo.has(task.workspaceId)) continue;
           taskInfo.set(task.workspaceId, task);
         }
         const ids = new Set([...byId.keys(), ...taskInfo.keys()]);
@@ -1927,7 +1970,14 @@ window.__ModuleLoader__.load({
         const label = row && (row.title || row.path) ? (row.title || row.path) : (workspaceName(to) || displayId(to));
         setToast(`已将 ${data.moved} 个任务合并到「${label}」`);
         return data;
+      };      const removeWorkspace = async (workspaceId) => {
+        const label = workspaceName(workspaceId) || displayId(workspaceId);
+        const { data } = await command("workspace.remove", { workspaceId });
+        await load(true);
+        setToast(`已将「${label}」的 ${data.removed} 个任务移入回收站`);
+        return data;
       };
+
       const staleRuntime = state.ledger && !(state.executionRuntime?.protocol >= 2);
       const reloadHint = "DSH 仍在使用旧版执行服务，请完全退出并重新打开 DSH，再刷新看板。";
       const progressPolicy = state.ledger?.settings?.progressPolicies?.[effectiveGroupWorkspaceId] || "manual";
@@ -2291,7 +2341,7 @@ window.__ModuleLoader__.load({
         body = h(InboxView, viewProps);
       } else if (view === "projects") {
         body = h(ProjectsView, { ...viewProps, workspaces, workspacesKnown, scanButton, query, blockedOnly, workspaceFilter, sortBy,
-          onCreateWorkspace: createWorkspace, onReassignWorkspace: reassignWorkspace, busy,
+          onCreateWorkspace: createWorkspace, onReassignWorkspace: reassignWorkspace, onRemoveWorkspace: removeWorkspace, busy,
           visit: (id, target) => { setWorkspaceFilter(id); setQuery(""); setBlockedOnly(false); setView(target); } });
       } else if (view === "hierarchy") {
         body = h(HierarchyView, viewProps);

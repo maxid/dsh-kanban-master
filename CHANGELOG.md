@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- 项目页「本机不存在」的工作区卡片新增「移除项目」：将其中未删除任务软删除进回收站并清除该工作区自动执行策略（新增仅用户命令 `workspace.remove`，运行中/排队任务会拒绝）。
+- 新建工作区的路径输入支持选择系统目录：项目页缺失卡片和导入预览的创建表单旁新增「选择目录」按钮，调用宿主 `uiWorkspace.pickDirectory()`（桌面端原生目录选择器）回填绝对路径，取消保持不变。
 - 导入预览会识别本机不存在的导入工作区（`missingWorkspaces`）：可逐个合并到已有工作区或创建新工作区（`workspaceMap`），未处理前禁止确认导入；项目页对「本机不存在」的工作区提供同样的合并/新建操作。新增仅用户命令 `workspace.create`（经宿主 `workspaceRegistry.create`）与 `workspace.reassign`（迁移任务、历史、进度策略与执行组并清理旧路径）。
 - 任务模型 placeholder 统一为「跟随工作区默认模型」；新建任务优先级选项改回纯 P0–P3（移除「紧急/高/普通/低」修饰）。
 - 编辑任务弹框重建为与新建任务同款的 `.km-composer` 双栏布局：左栏 标题 / [优先级, 截止日期] / 前置任务 / [任务模型+目录, 执行预设+目录] / [执行权限, 隔离方式] / 状态标记 / 调度字段；右栏 任务描述 / 执行提示词 / 验收标准；共用下拉选项、placeholder、datalist 目录与底部提示+操作栏；修复抽屉在原生 dialog 内点击时被外部点击关闭的问题。

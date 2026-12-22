@@ -139,3 +139,36 @@ test("workspace.create delegates to the host workspace creator and validates inp
   await assert.rejects(() => service.dispatch("workspace.create", { path: "" }), /path/);
   await assert.rejects(() => service.dispatch("workspace.create", { path: "/tmp/x" }, { actorKind: "agent" }), /用户|user|forbidden/);
 });
+
+
+test("workspace.remove soft-deletes every active task in a workspace, blocks live runs and drops its progress policy", async (t) => {
+  const { store, service } = await makeService(t);
+  const a = (await service.dispatch("task.create", { title: "A", workspaceId: "ws-gone", status: "todo" })).data;
+  const b = (await service.dispatch("task.create", { title: "B", workspaceId: "ws-gone", status: "todo" })).data;
+  const c = (await service.dispatch("task.create", { title: "C", workspaceId: "ws-keep", status: "todo" })).data;
+  const goneTrashed = (await service.dispatch("task.create", { title: "Already trashed", workspaceId: "ws-gone", status: "todo" })).data;
+  await service.dispatch("task.delete", { id: goneTrashed.id, ifVersion: goneTrashed.version });
+  await store.mutate("policies", (draft) => {
+    draft.settings = { ...(draft.settings ?? {}), progressPolicies: { "ws-gone": "serial", "ws-keep": "parallel" } };
+  });
+  const result = await service.dispatch("workspace.remove", { workspaceId: "ws-gone" });
+  assert.deepEqual(result.data, { workspaceId: "ws-gone", removed: 2 });
+  const afterA = store.snapshot.tasks.find((task) => task.id === a.id);
+  const afterB = store.snapshot.tasks.find((task) => task.id === b.id);
+  const afterC = store.snapshot.tasks.find((task) => task.id === c.id);
+  assert.ok(typeof afterA.trashedAt === "number");
+  assert.ok(typeof afterB.trashedAt === "number");
+  assert.equal(afterA.version, a.version + 1);
+  assert.deepEqual(afterA.updatedBy, { kind: "user" });
+  assert.equal(afterC.trashedAt, undefined);
+  assert.deepEqual(store.snapshot.settings.progressPolicies, { "ws-keep": "parallel" });
+
+  await assert.rejects(() => service.dispatch("workspace.remove", { workspaceId: "" }), /workspaceId/);
+  await assert.rejects(() => service.dispatch("workspace.remove", { workspaceId: "ws-keep" }, { actorKind: "agent" }), /用户|user|forbidden/);
+  await service.dispatch("task.move", { id: c.id, ifVersion: afterC.version, to: "in_progress" });
+  await store.mutate("running-remove", (draft) => {
+    draft.tasks.find((task) => task.id === c.id).executions = [{ id: "run-remove", outcome: "running" }];
+  });
+  await assert.rejects(() => service.dispatch("workspace.remove", { workspaceId: "ws-keep" }), /停止|运行/);
+  assert.equal(store.snapshot.tasks.find((task) => task.id === c.id).trashedAt, undefined);
+});
