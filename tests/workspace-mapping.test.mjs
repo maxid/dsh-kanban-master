@@ -162,6 +162,10 @@ test("workspace.remove soft-deletes every active task in a workspace, blocks liv
   assert.deepEqual(afterA.updatedBy, { kind: "user" });
   assert.equal(afterC.trashedAt, undefined);
   assert.deepEqual(store.snapshot.settings.progressPolicies, { "ws-keep": "parallel" });
+  assert.ok(store.snapshot.settings.dismissedWorkspaces.includes("ws-gone"));
+  const record = store.snapshot.settings.dismissedWorkspaceRecords.find((row) => row.workspaceId === "ws-gone");
+  assert.equal(record.removedTasks, 2);
+  assert.deepEqual([...record.taskIds].sort(), [a.id, b.id].sort());
 
   await assert.rejects(() => service.dispatch("workspace.remove", { workspaceId: "" }), /workspaceId/);
   await assert.rejects(() => service.dispatch("workspace.remove", { workspaceId: "ws-keep" }, { actorKind: "agent" }), /用户|user|forbidden/);
@@ -171,4 +175,52 @@ test("workspace.remove soft-deletes every active task in a workspace, blocks liv
   });
   await assert.rejects(() => service.dispatch("workspace.remove", { workspaceId: "ws-keep" }), /停止|运行/);
   assert.equal(store.snapshot.tasks.find((task) => task.id === c.id).trashedAt, undefined);
+});
+
+
+test("workspace.remove dismisses a missing workspace even when all its tasks are already trashed", async (t) => {
+  const { store, service } = await makeService(t);
+  const ghost = (await service.dispatch("task.create", { title: "Ghost", workspaceId: "ws-ghost", status: "todo" })).data;
+  await service.dispatch("task.delete", { id: ghost.id, ifVersion: ghost.version });
+  const result = await service.dispatch("workspace.remove", { workspaceId: "ws-ghost" });
+  assert.deepEqual(result.data, { workspaceId: "ws-ghost", removed: 0 });
+  const row = store.snapshot.tasks.find((task) => task.id === ghost.id);
+  assert.ok(typeof row.trashedAt === "number");
+  assert.ok(store.snapshot.settings.dismissedWorkspaces.includes("ws-ghost"));
+  // Repeating the removal is idempotent and does not duplicate the dismissal.
+  await service.dispatch("workspace.remove", { workspaceId: "ws-ghost" });
+  assert.equal(store.snapshot.settings.dismissedWorkspaces.filter((id) => id === "ws-ghost").length, 1);
+});
+
+
+test("workspace.restore undoes a project removal, restoring only the tasks trashed by that removal", async (t) => {
+  const { store, service } = await makeService(t);
+  const a = (await service.dispatch("task.create", { title: "A", workspaceId: "ws-r", status: "todo" })).data;
+  const b = (await service.dispatch("task.create", { title: "B", workspaceId: "ws-r", status: "todo" })).data;
+  await store.mutate("names", (draft) => {
+    for (const task of draft.tasks) { task.workspaceTitle = "Removed project"; task.workspacePath = "/removed"; }
+  });
+  await service.dispatch("workspace.remove", { workspaceId: "ws-r" });
+  const record = store.snapshot.settings.dismissedWorkspaceRecords.find((row) => row.workspaceId === "ws-r");
+  assert.equal(record.title, "Removed project");
+  assert.equal(record.path, "/removed");
+  assert.ok(typeof record.removedAt === "number");
+  const restored = await service.dispatch("workspace.restore", { workspaceId: "ws-r" });
+  assert.deepEqual(restored.data, { workspaceId: "ws-r", restored: true });
+  for (const [task, before] of [[a, a], [b, b]]) {
+    const after = store.snapshot.tasks.find((row) => row.id === task.id);
+    assert.equal(after.trashedAt, undefined);
+    assert.equal(after.version, before.version + 2);
+  }
+  assert.deepEqual(store.snapshot.settings.dismissedWorkspaces, []);
+  assert.deepEqual(store.snapshot.settings.dismissedWorkspaceRecords, []);
+  await assert.rejects(() => service.dispatch("workspace.restore", { workspaceId: "ws-r" }, { actorKind: "agent" }), /用户|user|forbidden/);
+  await assert.rejects(() => service.dispatch("workspace.restore", {}), /workspaceId/);
+
+  // Tasks already in the recycle bin before the project removal stay there.
+  const ghost = (await service.dispatch("task.create", { title: "Ghost", workspaceId: "ws-g2", status: "todo" })).data;
+  await service.dispatch("task.delete", { id: ghost.id, ifVersion: ghost.version });
+  await service.dispatch("workspace.remove", { workspaceId: "ws-g2" });
+  await service.dispatch("workspace.restore", { workspaceId: "ws-g2" });
+  assert.ok(typeof store.snapshot.tasks.find((row) => row.id === ghost.id).trashedAt === "number");
 });

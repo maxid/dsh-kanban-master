@@ -2067,13 +2067,43 @@ test("Chrome: projects tab picks a system directory for a new workspace and remo
 
   const removeCard = page.locator('[data-missing-workspace="ws-remove-src"]');
   await removeCard.waitFor();
-  await removeCard.locator('[data-action="remove-missing-workspace"]').click();
+  const headBox = await removeCard.locator(".km-ws-missing-head").boundingBox();
+  const removeButton = removeCard.locator('[data-action="remove-missing-workspace"]');
+  const removeBox = await removeButton.boundingBox();
+  assert.ok(headBox && removeBox && removeBox.y >= headBox.y && removeBox.y <= headBox.y + headBox.height + 1, "remove button sits in the missing-workspace header row");
+  assert.match(await removeButton.getAttribute("class"), /km-btn-danger/);
+  const dangerColor = await removeButton.evaluate((el) => getComputedStyle(el).color);
+  const chipColor = await removeCard.locator(".km-chip.km-red").evaluate((el) => getComputedStyle(el).color);
+  assert.equal(dangerColor, chipColor);
+  assert.equal(await page.getByRole("dialog", { name: "移除项目 Remove source" }).count(), 0);
+  await removeButton.click();
+  const confirmDialog = page.getByRole("dialog", { name: "移除项目 Remove source" });
+  await confirmDialog.waitFor();
+  assert.equal(await fixture.service.snapshot().tasks.find((task) => task.id === "t-remove-1").trashedAt, undefined, "opening the dialog must not delete anything");
+  await confirmDialog.locator('[data-action="cancel-remove-workspace"]').click();
+  await confirmDialog.waitFor({ state: "detached" });
+  assert.equal(await fixture.service.snapshot().tasks.find((task) => task.id === "t-remove-1").trashedAt, undefined);
+  await removeButton.click();
+  await page.getByRole("dialog", { name: "移除项目 Remove source" }).locator('[data-action="confirm-remove-workspace"]').click();
   await page.locator(".km-toast", { hasText: "已将「Remove source」的 2 个任务移入回收站" }).waitFor();
   await removeCard.waitFor({ state: "detached" });
   const removed = fixture.service.snapshot().tasks.filter((task) => task.id === "t-remove-1" || task.id === "t-remove-2");
   assert.equal(removed.length, 2);
   assert.ok(removed.every((task) => typeof task.trashedAt === "number" && task.version === 2));
   assert.equal(await page.locator(".km-project").filter({ hasText: "Remove source" }).count(), 0);
+  await page.getByRole("tab", { name: "维护" }).click();
+  const removedProject = page.locator('[data-removed-workspace="ws-remove-src"]');
+  await removedProject.waitFor();
+  assert.match(await removedProject.innerText(), /Remove source/);
+  assert.match(await removedProject.innerText(), /2 个任务/);
+  await removedProject.locator('[data-action="restore-workspace"]').click();
+  await page.locator(".km-toast", { hasText: "已恢复项目「Remove source」" }).waitFor();
+  await removedProject.waitFor({ state: "detached" });
+  const restoredTasks = fixture.service.snapshot().tasks.filter((task) => task.id === "t-remove-1" || task.id === "t-remove-2");
+  assert.ok(restoredTasks.every((task) => task.trashedAt === undefined && task.version === 3));
+  assert.equal(fixture.service.snapshot().settings.dismissedWorkspaces.length, 0);
+  await page.getByRole("tab", { name: "项目" }).click();
+  await page.locator('[data-missing-workspace="ws-remove-src"]').waitFor();
 
   await page.evaluate(() => { window.__kmPickDirectory = async () => null; });
   await fixture.service.store.mutate("add-pick-cancel", (draft) => {
@@ -2085,4 +2115,47 @@ test("Chrome: projects tab picks a system directory for a new workspace and remo
   await cancelCard.locator('[data-action="pick-workspace-path"]').click();
   assert.equal(await cancelCard.locator('[data-action="create-workspace-path"]').inputValue(), "");
   assert.equal(await cancelCard.locator('[data-action="create-workspace-merge"]').isDisabled(), true);
+});
+
+
+test("Chrome: a missing-workspace project with only trashed tasks stays visible until removed, then stays dismissed", async (t) => {
+  const fixture = await startFixture(t, [{ id: "ws-ui", title: "Local workspace", path: "/local" }]);
+  await fixture.service.store.mutate("ghost-workspace", (draft) => {
+    const template = draft.tasks[0];
+    draft.tasks.push({ ...structuredClone(template), id: "t-ghost", title: "Ghost task", workspaceId: "ws-ghost", workspaceTitle: "Ghost project", workspacePath: "/old/ghost", trashedAt: Date.now(), version: 2 });
+  });
+  const browser = await launch(t);
+  if (!browser) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/?view=projects", { waitUntil: "domcontentloaded" });
+  const card = page.locator('[data-missing-workspace="ws-ghost"]');
+  await card.waitFor();
+  assert.match(await card.innerText(), /0 个任务/);
+  await card.locator('[data-action="remove-missing-workspace"]').click();
+  const confirmDialog = page.getByRole("dialog", { name: "移除项目 Ghost project" });
+  await confirmDialog.waitFor();
+  await confirmDialog.locator('[data-action="confirm-remove-workspace"]').click();
+  await page.locator(".km-toast", { hasText: "已移除项目「Ghost project」" }).waitFor();
+  await card.waitFor({ state: "detached" });
+  assert.ok(fixture.service.snapshot().settings.dismissedWorkspaces.includes("ws-ghost"));
+  assert.ok(typeof fixture.service.snapshot().tasks.find((task) => task.id === "t-ghost").trashedAt === "number");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator(".km-project").first().waitFor();
+  assert.equal(await page.locator('[data-missing-workspace="ws-ghost"]').count(), 0);
+
+  // The removed project appears in Maintenance → recycle bin and can be restored.
+  await page.getByRole("tab", { name: "维护" }).click();
+  const removedEntry = page.locator('[data-removed-workspace="ws-ghost"]');
+  await removedEntry.waitFor();
+  assert.match(await removedEntry.innerText(), /Ghost project/);
+  await removedEntry.locator('[data-action="restore-workspace"]').click();
+  await page.locator(".km-toast", { hasText: "已恢复项目「Ghost project」" }).waitFor();
+  await removedEntry.waitFor({ state: "detached" });
+  assert.equal(fixture.service.snapshot().settings.dismissedWorkspaces.length, 0);
+  // Restoring a project whose tasks were already in the recycle bin leaves those tasks in the bin.
+  assert.ok(typeof fixture.service.snapshot().tasks.find((task) => task.id === "t-ghost").trashedAt === "number");
+  await page.getByRole("tab", { name: "项目" }).click();
+  await page.locator('[data-missing-workspace="ws-ghost"]').waitFor();
 });

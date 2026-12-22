@@ -6,7 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-- 项目页「本机不存在」的工作区卡片新增「移除项目」：将其中未删除任务软删除进回收站并清除该工作区自动执行策略（新增仅用户命令 `workspace.remove`，运行中/排队任务会拒绝）。
+- 项目页「本机不存在」的工作区卡片新增「移除项目」（位于缺失面板右上角、红色危险样式，点击弹出确认框；回收站仅存任务，工作区本身通过 dismissedWorkspaces 标记移除）：将其中未删除任务软删除进回收站、清除该工作区自动执行策略并把工作区写入 `settings.dismissedWorkspaces`（无活跃任务的卡片在显式移除前保持可见，移除后隐藏；恢复任务或新任务进入后会重新出现）。新增仅用户命令 `workspace.remove`，运行中/排队任务会拒绝。
+- 维护页回收站新增「已移除的项目」分组：展示 `workspace.remove` 记录的移除项目与任务数，支持「恢复项目」（`workspace.restore`）清除移除标记并恢复随项目移入回收站的任务；已移除项目的历史记录也会在回收站补显示并可恢复。
 - 新建工作区的路径输入支持选择系统目录：项目页缺失卡片和导入预览的创建表单旁新增「选择目录」按钮，调用宿主 `uiWorkspace.pickDirectory()`（桌面端原生目录选择器）回填绝对路径，取消保持不变。
 - 导入预览会识别本机不存在的导入工作区（`missingWorkspaces`）：可逐个合并到已有工作区或创建新工作区（`workspaceMap`），未处理前禁止确认导入；项目页对「本机不存在」的工作区提供同样的合并/新建操作。新增仅用户命令 `workspace.create`（经宿主 `workspaceRegistry.create`）与 `workspace.reassign`（迁移任务、历史、进度策略与执行组并清理旧路径）。
 - 任务模型 placeholder 统一为「跟随工作区默认模型」；新建任务优先级选项改回纯 P0–P3（移除「紧急/高/普通/低」修饰）。

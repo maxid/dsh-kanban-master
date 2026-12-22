@@ -213,6 +213,14 @@ window.__ModuleLoader__.load({
     .km-head-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
     .km-btn.km-btn-primary { background:var(--km-teal); border-color:var(--km-teal); color:#fff; }
     .km-btn.km-btn-primary:hover:not(:disabled) { background:color-mix(in srgb,var(--km-teal) 88%, #000); }
+    .km-btn.km-btn-danger { color:var(--km-red); border-color:color-mix(in srgb,var(--km-red) 42%, var(--km-border)); background:color-mix(in srgb,var(--km-red) 9%, var(--km-panel)); font-weight:600; }
+    .km-btn.km-btn-danger:hover:not(:disabled) { background:color-mix(in srgb,var(--km-red) 16%, var(--km-panel)); border-color:var(--km-red); }
+    .km-confirm-modal { width:min(460px,100%); padding:18px 20px; }
+    .km-confirm-modal h2 { margin:0 0 8px; font-size:16px; }
+    .km-ws-missing-id { display:block; word-break:break-all; color:var(--km-muted); font-size:11px; }
+    .km-removed-workspace { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 10px; border:1px solid var(--km-border); border-radius:8px; margin-bottom:8px; background:var(--km-inset); }
+    .km-removed-workspace .km-inline { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; }
+    .km-removed-workspace small { color:var(--km-muted); }
     .km-colhead .km-count { margin-left:auto; }
     .km-coladd { border:0; background:transparent; color:var(--km-muted); font:inherit; font-size:17px; line-height:1; padding:0 3px 1px; border-radius:4px; cursor:pointer; }
     .km-coladd:hover { background:var(--km-hover); color:var(--km-ink); }
@@ -757,6 +765,7 @@ window.__ModuleLoader__.load({
       const [pathValue, setPathValue] = useState("");
       const [title, setTitle] = useState("");
       const [working, setWorking] = useState(false);
+      const [confirming, setConfirming] = useState(false);
       const [error, setError] = useState("");
       const label = workspace.title || workspace.path || displayId(workspace.id);
       const pickPath = async () => {
@@ -770,7 +779,7 @@ window.__ModuleLoader__.load({
         if (working || busy) return;
         setWorking(true);
         setError("");
-        try { await onRemove(workspace.id); }
+        try { await onRemove(workspace.id); setConfirming(false); }
         catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
         finally { setWorking(false); }
       };
@@ -795,9 +804,10 @@ window.__ModuleLoader__.load({
         finally { setWorking(false); }
       };
       return h("div", { className: "km-ws-missing-actions" },
-        h("div", { className: "km-between" },
+        h("div", { className: "km-between km-ws-missing-head" },
           h("span", { className: "km-chip km-red" }, "本机不存在"),
-          h("small", null, `工作区 ID：${workspace.id}`)),
+          h("button", { type: "button", className: "km-btn km-btn-danger", "data-action": "remove-missing-workspace", disabled: working || busy, onClick: () => { setError(""); setConfirming(true); } }, "移除项目")),
+        h("small", { className: "km-ws-missing-id" }, `工作区 ID：${workspace.id}`),
         registeredOptions.length
           ? h("div", { className: "km-ws-missing-row" },
               h("select", { className: "km-select", "aria-label": `合并到已有工作区 ${label}`, "data-action": "merge-workspace-target", value: target, disabled: working || busy, onChange: (event) => { setTarget(event.target.value); setError(""); } },
@@ -810,10 +820,15 @@ window.__ModuleLoader__.load({
           h("button", { type: "button", className: "km-btn", "data-action": "pick-workspace-path", "aria-label": `选择系统目录 ${label}`, disabled: working || busy, onClick: () => void pickPath() }, "选择目录"),
           h("input", { type: "text", className: "km-select", "aria-label": `新工作区标题 ${label}`, "data-action": "create-workspace-title", placeholder: "标题（可选）", value: title, disabled: working || busy, onChange: (event) => { setTitle(event.target.value); setError(""); } }),
           h("button", { type: "button", className: "km-btn", "data-action": "create-workspace-merge", disabled: working || busy || !pathValue.trim(), onClick: () => void create() }, working ? "处理中…" : "新建工作区并合并")),
-        h("div", { className: "km-ws-missing-row" },
-          h("button", { type: "button", className: "km-btn", "data-action": "remove-missing-workspace", disabled: working || busy, onClick: () => void remove() }, working ? "处理中…" : "移除项目"),
-          h("small", null, "将其中的任务移入回收站，可在维护页恢复")),
-        error ? h("div", { className: "km-red", role: "alert" }, error) : null);
+        error && !confirming ? h("div", { className: "km-red", role: "alert" }, error) : null,
+        confirming ? h("div", { className: "km-scrim km-modal-scrim", onMouseDown: (event) => { if (event.target === event.currentTarget && !working) setConfirming(false); } },
+          h("section", { className: "km-modal km-confirm-modal", role: "dialog", "aria-modal": "true", "aria-label": `移除项目 ${label}`, onKeyDown: (event) => { if (event.key === "Escape" && !working) setConfirming(false); } },
+            h("h2", null, "移除项目？"),
+            h("p", null, `将移除「${label}」的项目卡片；其中未删除的任务会移入回收站，可在「维护 → 回收站」恢复。`),
+            error ? h("div", { className: "km-red", role: "alert" }, error) : null,
+            h("div", { className: "km-actions", style: { justifyContent: "flex-end", marginTop: "14px" } },
+              h("button", { type: "button", className: "km-btn", "data-action": "cancel-remove-workspace", autoFocus: true, disabled: working, onClick: () => setConfirming(false) }, "取消"),
+              h("button", { type: "button", className: "km-btn km-btn-danger", "data-action": "confirm-remove-workspace", disabled: working, onClick: () => void remove() }, working ? "处理中…" : "确认移除")))) : null);
     }
 
     function ProjectsView({ tasks, workspaces, workspacesKnown, scanButton, visit, query, blockedOnly, workspaceFilter, sortBy, onCreateWorkspace, onReassignWorkspace, onRemoveWorkspace, busy }) {
@@ -821,7 +836,7 @@ window.__ModuleLoader__.load({
       for (const task of tasks) byId.get(task.workspaceId)?.push(task);
       const rank = new Map(tasks.map((task, index) => [task.id, index]));
       const visible = workspaces.filter((ws) => (!workspaceFilter || workspaceFilter === ws.id) &&
-        (byId.get(ws.id).length || (!query.trim() && !blockedOnly && !(workspacesKnown && ws.registered === false))));
+        (byId.get(ws.id).length || (!query.trim() && !blockedOnly)));
       visible.sort((a, b) => sortBy === "title" ? (a.title || a.path || a.id).localeCompare(b.title || b.path || b.id)
         : (rank.get(byId.get(a.id)[0]?.id) ?? tasks.length) - (rank.get(byId.get(b.id)[0]?.id) ?? tasks.length));
       const missingCount = visible.filter((ws) => workspacesKnown && ws.registered === false).length;
@@ -1883,15 +1898,20 @@ window.__ModuleLoader__.load({
       const workspaces = useMemo(() => {
         const rows = Array.isArray(state.workspaces) ? state.workspaces : [];
         const byId = new Map(rows.map((row) => [String(row.id), row]));
-        const taskInfo = new Map();
+        const activeInfo = new Map();
+        const anyInfo = new Map();
         for (const task of tasks) {
-          if (!task.workspaceId || task.trashedAt !== undefined || taskInfo.has(task.workspaceId)) continue;
-          taskInfo.set(task.workspaceId, task);
+          if (!task.workspaceId) continue;
+          if (!anyInfo.has(task.workspaceId)) anyInfo.set(task.workspaceId, task);
+          if (task.trashedAt === undefined && !activeInfo.has(task.workspaceId)) activeInfo.set(task.workspaceId, task);
         }
-        const ids = new Set([...byId.keys(), ...taskInfo.keys()]);
-        return [...ids].map((id) => {
+        const dismissed = new Set(Array.isArray(state.ledger?.settings?.dismissedWorkspaces)
+          ? state.ledger.settings.dismissedWorkspaces.filter((id) => typeof id === "string")
+          : []);
+        const ids = new Set([...byId.keys(), ...anyInfo.keys()]);
+        return [...ids].filter((id) => byId.has(id) || activeInfo.has(id) || !dismissed.has(id)).map((id) => {
           const row = byId.get(id);
-          const sample = row ? undefined : taskInfo.get(id);
+          const sample = row ? undefined : (activeInfo.get(id) || anyInfo.get(id));
           return {
             id,
             title: row && row.title ? row.title : (sample && sample.workspaceTitle ? sample.workspaceTitle : ""),
@@ -1899,7 +1919,7 @@ window.__ModuleLoader__.load({
             registered: Boolean(row),
           };
         });
-      }, [state.workspaces, tasks]);
+      }, [state.workspaces, tasks, state.ledger?.settings?.dismissedWorkspaces]);
       const registryWorkspaces = useMemo(() => workspaces.filter((ws) => ws.registered), [workspaces]);
       const workspaceName = useCallback((id) => { const row = workspaces.find((item) => item.id === id); return row ? (row.title || row.path || displayId(id)) : (id ? displayId(id) : ""); }, [workspaces]);
       const workspaceOptions = useMemo(() => {
@@ -1970,11 +1990,21 @@ window.__ModuleLoader__.load({
         const label = row && (row.title || row.path) ? (row.title || row.path) : (workspaceName(to) || displayId(to));
         setToast(`已将 ${data.moved} 个任务合并到「${label}」`);
         return data;
-      };      const removeWorkspace = async (workspaceId) => {
+      };      const restoreWorkspace = async (record) => {
+        const workspaceId = typeof record === "string" ? record : record.workspaceId;
+        const label = record && typeof record === "object"
+          ? (record.title || record.path || displayId(workspaceId))
+          : (workspaceName(workspaceId) || displayId(workspaceId));
+        const { data } = await command("workspace.restore", { workspaceId });
+        await load(true);
+        setToast(data.restored ? `已恢复项目「${label}」` : `项目「${label}」已恢复`);
+        return data;
+      };
+      const removeWorkspace = async (workspaceId) => {
         const label = workspaceName(workspaceId) || displayId(workspaceId);
         const { data } = await command("workspace.remove", { workspaceId });
         await load(true);
-        setToast(`已将「${label}」的 ${data.removed} 个任务移入回收站`);
+        setToast(data.removed > 0 ? `已将「${label}」的 ${data.removed} 个任务移入回收站` : `已移除项目「${label}」`);
         return data;
       };
 
@@ -2354,6 +2384,23 @@ window.__ModuleLoader__.load({
       } else {
         const scan = scanResult && scanResult.revision >= state.revision ? scanResult.data : state.ledger?.observation?.scan;
         const trash = tasks.filter((task) => task.trashedAt !== undefined);
+        const removedWorkspaces = (() => {
+          const rawRecords = Array.isArray(state.ledger?.settings?.dismissedWorkspaceRecords) ? state.ledger.settings.dismissedWorkspaceRecords.filter((row) => row && typeof row.workspaceId === "string") : [];
+          const rawDismissed = Array.isArray(state.ledger?.settings?.dismissedWorkspaces) ? state.ledger.settings.dismissedWorkspaces.filter((id) => typeof id === "string") : [];
+          const byId = new Map(rawRecords.map((row) => [row.workspaceId, row]));
+          const ids = new Set([...rawDismissed, ...byId.keys()]);
+          return [...ids].map((workspaceId) => {
+            const record = byId.get(workspaceId) || {};
+            const sample = tasks.find((task) => task.workspaceId === workspaceId);
+            return {
+              workspaceId,
+              title: typeof record.title === "string" && record.title ? record.title : (sample && sample.workspaceTitle ? sample.workspaceTitle : ""),
+              path: typeof record.path === "string" && record.path ? record.path : (sample && sample.workspacePath ? sample.workspacePath : ""),
+              removedAt: typeof record.removedAt === "number" ? record.removedAt : null,
+              removedTasks: Number.isInteger(record.removedTasks) ? record.removedTasks : null,
+            };
+          });
+        })();
         const sections = { scan: "会话扫描", trash: "回收站", groups: "执行组", settings: "统一设置", transfer: "导入导出", backups: "备份与恢复" };
         body = h("div", { className: "km-pane", key: view }, viewHead("维护", `台账版本 ${state.revision} · ${tasks.length} 张任务`),
           h("div", { className: "km-maint-layout" },
@@ -2374,8 +2421,15 @@ window.__ModuleLoader__.load({
           h("p", { role: "status", "data-section": "scan-result" }, scan ? `会话扫描：${({ running: "进行中", done: "已完成", cancelled: "已取消", error: "失败" })[scan.state] || scan.state} · 已处理 ${scan.processed || 0}/${scan.total || 0} · 新增 ${scan.created || 0} · 更新 ${scan.updated || 0} · 跳过 ${scan.skipped || 0} · AI 调用 ${scan.aiCalls || 0} · 回退 ${scan.aiFallbacks || 0}` : "尚无观察扫描记录。"),
           scanBusy && scan ? h("progress", { max: Math.max(1, scan.total || 0), value: scan.processed || 0, "aria-label": "会话扫描进度" }) : null,
           scan?.errors?.length ? h("details", null, h("summary", null, `扫描异常 ${scan.errors.length} 条`), h("pre", null, scan.errors.join("\n"))) : null),
-          h("section", { "data-section": "trash" }, h("h3", null, `回收站（${trash.length}）`),
-            trash.length ? h("ul", { className: "km-list" }, trash.map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask, extra: h("small", null, fmtTime(task.trashedAt)) }))) : h("p", null, "回收站为空。")),
+          h("section", { "data-section": "trash" }, h("h3", null, `回收站（${trash.length + removedWorkspaces.length}）`),
+            removedWorkspaces.length ? h("div", { className: "km-trash-workspaces", "aria-label": "已移除的项目" },
+              removedWorkspaces.map((record) => h("div", { key: record.workspaceId, className: "km-removed-workspace", "data-removed-workspace": record.workspaceId },
+                h("span", { className: "km-inline" },
+                  h("span", { className: "km-chip km-red" }, "项目"),
+                  h("strong", null, record.title || record.path || displayId(record.workspaceId)),
+                  h("small", null, [record.removedTasks !== null ? `${record.removedTasks} 个任务随项目移入回收站` : "已移除项目", record.removedAt ? fmtTime(record.removedAt) : null].filter(Boolean).join(" · "))),
+                h("button", { type: "button", className: "km-btn", "data-action": "restore-workspace", disabled: busy, onClick: () => void restoreWorkspace(record) }, "恢复项目")))) : null,
+            trash.length ? h("ul", { className: "km-list" }, trash.map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask, extra: h("small", null, fmtTime(task.trashedAt)) }))) : removedWorkspaces.length ? null : h("p", null, "回收站为空。")),
           (() => {
             const groups = (state.ledger && state.ledger.settings && state.ledger.settings.executionGroups) || [];
             return h("section", { "data-section": "groups", "aria-label": "执行组" },

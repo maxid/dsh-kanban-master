@@ -59,6 +59,19 @@ function mapPolicyKey(key: string, from: string, to: string): string {
   return key === from ? to : key;
 }
 
+function clearDismissedWorkspace(settings: Record<string, unknown>, workspaceId: string): boolean {
+  const dismissed = Array.isArray(settings.dismissedWorkspaces)
+    ? settings.dismissedWorkspaces.filter((id): id is string => typeof id === "string")
+    : [];
+  const records = Array.isArray(settings.dismissedWorkspaceRecords)
+    ? settings.dismissedWorkspaceRecords.filter(isRecord)
+    : [];
+  const wasDismissed = dismissed.includes(workspaceId) || records.some((row) => row.workspaceId === workspaceId);
+  settings.dismissedWorkspaces = dismissed.filter((id) => id !== workspaceId);
+  settings.dismissedWorkspaceRecords = records.filter((row) => row.workspaceId !== workspaceId);
+  return wasDismissed;
+}
+
 function requireString(value: unknown, field: string): string {
   if (typeof value !== "string" || value.trim().length === 0) invalid(`${field} must be a non-empty string`);
   return value;
@@ -201,6 +214,10 @@ export class TaskCenterService {
         case "workspace.remove": {
           if (actorKind !== "user") throw new TaskCenterError("forbidden", "仅用户可移除项目工作区", 403);
           return await this.#workspaceRemove(payload);
+        }
+        case "workspace.restore": {
+          if (actorKind !== "user") throw new TaskCenterError("forbidden", "仅用户可恢复项目工作区", 403);
+          return await this.#workspaceRestore(payload);
         }
         case "task.delete": return await this.#delete(payload);
         case "task.restore": return await this.#restore(payload);
@@ -808,9 +825,51 @@ export class TaskCenterService {
         const next: Record<string, unknown> = { ...policies };
         delete next[workspaceId];
         settings.progressPolicies = next;
-        draft.settings = settings;
       }
+      const dismissed = Array.isArray(settings.dismissedWorkspaces)
+        ? settings.dismissedWorkspaces.filter((id): id is string => typeof id === "string")
+        : [];
+      if (!dismissed.includes(workspaceId)) settings.dismissedWorkspaces = [...dismissed, workspaceId];
+      const records = Array.isArray(settings.dismissedWorkspaceRecords) ? settings.dismissedWorkspaceRecords.filter(isRecord) : [];
+      if (!records.some((row) => row.workspaceId === workspaceId)) {
+        const sample = draft.tasks.find((task) => task.workspaceId === workspaceId);
+        records.push({
+          workspaceId,
+          ...(typeof sample?.workspaceTitle === "string" && sample.workspaceTitle ? { title: sample.workspaceTitle } : {}),
+          ...(typeof sample?.workspacePath === "string" && sample.workspacePath ? { path: sample.workspacePath } : {}),
+          removedAt: now,
+          removedTasks: affected.length,
+          taskIds: affected.map((task) => task.id),
+        });
+      }
+      settings.dismissedWorkspaceRecords = records;
+      draft.settings = settings;
       return { workspaceId, removed: affected.length };
+    });
+    return { data: out.result, revision: out.revision };
+  }
+
+  async #workspaceRestore(payload: Record<string, unknown>): Promise<DispatchResult<{ workspaceId: string; restored: boolean }>> {
+    const workspaceId = requireString(payload.workspaceId, "workspaceId");
+    const now = this.#now();
+    const out = await this.store.mutate("workspace.restore", (draft) => {
+      const settings = (draft.settings ?? {}) as Record<string, unknown>;
+      const records = Array.isArray(settings.dismissedWorkspaceRecords) ? settings.dismissedWorkspaceRecords.filter(isRecord) : [];
+      const record = records.find((row) => row.workspaceId === workspaceId);
+      if (!clearDismissedWorkspace(settings, workspaceId)) return { workspaceId, restored: false };
+      if (record && Array.isArray(record.taskIds)) {
+        for (const taskId of record.taskIds) {
+          if (typeof taskId !== "string") continue;
+          const task = draft.tasks.find((row) => row.id === taskId);
+          if (task === undefined || task.trashedAt === undefined) continue;
+          delete task.trashedAt;
+          task.updatedAt = now;
+          task.version += 1;
+          task.updatedBy = { kind: "user" };
+        }
+      }
+      draft.settings = settings;
+      return { workspaceId, restored: true };
     });
     return { data: out.result, revision: out.revision };
   }
@@ -891,12 +950,14 @@ export class TaskCenterService {
   async #restore(payload: Record<string, unknown>): Promise<DispatchResult<TaskV3>> {
     const id = requireString(payload.id, "id");
     const ifVersion = requireIfVersion(payload);
-    const out = await this.store.mutateTask(id, ifVersion, "task.restore", (task) => {
+    const out = await this.store.mutateTask(id, ifVersion, "task.restore", (task, draft) => {
       if (task.trashedAt === undefined) invalid("task is not in the recycle bin");
       delete task.trashedAt;
       task.updatedAt = this.#now();
       task.version += 1;
       task.updatedBy = { kind: "user" };
+      const settings = draft.settings as Record<string, unknown> | undefined;
+      if (isRecord(settings)) clearDismissedWorkspace(settings, task.workspaceId);
       return structuredClone(task);
     });
     return { data: out.result, revision: out.revision };
