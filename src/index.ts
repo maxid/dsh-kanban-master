@@ -130,7 +130,11 @@ export function apply(ctx: HostContext): void {
   ctx.effect?.(() => () => { void service.close(); }, "dsh-kanban-master: service lifetime");
 
   let activeWorkspaces: WorkspaceFace | undefined;
-  let registry: { archivedSessionIds?: readonly string[]; get(id: string): { path?: string; attachSession?(id: string): Promise<void> } | undefined } | undefined;
+  let registry: {
+    archivedSessionIds?: readonly string[];
+    get(id: string): { path?: string; attachSession?(id: string): Promise<void> } | undefined;
+    create?(path: string, title?: string): Promise<{ id: string; title?: string; path?: string }> | { id: string; title?: string; path?: string };
+  } | undefined;
   const workspacePathForTask = (task: TaskV3): string | undefined => {
     try {
       const workspacePath = activeWorkspaces?.get(task.workspaceId)?.path;
@@ -143,8 +147,17 @@ export function apply(ctx: HostContext): void {
   ctx.inject?.(["workspaceRegistry"], (wsCtx) => {
     registry = wsCtx.workspaceRegistry as typeof registry;
     activeWorkspaces = workspaceFace(registry);
+    const registryFace = registry;
+    service.workspaceCreator = async ({ path, title }) => {
+      if (typeof registryFace?.create !== "function") throw new Error("当前宿主不支持创建工作区");
+      return await registryFace.create(path, title);
+    };
     wsCtx.effect?.(() => () => {
-      if (registry === wsCtx.workspaceRegistry) { registry = undefined; activeWorkspaces = undefined; }
+      if (registry === wsCtx.workspaceRegistry) {
+        registry = undefined;
+        activeWorkspaces = undefined;
+        service.workspaceCreator = undefined;
+      }
     }, "dsh-kanban-master: workspace registry");
   });
 
@@ -280,7 +293,7 @@ export function apply(ctx: HostContext): void {
   ctx.inject?.(["connection", "webServer"], (webCtx) => {
     const webServer = webCtx.webServer;
     if (webServer === undefined || typeof webServer.register !== "function") return;
-    for (const route of createTaskCenterRoutes({ service, connection: webCtx.connection, workspaces: () => activeWorkspaces?.list() ?? [], compat: false })) {
+    for (const route of createTaskCenterRoutes({ service, connection: webCtx.connection, workspaces: () => activeWorkspaces?.list() ?? undefined, compat: false })) {
       const register = (): (() => void) | void => webServer.register({
         kind: "prefix",
         path: route.prefix,

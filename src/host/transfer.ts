@@ -13,7 +13,8 @@ const isRecord = (value: unknown): value is Record<string, any> => typeof value 
 
 export interface ExportEnvelope { format: typeof EXPORT_FORMAT; exportedAt: string; attachmentsIncluded: false; attachmentsOmitted: number; ledger: TaskLedgerV3 }
 export interface ParsedImport { ok: boolean; ledger?: TaskLedgerV3; error?: string; attachmentsOmitted?: number; warnings?: string[] }
-export interface ImportPreview { ok: boolean; mode: "merge" | "replace"; error?: string; incomingTasks?: number; removedCount?: number; added?: string[]; updated?: string[]; unchanged?: string[]; attachmentsOmitted?: number; warnings?: string[] }
+export interface ImportWorkspaceUsage { id: string; count: number }
+export interface ImportPreview { ok: boolean; mode: "merge" | "replace"; error?: string; incomingTasks?: number; removedCount?: number; added?: string[]; updated?: string[]; unchanged?: string[]; workspaces?: ImportWorkspaceUsage[]; attachmentsOmitted?: number; warnings?: string[] }
 export interface ImportResult { ok: true; mode: "merge" | "replace"; revision: number; added: string[]; updated: string[]; unchanged: string[]; backup: string | null }
 
 export function validateAttachmentMetadata(value: unknown): { errors: string[]; count: number } {
@@ -63,32 +64,86 @@ export function parseImport(input: string | unknown): ParsedImport {
   } catch (error) { return { ok: false, error: error instanceof Error ? error.message : String(error) }; }
 }
 
-export function previewImport(current: TaskLedgerV3, input: string | unknown, mode: "merge" | "replace"): ImportPreview {
+/** Validate an optional map of imported workspace ID -> local workspace ID. */
+export function parseWorkspaceMap(value: unknown): Record<string, string> | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isRecord(value)) throw new Error("workspaceMap must be an object of workspace IDs");
+  const out: Record<string, string> = {};
+  for (const [from, to] of Object.entries(value)) {
+    if (typeof from !== "string" || from.trim().length === 0 || typeof to !== "string" || to.trim().length === 0) {
+      throw new Error("workspaceMap must map non-empty workspace IDs to non-empty workspace IDs");
+    }
+    out[from] = to;
+  }
+  return out;
+}
+
+function applyWorkspaceMap(ledger: TaskLedgerV3, map: Record<string, string> | undefined): void {
+  if (map === undefined || Object.keys(map).length === 0) return;
+  for (const task of ledger.tasks) {
+    const mapped = map[task.workspaceId];
+    if (mapped === undefined || mapped === task.workspaceId) continue;
+    task.workspaceId = mapped;
+    delete task.workspacePath;
+    delete task.workspaceTitle;
+  }
+  const settings = (ledger.settings ?? {}) as Record<string, any>;
+  const policies = settings.progressPolicies;
+  if (isRecord(policies)) {
+    const next: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(policies)) {
+      const mapped = map[key] ?? key;
+      next[mapped] = value;
+    }
+    settings.progressPolicies = next;
+  }
+  if (Array.isArray(settings.executionGroups)) {
+    for (const group of settings.executionGroups) {
+      if (isRecord(group) && typeof group.workspaceId === "string" && map[group.workspaceId] !== undefined) {
+        group.workspaceId = map[group.workspaceId];
+      }
+    }
+  }
+}
+
+function workspaceUsage(ledger: TaskLedgerV3): ImportWorkspaceUsage[] {
+  const counts = new Map<string, number>();
+  for (const task of ledger.tasks) counts.set(task.workspaceId, (counts.get(task.workspaceId) ?? 0) + 1);
+  return [...counts.entries()].map(([id, count]) => ({ id, count })).sort((a, b) => a.id.localeCompare(b.id));
+}
+
+export function previewImport(current: TaskLedgerV3, input: string | unknown, mode: "merge" | "replace", workspaceMap?: unknown): ImportPreview {
   const parsed = parseImport(input);
   if (!parsed.ok || !parsed.ledger) return { ok: false, mode, error: parsed.error ?? "invalid import" };
   if (parsed.warnings?.some((warning) => /must not inline binary/.test(warning))) {
     return { ok: false, mode, error: `attachments must not be embedded in JSON: ${parsed.warnings.join(" | ")}` };
   }
   if (mode !== "merge" && mode !== "replace") return { ok: false, mode: mode as any, error: "mode must be merge | replace" };
+  let map: Record<string, string> | undefined;
+  try { map = parseWorkspaceMap(workspaceMap); }
+  catch (error) { return { ok: false, mode, error: error instanceof Error ? error.message : String(error) }; }
+  const incomingLedger = structuredClone(parsed.ledger);
+  applyWorkspaceMap(incomingLedger, map);
   const byId = new Map(current.tasks.map((task) => [task.id, task]));
   const added: string[] = [], updated: string[] = [], unchanged: string[] = [];
-  for (const incoming of parsed.ledger.tasks) {
+  for (const incoming of incomingLedger.tasks) {
     const existing = byId.get(incoming.id);
     if (!existing) added.push(incoming.id);
     else if (JSON.stringify(existing) === JSON.stringify(incoming)) unchanged.push(incoming.id);
     else updated.push(incoming.id);
   }
   const removedCount = mode === "replace" ? byId.size - updated.length - unchanged.length : 0;
-  return { ok: true, mode, incomingTasks: parsed.ledger.tasks.length, removedCount, added, updated, unchanged, attachmentsOmitted: parsed.attachmentsOmitted, ...(parsed.warnings ? { warnings: parsed.warnings } : {}) };
+  return { ok: true, mode, incomingTasks: incomingLedger.tasks.length, removedCount, added, updated, unchanged, workspaces: workspaceUsage(incomingLedger), attachmentsOmitted: parsed.attachmentsOmitted, ...(parsed.warnings ? { warnings: parsed.warnings } : {}) };
 }
 
 /** Apply previewed import through LedgerStore's serial write lane. Invalid input throws before any write. */
-export async function applyImport(store: LedgerStore, input: string | unknown, mode: "merge" | "replace"): Promise<ImportResult> {
+export async function applyImport(store: LedgerStore, input: string | unknown, mode: "merge" | "replace", workspaceMap?: unknown): Promise<ImportResult> {
   const parsed = parseImport(input);
   if (!parsed.ok || !parsed.ledger) throw new Error(parsed.error ?? "invalid import");
-  const incomingLedger = structuredClone(parsed.ledger);
-  const before = previewImport(store.snapshot, input, mode);
+  const before = previewImport(store.snapshot, input, mode, workspaceMap);
   if (!before.ok) throw new Error(before.error ?? "invalid import");
+  const incomingLedger = structuredClone(parsed.ledger);
+  applyWorkspaceMap(incomingLedger, parseWorkspaceMap(workspaceMap));
   const beforeBackups = new Set(await store.listBackups());
   const out = await store.mutate(`import.${mode}`, (draft) => {
     if (mode === "merge") {

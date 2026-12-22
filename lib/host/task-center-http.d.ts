@@ -22,7 +22,7 @@ export interface TaskCenterWorkspaceRow {
     path?: string;
     title?: string;
 }
-export type TaskCenterWorkspaceSource = () => readonly TaskCenterWorkspaceRow[];
+export type TaskCenterWorkspaceSource = () => readonly TaskCenterWorkspaceRow[] | undefined;
 export declare function createTaskCenterRoutes(options: {
     service: TaskCenterService;
     connection?: OwnerAdmissionConnection | null;

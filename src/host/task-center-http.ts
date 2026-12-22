@@ -169,12 +169,25 @@ function importMode(value: unknown): "merge" | "replace" {
 }
 
 export interface TaskCenterWorkspaceRow { id: string; path?: string; title?: string }
-export type TaskCenterWorkspaceSource = () => readonly TaskCenterWorkspaceRow[];
+export type TaskCenterWorkspaceSource = () => readonly TaskCenterWorkspaceRow[] | undefined;
 
 function workspaceRows(workspaces?: TaskCenterWorkspaceSource): TaskCenterWorkspaceRow[] {
   if (workspaces === undefined) return [];
-  try { return workspaces().map((row) => ({ id: String(row.id), ...(typeof row.title === "string" ? { title: row.title } : {}), ...(typeof row.path === "string" ? { path: row.path } : {}) })); }
+  try {
+    const rows = workspaces();
+    if (!Array.isArray(rows)) return [];
+    return rows.map((row) => ({ id: String(row.id), ...(typeof row.title === "string" ? { title: row.title } : {}), ...(typeof row.path === "string" ? { path: row.path } : {}) }));
+  }
   catch { return []; }
+}
+
+/** Returns local workspace IDs, or null when the host registry is unavailable. */
+function localWorkspaceIds(workspaces?: TaskCenterWorkspaceSource): Set<string> | null {
+  if (workspaces === undefined) return null;
+  try {
+    const rows = workspaces();
+    return Array.isArray(rows) ? new Set(rows.map((row) => String(row.id))) : null;
+  } catch { return null; }
 }
 
 function createMainHandler(service: TaskCenterService, workspaces?: TaskCenterWorkspaceSource): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
@@ -192,6 +205,7 @@ function createMainHandler(service: TaskCenterService, workspaces?: TaskCenterWo
         const ledger = await service.ready();
         sendJson(res, 200, {
           ok: true, revision: ledger.revision, ledger, workspaces: workspaceRows(workspaces),
+          workspacesKnown: localWorkspaceIds(workspaces) !== null,
           executionRuntime: { protocol: 2, attached: !!service.executionEngine },
           scanRunning: service.observationRunner?.running === true,
           dependencyBlocks: blockedByDependency(ledger.tasks, ledger.settings),
@@ -216,17 +230,24 @@ function createMainHandler(service: TaskCenterService, workspaces?: TaskCenterWo
         return;
       }
       if (method === "POST" && (route === "/import/preview" || route === "/import/apply")) {
-        const body = await readJson(req) as { input?: unknown; mode?: unknown };
+        const body = await readJson(req) as { input?: unknown; mode?: unknown; workspaceMap?: unknown };
         const input = body.input;
         const mode = importMode(body.mode);
         const ledger = await service.ready();
+        const localIds = localWorkspaceIds(workspaces);
+        const withMissing = (preview: ReturnType<typeof previewImport>) => ({
+          ...preview,
+          missingWorkspaces: preview.ok && localIds !== null
+            ? (preview.workspaces ?? []).filter((workspace) => !localIds.has(workspace.id))
+            : [],
+        });
         if (route === "/import/preview") {
-          sendJson(res, 200, { ok: true, preview: previewImport(ledger, input, mode) });
+          sendJson(res, 200, { ok: true, preview: withMissing(previewImport(ledger, input, mode, body.workspaceMap)) });
           return;
         }
-        const preview = previewImport(ledger, input, mode);
+        const preview = previewImport(ledger, input, mode, body.workspaceMap);
         if (!preview.ok) { sendJson(res, 400, { ok: false, error: "invalid-input", message: preview.error ?? "invalid import" }); return; }
-        const result = await applyImport(service.store, input, mode);
+        const result = await applyImport(service.store, input, mode, body.workspaceMap);
         sendJson(res, 200, { ok: true, result });
         return;
       }

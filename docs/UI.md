@@ -134,3 +134,25 @@
 - 图标改为与 taskboard 相同的内联 SVG：12×12 折叠箭头（`m5 3 5 5-5 5`，`aria-expanded=true` 时 `rotate(90deg)`）+ 12×12 文件夹图标（stroke 1.3，容器 `opacity:.8`）。
 - 名称 `flex:1` 省略号；计数改为胶囊（10px / 500 / padding 0.5px 5px / radius 10px / inset 背景）；组内卡片间距 8px 且卡片 `margin:0`。
 - Chrome 用例验证上述 computed styles、两个 SVG 均渲染 12×12、展开/折叠箭头旋转、滚动时组头吸顶。`npm test` 192 tests / 191 pass / 1 skip。
+
+## 执行提示词标签 + 统一 select 样式（2026-12-22）
+
+- 「执行提示」标签改名「执行提示词」：新建任务（`field` label）、编辑任务（label + aria-label）、详情章节标题、退回 toast、`I18N_EN` key 与站点指南文案同步；测试 getByLabel 更新。
+- 下拉框统一自定义外观：`.km-root select:not([multiple]):not([size])` 设 `-webkit-appearance:none; appearance:none`、`padding-right:26px`、`background-image` 内联 SVG chevron（#868c98 描边，`right 8px center` / 11×11）、`background-color:var(--km-panel)`、`color:var(--km-ink)`、`color-scheme:inherit`；`:hover:not(:disabled)` 加深边框，`:disabled` 降透明度；`option` 使用 panel/ink 配色。覆盖工具栏筛选/排序、工作区执行条、设置面板与新建/编辑弹框内所有单行 select；多选 select 保持原生列表。
+- Chrome 用例遍历工具栏/设置/新建弹框的 select，断言 appearance none、SVG chevron 不重复、右内边距 26px、圆角 7px、实线边框；`npm test` 249 tests / 248 pass / 1 skip。
+
+## 编辑任务与新建任务表单对标（2026-12-22）
+
+- 任务模型 placeholder 由「跟随默认模型 / provider/model（留空跟随设置）」统一为「跟随工作区默认模型」；新建任务优先级选项改回纯 `P0–P3`（`priorityLabel`），不再带「紧急/高/普通/低」。
+- `EditTaskDialog` 重写为 `<dialog class="km-modal km-composer">`：头部 app tile + 标题 + 副标题 + 关闭；`.km-composer-body` 双栏（→780px 单栏）：左 `.km-composer-options` 标题、优先级/截止日期、前置任务、任务模型/执行预设（均带 datalist 目录，延续 `useTaskCatalogs`）、执行权限/隔离方式、状态标记（阻塞/等待人工 + 原因）、调度字段；右 `.km-composer-notes` 描述/执行提示词/验收标准；底部 `.km-composer-foot` 提示 + 取消 + 保存任务（⌘/Ctrl+Enter 提交）。
+- 下拉选项复用 `priorityLabel`/`permissionText` 与新建弹框完全一致；`.km-composer .km-field label.km-toggle` 恢复横向 flex，checkbox 取消 100% 宽度与 34px 高度。
+- 详情抽屉外部点击关闭排除 `dialog`/`.km-modal`/`.km-composer`，在编辑弹框内点击不再关掉抽屉。
+- Chrome 用例对比新建/编辑两弹框的 model placeholder、preset placeholder、priority/permission/isolation 选项文本、composer 双栏结构与左右列位置；`npm test` 250 tests。
+
+## 导入与项目页的工作区对账（2026-12-22）
+
+- 宿主 `/state` 返回 `workspaces` 与 `workspacesKnown`；客户端工作区列表标记 `registered`，任务里出现但本机注册表不存在的工作区显示「本机不存在」。
+- **导入（维护 → 导入 / 导出）**：预览后若有 `missingWorkspaces`，显示「本机不存在的工作区」面板，每个工作区可选择「合并到已有工作区」（下拉选择本机工作区）或「创建新工作区」（填写路径/可选标题，调用 `workspace.create`）。选择/创建后自动带 `workspaceMap` 重新预览；仍有未映射工作区时「确认导入」禁用。确认导入时一并发送 `workspaceMap`，导入任务的 workspaceId 被改写且清除旧 workspacePath/workspaceTitle。
+- **项目页**：本机不存在的工作区卡片带「本机不存在」标记与 ID，并提供「合并到此工作区」（选已有工作区 → `workspace.reassign`）或「新建工作区并合并」（`workspace.create` → `workspace.reassign`）操作；合并后任务 version+1 并记录 `workspace_reassigned` history，卡片从缺失列表消失、归入目标项目。
+- 后端命令：`workspace.create {path,title?}`（经宿主 `workspaceRegistry.create`，未提供注册表返回 501）、`workspace.reassign {from,to}`（仅用户；运行中/排队任务 409；迁移 progressPolicies 与执行组 workspaceId）。
+- Chrome 用例覆盖项目页合并/新建流程与导入预览的合并/新建映射；`tests/workspace-mapping.test.mjs` 覆盖 transfer.ts、HTTP 与命令层；`npm test` 256 tests（255 pass / 1 skip）。

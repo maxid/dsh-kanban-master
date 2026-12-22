@@ -19,7 +19,7 @@
 
 - `in_review` 才显示验收区：「验收通过」「退回修改」+「退回原因」输入。
 - 未勾 checklist 数量 >0 时显示「还有 N 项验收清单未勾选」，直接点验收不会发写入，只在面板显示提示；勾选「未勾完也确认验收」后再次点击才带 `confirmUnchecked:true` 发命令。
-- 退回按钮在 reason 为空时 disabled；点击后撤回修改，reason 显示在下一次执行提示。
+- 退回按钮在 reason 为空时 disabled；点击后撤回修改，reason 显示在下一次执行提示词。
 - 按状态显示/禁用执行动作：`todo`→「立即执行」；running/queued→「停止」；最近 failed/interrupted/canceled→「重试」；最近 succeeded→「续跑」；`in_progress` 且 claimedBy→「释放认领」。所有按钮带 `data-action`，busy 时 disabled；服务端错误显示 toast。
 - `done` 只可通过「验收通过」进入（in_review 的普通过渡按钮不再包含 done）。agent 通过 `task.accept` 调用会被 `human-only-done` 拒绝。
 

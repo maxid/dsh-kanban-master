@@ -11,6 +11,7 @@ import { LedgerStore } from "../lib/host/ledger-store.js";
 import { TaskCenterService } from "../lib/host/task-center.js";
 import { createTaskCenterRoutes } from "../lib/host/task-center-http.js";
 import { ExecutionEngine } from "../lib/host/execution.js";
+import { exportLedger } from "../lib/host/transfer.js";
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -292,7 +293,7 @@ test("Chrome: detail drawer covers observation & execution tasks, checklist/comm
   await page.locator(".km-drawer").waitFor();
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "关闭任务详情");
   const observationText = await page.locator(".km-drawer").innerText();
-  for (const expected of ["目标与来源会话", "Review the delivery", "sess-ui-review", "描述", "Delta owner notes for the reviewer", "执行提示", "Wait for human after verifying checks", "All checks pass", "Check it", "pre-filled note", "证据", "Observed quote", "问题", "Unresolved issue", "下一步", "next step", "产出", "draft.md", "子任务", "subtask", "评论与历史", "first comment", "handoff", "关系与属性", "AI 建议 · 待人工确认", "锁定 progress"]) {
+  for (const expected of ["目标与来源会话", "Review the delivery", "sess-ui-review", "描述", "Delta owner notes for the reviewer", "执行提示词", "Wait for human after verifying checks", "All checks pass", "Check it", "pre-filled note", "证据", "Observed quote", "问题", "Unresolved issue", "下一步", "next step", "产出", "draft.md", "子任务", "subtask", "评论与历史", "first comment", "handoff", "关系与属性", "AI 建议 · 待人工确认", "锁定 progress"]) {
     assert.ok(observationText.includes(expected), expected);
   }
   const box = await page.locator(".km-drawer").boundingBox();
@@ -353,7 +354,7 @@ test("Chrome: detail drawer covers observation & execution tasks, checklist/comm
   await page.goto(fixture.base + "/?task=t-ui-exec", { waitUntil: "domcontentloaded" });
   await page.locator(".km-drawer").waitFor();
   const executionText = await page.locator(".km-drawer").innerText();
-  for (const expected of ["描述", "Implement feature X in the fixture repo", "执行提示", "Run tests and open a PR", "执行配置", "fixture/m1 · high", "preset：standard", "permission：workspace-write", "isolation：worktree", "task/exec+t-ui-exec", "执行记录", "attempt 2", "implemented X", "改动文件：a.ts", "自验：npm test", "产出：out.txt", "剩余风险：none", "exec comment"]) {
+  for (const expected of ["描述", "Implement feature X in the fixture repo", "执行提示词", "Run tests and open a PR", "执行配置", "fixture/m1 · high", "preset：standard", "permission：workspace-write", "isolation：worktree", "task/exec+t-ui-exec", "执行记录", "attempt 2", "implemented X", "改动文件：a.ts", "自验：npm test", "产出：out.txt", "剩余风险：none", "exec comment"]) {
     assert.ok(executionText.includes(expected), expected);
   }
   await page.getByRole("button", { name: "移至 待验收" }).click();
@@ -756,7 +757,7 @@ test("Chrome: unified UI screenshot capture (set KM_CAPTURE_UI_SCREENSHOTS=1)", 
   const form = page.getByRole("dialog", { name: "新建任务" });
   await form.getByLabel("任务标题").fill("支持按图层导出透明 PNG");
   await form.getByLabel("任务描述").fill("导出选中的图层，保留原有透明度。用户可以直接将图片放到其他画布上。");
-  await form.getByLabel("执行提示").fill("复用现有导出逻辑，增加透明背景选项。完成后提供预览文件和测试结果。");
+  await form.getByLabel("执行提示词").fill("复用现有导出逻辑，增加透明背景选项。完成后提供预览文件和测试结果。");
   await form.getByLabel("验收清单").fill("透明区域没有白色背景\n未选中的图层不出现在导出结果中");
   await form.getByLabel("任务标题").focus();
   await page.screenshot({ path: out("ui-new-task.png") });
@@ -868,7 +869,7 @@ test("Chrome: new-task dialog can create a planning (backlog) task with workspac
   await dialog.getByLabel("任务优先级").selectOption("P1");
   await dialog.getByLabel("验收清单").fill("First criterion\nSecond criterion");
   await dialog.getByLabel("任务模型").fill("prov-ui/model-ui");
-  await dialog.getByLabel("执行提示").fill("Run the plan");
+  await dialog.getByLabel("执行提示词").fill("Run the plan");
   await dialog.getByLabel("执行权限").selectOption("read-only");
   await dialog.getByLabel("隔离方式").selectOption("worktree");
   await dialog.getByRole("button", { name: "创建任务" }).click();
@@ -1414,7 +1415,7 @@ test("Chrome: task detail can edit fields, move to recycle bin and restore", asy
   const dialog = page.getByRole("dialog", { name: "编辑任务" });
   await dialog.waitFor();
   await dialog.getByLabel("任务标题").fill("Edited via UI");
-  await dialog.getByLabel("执行提示").fill("Updated prompt");
+  await dialog.getByLabel("执行提示词").fill("Updated prompt");
   await dialog.getByLabel("任务模型").fill("prov-ui/model-ui");
   await dialog.getByLabel("编辑 cron").fill("*/15 * * * *");
   await dialog.getByRole("button", { name: "保存任务" }).click();
@@ -1806,4 +1807,214 @@ test("Chrome: workspace group headers in columns match taskboard styling and ico
   });
   assert.ok(sticky.scrollTop > 0, JSON.stringify(sticky));
   assert.ok(sticky.delta <= 2, "group header stays pinned while scrolling: " + JSON.stringify(sticky));
+});
+
+test("Chrome: every single-line select dropdown uses the unified custom styling", async (t) => {
+  const fixture = await startFixture(t, [{ id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" }]);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-card").first().waitFor();
+  const styleOf = (selector) => page.locator(selector).first().evaluate((el) => {
+    const style = getComputedStyle(el);
+    return {
+      appearance: style.appearance, bgImage: style.backgroundImage, bgRepeat: style.backgroundRepeat,
+      paddingRight: style.paddingRight, radius: style.borderTopLeftRadius, borderStyle: style.borderTopStyle,
+      optionBg: getComputedStyle(el.querySelector("option") || el).backgroundColor,
+    };
+  });
+  const expectCustom = (s, name) => {
+    assert.equal(s.appearance, "none", `${name}: native select chrome is replaced: ${JSON.stringify(s)}`);
+    assert.match(s.bgImage, /data:image\/svg\+xml/, `${name}: custom chevron image: ${JSON.stringify(s)}`);
+    assert.equal(s.bgRepeat, "no-repeat", `${name}: chevron not tiled: ${JSON.stringify(s)}`);
+    assert.equal(s.paddingRight, "26px", `${name}: room for the chevron: ${JSON.stringify(s)}`);
+    assert.equal(s.radius, "7px", `${name}: consistent radius: ${JSON.stringify(s)}`);
+    assert.equal(s.borderStyle, "solid", `${name}: consistent border: ${JSON.stringify(s)}`);
+  };
+  for (const [name, selector] of [
+    ["toolbar workspace", 'select[aria-label="按工作区筛选"]'],
+    ["toolbar sort", 'select[aria-label="排序"]'],
+    ["group workspace", 'select[aria-label="执行组工作区"]'],
+    ["auto run mode", 'select[aria-label="进行中自动执行"]'],
+  ]) expectCustom(await styleOf(selector), name);
+
+  // Maintenance settings selects use the same custom chrome.
+  await page.getByRole("tab", { name: "维护" }).click();
+  await page.locator('select[aria-label="默认权限"]').waitFor();
+  expectCustom(await styleOf('select[aria-label="默认权限"]'), "settings permission");
+  expectCustom(await styleOf('select[aria-label="主题"]'), "settings theme");
+
+  // New-task dialog selects use the same custom chrome.
+  await page.getByRole("button", { name: /新建任务/ }).first().click();
+  await page.getByRole("dialog", { name: "新建任务" }).waitFor();
+  expectCustom(await styleOf('dialog[aria-label="新建任务"] select[name="workspaceId"]'), "new-task workspace");
+  expectCustom(await styleOf('dialog[aria-label="新建任务"] select[name="permission"]'), "new-task permission");
+});
+
+test("Chrome: edit task dialog mirrors new task dialog layout, dropdowns and model placeholder", async (t) => {
+  const fixture = await startFixture(t, [{ id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" }]);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-card").first().waitFor();
+  const readForm = (dialog) => dialog.evaluate((el) => {
+    const opts = (name) => [...el.querySelectorAll(`select[name="${name}"] option`)].map((o) => o.textContent.trim());
+    const model = el.querySelector('input[name="model"]');
+    const preset = el.querySelector('input[name="presetId"]');
+    return {
+      composer: el.classList.contains("km-composer"),
+      optionsColumn: !!el.querySelector(".km-composer-options"),
+      notesColumn: !!el.querySelector(".km-composer-notes"),
+      modelPlaceholder: model ? model.placeholder : null,
+      modelHasCatalog: !!(model && model.getAttribute("list") && document.getElementById(model.getAttribute("list"))),
+      presetPlaceholder: preset ? preset.placeholder : null,
+      priority: opts("priority"), permission: opts("permission"), isolation: opts("isolation"),
+    };
+  });
+  await page.getByRole("button", { name: /新建任务/ }).first().click();
+  const newDialog = page.getByRole("dialog", { name: "新建任务" });
+  await newDialog.waitFor();
+  const newForm = await readForm(newDialog);
+  assert.equal(newForm.modelPlaceholder, "跟随工作区默认模型");
+  assert.deepEqual(newForm.priority, ["P0", "P1", "P2", "P3"], "new-task priority options use plain codes");
+  await newDialog.getByRole("button", { name: "取消" }).click();
+  await newDialog.waitFor({ state: "detached" });
+
+  await page.goto(fixture.base + "/?task=t-ui-todo", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-drawer").waitFor();
+  await page.getByRole("button", { name: "编辑任务" }).click();
+  const editDialog = page.getByRole("dialog", { name: "编辑任务" });
+  await editDialog.waitFor();
+  const editForm = await readForm(editDialog);
+  assert.equal(editForm.composer, true, "edit dialog uses the same composer shell as new task");
+  assert.equal(editForm.optionsColumn, true);
+  assert.equal(editForm.notesColumn, true);
+  assert.equal(editForm.modelPlaceholder, "跟随工作区默认模型");
+  assert.equal(editForm.presetPlaceholder, "跟随宿主默认预设");
+  assert.equal(editForm.modelHasCatalog, true, "edit dialog offers the same model catalog datalist");
+  assert.deepEqual(editForm.priority, newForm.priority);
+  assert.deepEqual(editForm.permission, newForm.permission);
+  assert.deepEqual(editForm.isolation, newForm.isolation);
+  assert.ok(await editDialog.getByLabel("执行预设").count(), "edit dialog uses the same preset label");
+  const columns = await editDialog.evaluate((el) => {
+    const options = el.querySelector(".km-composer-options").getBoundingClientRect();
+    const notes = el.querySelector(".km-composer-notes").getBoundingClientRect();
+    const prompt = el.querySelector('textarea[name="prompt"]').getBoundingClientRect();
+    const permission = el.querySelector('select[name="permission"]').getBoundingClientRect();
+    return { optionsLeft: options.left, notesLeft: notes.left, promptLeft: prompt.left, permissionLeft: permission.left };
+  });
+  assert.ok(columns.optionsLeft < columns.notesLeft, JSON.stringify(columns));
+  assert.ok(columns.permissionLeft < columns.notesLeft, "dropdowns stay in the left options column");
+  assert.ok(columns.promptLeft >= columns.notesLeft - 1, "execution prompt stays in the right notes column");
+});
+
+
+test("Chrome: projects tab merges a missing workspace into an existing workspace or creates a new one", async (t) => {
+  const workspaceList = [
+    { id: "ws-ui", title: "Local workspace", path: "/local" },
+    { id: "ws-other", title: "Other workspace", path: "/other" },
+  ];
+  const fixture = await startFixture(t, workspaceList);
+  const created = [];
+  fixture.service.workspaceCreator = async ({ path, title }) => {
+    const row = { id: `ws-created-${created.length + 1}`, title: title || path.split("/").pop(), path };
+    created.push({ path, title, row });
+    workspaceList.push(row);
+    return row;
+  };
+  await fixture.service.store.mutate("orphans", (draft) => {
+    const template = draft.tasks[0];
+    draft.tasks.push({ ...structuredClone(template), id: "t-orphan-merge", title: "Orphan merge", workspaceId: "ws-missing-merge", workspaceTitle: "Old merge", workspacePath: "/old/merge", history: [] });
+    draft.tasks.push({ ...structuredClone(template), id: "t-orphan-created", title: "Orphan created", workspaceId: "ws-missing-create", workspaceTitle: "Old create", workspacePath: "/old/create", history: [] });
+  });
+  const browser = await launch(t);
+  if (!browser) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/?view=projects", { waitUntil: "domcontentloaded" });
+  const mergeCard = page.locator('[data-missing-workspace="ws-missing-merge"]');
+  await mergeCard.waitFor();
+  assert.match(await mergeCard.innerText(), /本机不存在/);
+  await mergeCard.locator('[data-action="merge-workspace-target"]').selectOption("ws-ui");
+  await mergeCard.locator('[data-action="merge-workspace"]').click();
+  await page.locator(".km-toast", { hasText: "已将 1 个任务合并到" }).waitFor();
+  await mergeCard.waitFor({ state: "detached" });
+  const moved = fixture.service.snapshot().tasks.find((task) => task.id === "t-orphan-merge");
+  assert.equal(moved.workspaceId, "ws-ui");
+  assert.equal(moved.workspacePath, undefined);
+  assert.equal(moved.workspaceTitle, undefined);
+  assert.equal(moved.history.at(-1).kind, "workspace_reassigned");
+
+  const createCard = page.locator('[data-missing-workspace="ws-missing-create"]');
+  await createCard.waitFor();
+  await createCard.locator('[data-action="create-workspace-path"]').fill("/tmp/created-project");
+  await createCard.locator('[data-action="create-workspace-title"]').fill("Created project");
+  await createCard.locator('[data-action="create-workspace-merge"]').click();
+  await page.locator(".km-toast", { hasText: "已将 1 个任务合并到「Created project」" }).waitFor();
+  await createCard.waitFor({ state: "detached" });
+  assert.deepEqual(created.map((item) => ({ path: item.path, title: item.title })), [{ path: "/tmp/created-project", title: "Created project" }]);
+  const moved2 = fixture.service.snapshot().tasks.find((task) => task.id === "t-orphan-created");
+  assert.equal(moved2.workspaceId, "ws-created-1");
+  assert.equal(moved2.workspacePath, undefined);
+  await page.locator(".km-project").filter({ hasText: "Created project" }).waitFor();
+  assert.equal(await page.locator('[data-missing-workspace="ws-created-1"]').count(), 0);
+});
+
+test("Chrome: import preview maps unknown workspaces by merging or creating a local workspace", async (t) => {
+  const workspaceList = [{ id: "ws-ui", title: "Local workspace", path: "/local" }];
+  const fixture = await startFixture(t, workspaceList);
+  const created = [];
+  fixture.service.workspaceCreator = async ({ path, title }) => {
+    const row = { id: `ws-import-created-${created.length + 1}`, title: title || "imported", path };
+    created.push({ path, title, row });
+    workspaceList.push(row);
+    return row;
+  };
+  const ledger = structuredClone(fixture.service.snapshot());
+  const template = ledger.tasks[0];
+  ledger.tasks = [
+    { ...structuredClone(template), id: "t-remote-merge", title: "Remote merge task", workspaceId: "ws-remote-merge", workspaceTitle: "Remote Merge", workspacePath: "/remote/merge", blockedBy: [], executions: [], comments: [], history: [] },
+    { ...structuredClone(template), id: "t-remote-create", title: "Remote create task", workspaceId: "ws-remote-create", workspaceTitle: "Remote Create", workspacePath: "/remote/create", blockedBy: [], executions: [], comments: [], history: [] },
+  ];
+  const envelope = exportLedger(ledger);
+  const browser = await launch(t);
+  if (!browser) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 1000 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/?view=maintenance", { waitUntil: "domcontentloaded" });
+  await page.locator('[data-section="transfer"]').waitFor();
+  await page.getByLabel("导入 JSON 内容").fill(envelope);
+  await page.getByRole("button", { name: "预览导入" }).click();
+  const mergeRow = page.locator('[data-missing-import-workspace="ws-remote-merge"]');
+  const createRow = page.locator('[data-missing-import-workspace="ws-remote-create"]');
+  await mergeRow.waitFor();
+  await createRow.waitFor();
+  assert.match(await mergeRow.innerText(), /本机不存在/);
+  const confirm = page.getByRole("button", { name: "确认导入" });
+  assert.ok(await confirm.isDisabled());
+  await mergeRow.locator('[data-action="import-workspace-target"]').selectOption("ws-ui");
+  await page.locator(".km-import-preview", { hasText: "待导入 2 张" }).waitFor();
+  assert.ok(await confirm.isDisabled(), "still missing the second workspace");
+  await createRow.locator('[data-action="import-workspace-mode"]').selectOption("create");
+  await createRow.locator('[data-action="import-create-workspace-path"]').fill("/tmp/import-project");
+  await createRow.locator('[data-action="import-create-workspace-title"]').fill("Import project");
+  await createRow.locator('[data-action="import-create-workspace"]').click();
+  await confirm.click();
+  await page.locator(".km-toast", { hasText: "已导入" }).waitFor();
+  assert.deepEqual(created.map((item) => ({ path: item.path, title: item.title })), [{ path: "/tmp/import-project", title: "Import project" }]);
+  const merged = fixture.service.snapshot().tasks.find((task) => task.id === "t-remote-merge");
+  const fresh = fixture.service.snapshot().tasks.find((task) => task.id === "t-remote-create");
+  assert.equal(merged.workspaceId, "ws-ui");
+  assert.equal(merged.workspacePath, undefined);
+  assert.equal(fresh.workspaceId, "ws-import-created-1");
+  assert.equal(fresh.workspacePath, undefined);
+  assert.equal(fresh.workspaceTitle, undefined);
 });

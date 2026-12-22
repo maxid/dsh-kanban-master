@@ -16,6 +16,10 @@ export interface ParsedImport {
     attachmentsOmitted?: number;
     warnings?: string[];
 }
+export interface ImportWorkspaceUsage {
+    id: string;
+    count: number;
+}
 export interface ImportPreview {
     ok: boolean;
     mode: "merge" | "replace";
@@ -25,6 +29,7 @@ export interface ImportPreview {
     added?: string[];
     updated?: string[];
     unchanged?: string[];
+    workspaces?: ImportWorkspaceUsage[];
     attachmentsOmitted?: number;
     warnings?: string[];
 }
@@ -50,7 +55,9 @@ export declare function fingerprintAttachment(bytes: Uint8Array, name?: string):
 export declare function exportLedger(ledger: TaskLedgerV3, now?: Date): string;
 /** Accepts either the INT-402 envelope or a raw TaskLedgerV3 JSON. Never mutates anything. */
 export declare function parseImport(input: string | unknown): ParsedImport;
-export declare function previewImport(current: TaskLedgerV3, input: string | unknown, mode: "merge" | "replace"): ImportPreview;
+/** Validate an optional map of imported workspace ID -> local workspace ID. */
+export declare function parseWorkspaceMap(value: unknown): Record<string, string> | undefined;
+export declare function previewImport(current: TaskLedgerV3, input: string | unknown, mode: "merge" | "replace", workspaceMap?: unknown): ImportPreview;
 /** Apply previewed import through LedgerStore's serial write lane. Invalid input throws before any write. */
-export declare function applyImport(store: LedgerStore, input: string | unknown, mode: "merge" | "replace"): Promise<ImportResult>;
+export declare function applyImport(store: LedgerStore, input: string | unknown, mode: "merge" | "replace", workspaceMap?: unknown): Promise<ImportResult>;
 export declare function exportCsv(ledger: TaskLedgerV3): string;

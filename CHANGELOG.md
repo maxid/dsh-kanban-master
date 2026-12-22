@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- 导入预览会识别本机不存在的导入工作区（`missingWorkspaces`）：可逐个合并到已有工作区或创建新工作区（`workspaceMap`），未处理前禁止确认导入；项目页对「本机不存在」的工作区提供同样的合并/新建操作。新增仅用户命令 `workspace.create`（经宿主 `workspaceRegistry.create`）与 `workspace.reassign`（迁移任务、历史、进度策略与执行组并清理旧路径）。
+- 任务模型 placeholder 统一为「跟随工作区默认模型」；新建任务优先级选项改回纯 P0–P3（移除「紧急/高/普通/低」修饰）。
+- 编辑任务弹框重建为与新建任务同款的 `.km-composer` 双栏布局：左栏 标题 / [优先级, 截止日期] / 前置任务 / [任务模型+目录, 执行预设+目录] / [执行权限, 隔离方式] / 状态标记 / 调度字段；右栏 任务描述 / 执行提示词 / 验收标准；共用下拉选项、placeholder、datalist 目录与底部提示+操作栏；修复抽屉在原生 dialog 内点击时被外部点击关闭的问题。
+- 表单与详情标签「执行提示」统一改为「执行提示词」（新建/编辑对话框、详情章节、退回 toast 与文档）。
+- 统一下拉框样式：所有单行 `<select>` 使用 `appearance:none` + 自定义 SVG chevron（右 8px、11px 图标、右侧留白 26px），背景/文字跟随 `--km-panel`/`--km-ink`，`color-scheme:inherit`，option 显式配色，hover/disabled/focus 状态统一；覆盖工具栏、工作区执行条、设置面板与新建/编辑弹框。
 - 状态：尚未达到稳定版，已删除远端与本地 `v0.1.0` tag 及对应 GitHub Release；待稳定后再重新打 tag 发布。
 - 网络中断后的重试通过 DSH 原生接口恢复同一会话的「待继续的目标」，保留目标进度和轮次，不再清除重建或重复发送任务提示。
 - 手动重试、自动重试和「继续并重置预算」复用上次执行会话，避免临时故障在 DSH 侧栏反复创建同名对话。会话忙碌或暂时无法读取时不另开会话。
@@ -35,7 +40,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 观察 LLM + 自动扫描：`observation-llm.ts` 绑定宿主 `llm.stream`（model 来自 settings，预算来自 aiBudget），`aiEnabled`/`maxAiCalls` 支持动态函数；宿主每 5 分钟增量自动扫描（`scanEnabled` 控制，`DSH_KANBAN_MASTER_SCAN_INTERVAL_MS` 可覆盖）。
 - 任务编辑与恢复：`task.update` 支持 user 编辑 model/presetId/isolation/execution 并校验；新增 `task.restore`、`backup.list`、`backup.restore`；客户端新增编辑任务对话框、回收站删除/恢复、维护页备份与恢复面板；新建任务表单增加 prompt/model/preset/permission/isolation 字段。
 - 完成列：新增 unified setting `doneColumnLimit`（10..500，默认 50）；完成列按上限渲染（搜索豁免）可显示全部，可折叠并持久化；SettingsPanel 增加对应字段。
-- 测试：248 tests（247 pass / 1 skip）。
+- 测试：250 tests（249 pass / 1 skip）。
 
 ## [0.1.0] - 2026-12-20
 

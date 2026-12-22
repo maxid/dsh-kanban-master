@@ -55,6 +55,10 @@ function invalid(message: string): never {
   throw new TaskCenterError("invalid-input", message, 400);
 }
 
+function mapPolicyKey(key: string, from: string, to: string): string {
+  return key === from ? to : key;
+}
+
 function requireString(value: unknown, field: string): string {
   if (typeof value !== "string" || value.trim().length === 0) invalid(`${field} must be a non-empty string`);
   return value;
@@ -114,6 +118,8 @@ export class TaskCenterService {
   scheduler?: SchedulerService;
   gitIsolation?: GitIsolationCoordinator;
   workspacePathForTask?: (task: TaskV3) => string | undefined;
+  /** Host workspace registry creator; absent when the host cannot create workspaces. */
+  workspaceCreator?: (input: { path: string; title?: string }) => Promise<{ id: string; title?: string; path?: string }> | { id: string; title?: string; path?: string };
 
   constructor(options: { store: LedgerStore; now?: () => number }) {
     this.store = options.store;
@@ -184,6 +190,14 @@ export class TaskCenterService {
         case "group.update": return await this.#groupUpdate(payload);
         case "group.cancel": return await this.#groupCancel(payload);
         case "group.plan": return { data: planGroups({ groups: readExecutionGroups(this.store.snapshot), tasks: this.store.snapshot.tasks, globalMaxConcurrency: readUnifiedSettings(this.store.snapshot).maxConcurrent }), revision: this.store.snapshot.revision };
+        case "workspace.create": {
+          if (actorKind !== "user") throw new TaskCenterError("forbidden", "仅用户可创建工作区", 403);
+          return await this.#workspaceCreate(payload);
+        }
+        case "workspace.reassign": {
+          if (actorKind !== "user") throw new TaskCenterError("forbidden", "仅用户可调整任务所属工作区", 403);
+          return await this.#workspaceReassign(payload);
+        }
         case "task.delete": return await this.#delete(payload);
         case "task.restore": return await this.#restore(payload);
         case "git.merge": return await this.#gitMerge(payload);
@@ -705,6 +719,67 @@ export class TaskCenterService {
       const next = cancelGroup(groups, id, this.#now());
       draft.settings = { ...(draft.settings ?? {}), executionGroups: next };
       return structuredClone(next.find((group) => group.id === id)!);
+    });
+    return { data: out.result, revision: out.revision };
+  }
+
+  async #workspaceCreate(payload: Record<string, unknown>): Promise<DispatchResult<{ workspace: { id: string; title?: string; path?: string } }>> {
+    const workspacePath = requireString(payload.path, "path").trim();
+    if (payload.title !== undefined && typeof payload.title !== "string") invalid("title must be a string");
+    const title = typeof payload.title === "string" && payload.title.trim().length > 0 ? payload.title.trim() : undefined;
+    if (this.workspaceCreator === undefined) {
+      throw new TaskCenterError("not-configured", "无法创建新工作区：当前宿主未提供工作区注册表", 501);
+    }
+    let created: { id: string; title?: string; path?: string };
+    try {
+      created = await this.workspaceCreator(title === undefined ? { path: workspacePath } : { path: workspacePath, title });
+    } catch (error) {
+      if (error instanceof TaskCenterError) throw error;
+      throw new TaskCenterError("invalid-input", error instanceof Error ? error.message : String(error), 400);
+    }
+    if (!created || typeof created.id !== "string" || created.id.length === 0) invalid("host did not return a workspace");
+    return {
+      data: { workspace: { id: created.id, ...(typeof created.title === "string" ? { title: created.title } : {}), ...(typeof created.path === "string" ? { path: created.path } : {}) } },
+      revision: this.store.snapshot.revision,
+    };
+  }
+
+  async #workspaceReassign(payload: Record<string, unknown>): Promise<DispatchResult<{ moved: number; from: string; to: string }>> {
+    const from = requireString(payload.from, "from");
+    const to = requireString(payload.to, "to");
+    if (from === to) invalid("from 与 to 不能相同");
+    const now = this.#now();
+    const out = await this.store.mutate("workspace.reassign", (draft) => {
+      const affected = draft.tasks.filter((task) => task.workspaceId === from);
+      if (affected.some((task) => task.executions.some((run) => run.outcome === "queued" || run.outcome === "running"))) {
+        throw new TaskCenterError("conflict", "任务正在排队或执行，请先停止运行中的任务再移动工作区", 409);
+      }
+      for (const task of affected) {
+        task.workspaceId = to;
+        delete task.workspacePath;
+        delete task.workspaceTitle;
+        task.version += 1;
+        task.updatedAt = now;
+        task.updatedBy = { kind: "user" };
+        task.history = [...(task.history ?? []), { kind: "workspace_reassigned", from, to, at: now, by: "user" }];
+      }
+      const settings = (draft.settings ?? {}) as Record<string, unknown>;
+      const policies = settings.progressPolicies;
+      if (isRecord(policies) && Object.hasOwn(policies, from)) {
+        const next: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(policies)) {
+          if (key === from) continue;
+          next[mapPolicyKey(key, from, to)] = value;
+        }
+        if (!Object.hasOwn(next, to)) next[to] = policies[from];
+        settings.progressPolicies = next;
+      }
+      const groups = settings.executionGroups;
+      if (Array.isArray(groups)) {
+        for (const group of groups) if (isRecord(group) && group.workspaceId === from) group.workspaceId = to;
+      }
+      draft.settings = settings;
+      return { moved: affected.length, from, to };
     });
     return { data: out.result, revision: out.revision };
   }

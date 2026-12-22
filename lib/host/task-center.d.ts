@@ -23,6 +23,19 @@ export declare class TaskCenterService {
     scheduler?: SchedulerService;
     gitIsolation?: GitIsolationCoordinator;
     workspacePathForTask?: (task: TaskV3) => string | undefined;
+    /** Host workspace registry creator; absent when the host cannot create workspaces. */
+    workspaceCreator?: (input: {
+        path: string;
+        title?: string;
+    }) => Promise<{
+        id: string;
+        title?: string;
+        path?: string;
+    }> | {
+        id: string;
+        title?: string;
+        path?: string;
+    };
     constructor(options: {
         store: LedgerStore;
         now?: () => number;

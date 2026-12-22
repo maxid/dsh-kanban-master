@@ -27,7 +27,7 @@ Base: `http://<DSH host>/kanban-master/api`。响应为 JSON（除 `/events`）�
 | 方法与路径 | 请求 | 成功响应字段 |
 | --- | --- | --- |
 | `GET /health` | — | `{ok, revision}` |
-| `GET /state` | 可选 `?maintenance=summary`（保留忽略） | `{ok, revision, ledger}`；`ledger` 为完整 Task Ledger v3（`schemaVersion`, `revision`, `tasks`, …） |
+| `GET /state` | 可选 `?maintenance=summary`（保留忽略） | `{ok, revision, ledger, workspaces, workspacesKnown}`；`ledger` 为完整 Task Ledger v3（`schemaVersion`, `revision`, `tasks`, …）；`workspaces` 为宿主工作区 `{id,title?,path?}`，`workspacesKnown` 表示宿主是否提供工作区注册表 |
 | `GET /tasks` | 可选 `?status=<status>&workspaceId=<id>`，精确过滤 | `{ok, revision, tasks: TaskV3[]}` |
 | `GET /tasks/:id` | id 需 URL 编码 | `{ok, revision, task: TaskV3}` |
 | `GET /events` | 可选 `?since=<revision>` 或 `Last-Event-ID` 头 | `text/event-stream`，见 §4 |
