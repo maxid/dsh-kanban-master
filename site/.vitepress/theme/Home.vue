@@ -44,7 +44,7 @@ const steps = computed(() => [
       </div>
       <figure>
         <div class="frame">
-          <a :href="image" target="_blank" rel="noopener" :aria-label="t('打开原图', 'View full image')">
+          <a :href="image" target="_blank" rel="noopener" :aria-label="t('放大预览', 'Enlarge preview')">
             <picture :key="image" :class="{ compact: selected === 0 && !isDark }">
               <source v-if="selected === 0 && !isDark" media="(max-width: 520px)" :srcset="withBase('/screenshots/ui-board-mobile.png')" width="390" height="844">
               <img :src="image" :alt="screen.caption" width="1280" height="720" fetchpriority="high">
@@ -76,7 +76,7 @@ const steps = computed(() => [
 .km-home { position: relative; isolation: isolate; padding: 0 clamp(18px,5vw,72px) 80px; }
 .km-home::before { content: ""; position:absolute; inset:0 0 auto; height:760px; z-index:-1; background:radial-gradient(var(--km-dot) .8px,transparent 1px) center/20px 20px; mask-image:linear-gradient(to bottom,#0007,#000 60%,transparent); }
 .km-home::after { content:""; position:absolute; inset:0 0 auto; height:840px; z-index:-1; background:radial-gradient(ellipse 48% 30% at 50% 18%,var(--vp-c-bg) 40%,transparent), radial-gradient(ellipse 72% 50% at 50% 69%,var(--km-glow),transparent); }
-.km-home section { max-width:1104px; margin:auto; }
+.km-home section { max-width:var(--km-page-max, 1104px); margin:auto; }
 .intro { padding:clamp(55px,6vw,98px) 0 44px; text-align:center; }
 .eyebrow,.actions,.switcher,.switcher button,.actions a,figcaption { display:flex; align-items:center; justify-content:center; }
 .eyebrow { gap:10px; color:var(--vp-c-text-2); font-size:14px; font-weight:550; }
