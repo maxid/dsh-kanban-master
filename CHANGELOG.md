@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- 状态：尚未达到稳定版，已删除远端与本地 `v0.1.0` tag 及对应 GitHub Release；待稳定后再重新打 tag 发布。
 - 网络中断后的重试通过 DSH 原生接口恢复同一会话的「待继续的目标」，保留目标进度和轮次，不再清除重建或重复发送任务提示。
 - 手动重试、自动重试和「继续并重置预算」复用上次执行会话，避免临时故障在 DSH 侧栏反复创建同名对话。会话忙碌或暂时无法读取时不另开会话。
 - 按工作区开启「进行中」自动串行或并行执行，排队、暂停和中断恢复可跨宿主重启保留。接管存活会话，避免与 DSH 重复恢复；连续中断最多自动续跑 3 次。
@@ -34,7 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 观察 LLM + 自动扫描：`observation-llm.ts` 绑定宿主 `llm.stream`（model 来自 settings，预算来自 aiBudget），`aiEnabled`/`maxAiCalls` 支持动态函数；宿主每 5 分钟增量自动扫描（`scanEnabled` 控制，`DSH_KANBAN_MASTER_SCAN_INTERVAL_MS` 可覆盖）。
 - 任务编辑与恢复：`task.update` 支持 user 编辑 model/presetId/isolation/execution 并校验；新增 `task.restore`、`backup.list`、`backup.restore`；客户端新增编辑任务对话框、回收站删除/恢复、维护页备份与恢复面板；新建任务表单增加 prompt/model/preset/permission/isolation 字段。
 - 完成列：新增 unified setting `doneColumnLimit`（10..500，默认 50）；完成列按上限渲染（搜索豁免）可显示全部，可折叠并持久化；SettingsPanel 增加对应字段。
-- 测试：191 tests（190 pass / 1 skip）。
+- 测试：248 tests（247 pass / 1 skip）。
 
 ## [0.1.0] - 2026-12-20
 

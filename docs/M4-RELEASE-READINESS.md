@@ -68,3 +68,11 @@
 ## 最新测试数（2026-12-21 第50轮）
 
 `npm test` → **142 tests / 141 pass / 0 fail / 1 skipped**（截图 env-gated）。新增：`tests/execution-report-command.test.mjs` 1 项；`docs/design/m3-host-validation.md` 记录了测试 backend 的真实宿主完整闭环与真实模型 provider 缺口。
+
+## 最新状态同步（2026-12-22）
+
+- 仓库：`main` 与 `origin/main` 同步于 `5eb340b`（`Revert "fix(migration): rewrite imported task prompts to kanban_* tools"`），工作区 clean。
+- 测试：`npm test` → **248 tests / 247 pass / 1 skip / 0 fail**（skip = env-gated 截图用例）。
+- 发布状态：尚未达到稳定版，**远端与本地 `v0.1.0` tag 及 GitHub Release 已删除**（GitHub Releases 列表为空、远端无 tag）；README 与 CHANGELOG 已改回“开发中（未发布、未打 tag）”。
+- 较基线新增已落地：按工作区自动串行/并行调度与跨重启恢复、执行会话复用与 Goal 续跑、执行会话按任务标题命名与默认模型继承、阻塞任务集中展示、九视图专属工作流、双语站点重建、底部抽屉式详情与宽度自适应、泳道分组对齐 taskboard。
+- 仍开放缺口：真实模型 provider 成功闭环待本机 DSH 实测；审批/快聊/附件/完整中英翻译等未完全对齐来源插件；外部同步无真实 adapter；模板/二进制附件未做。

@@ -2,7 +2,7 @@
 
 DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、agent 执行与人工验收放进同一块看板。
 
-> **0.1.0 技术预览（npm 未发布）**。当前源码支持个人工作区的会话扫描、建卡、依赖与定时、单任务和已确认执行组、退回重做与人工验收。真实模型的成功路径仍需用本机 DSH 验收；审批、快聊、附件、完整中英翻译等尚未与两个来源插件对齐。
+> **开发中（未发布、未打 tag）**。当前源码支持个人工作区的会话扫描、建卡、依赖与定时、单任务和已确认执行组、退回重做与人工验收。真实模型的成功路径仍需用本机 DSH 验收；审批、快聊、附件、完整中英翻译等尚未与两个来源插件对齐。
 
 ## 安装
 
@@ -62,7 +62,7 @@ github:maxid/dsh-kanban-master
 - [DOC-03 站点视觉资产（部分）](./docs/DOC-03-ASSETS.md)
 - [DOC-05 站点验收记录（部分）](./docs/DOC-05-SITE-AUDIT.md)
 - [M4 发布就绪报告（INT-404，部分）](./docs/M4-RELEASE-READINESS.md)
-- [0.1.0 发布说明（GitHub 技术预览）](./docs/RELEASE-NOTES-0.1.0.md)
+- [0.1.0 发布说明草稿（v0.1.0 tag 与 Release 已撤回，待稳定后再发布）](./docs/RELEASE-NOTES-0.1.0.md)
 - [M2 迁移演练报告](./docs/design/m2-migration-rehearsal.md) · [隔离宿主验证](./docs/design/m2-host-validation.md) · [回归差异](./docs/design/m2-regression-report.md)
 
 ## 环境要求
