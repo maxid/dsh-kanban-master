@@ -15,7 +15,7 @@ function navigation(en: boolean) {
   const contribute = item('参与贡献', 'Contributing', '/contributing')
   const sidebar = [
     { text: text('开始使用', 'Get started'), items: [
-      start, item('安装插件', 'Installation', '/guide/installation'), item('第一张任务卡', 'Your first task', '/guide/getting-started'), tour,
+      start, item('使用流程', 'Workflow', '/guide/workflow'), item('安装插件', 'Installation', '/guide/installation'), item('第一张任务卡', 'Your first task', '/guide/getting-started'), tour,
     ] },
     { text: text('工作流程', 'Workflows'), items: [
       item('任务与工作区', 'Tasks and workspaces', '/guide/concepts'), item('执行与验收', 'Run and review', '/guide/execution'),

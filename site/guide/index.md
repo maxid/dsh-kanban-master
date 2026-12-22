@@ -4,6 +4,7 @@
 
 ## 选择起点
 
+- **推荐流程**：先[添加工作区并完成需求设计](./workflow)，让 Agent 用 `kanban_*` 工具生成任务清单与验收标准，再选择串行或并行执行并逐项验收。
 - **第一次使用**：在 DSH「插件 → 添加插件」输入 `github:maxid/dsh-kanban-master` [安装插件](./installation)，再创建[第一张任务卡](./getting-started)。
 - **已有 DSH 会话**：在「项目」找到对应工作区，点「扫描此工作区」，再回到看板整理待规划任务。了解[扫描如何更新任务](./concepts)。
 - **已有 Kanban Master 数据**：[导入 JSON 文件](./transfer)或[恢复本机备份](./backups)。

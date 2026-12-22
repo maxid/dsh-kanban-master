@@ -19,6 +19,18 @@ DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、Agent 
 - **本地优先与安全**：账本与执行记录保存在本机 `$DSH_HOME/dsh-kanban-master.json`，HTTP API 仅 owner 可写；评论、执行提示与观察结果做敏感信息脱敏，AI 能力默认关闭。
 - **多入口与数据迁移**：同一套看板复用于全页面板、右侧栏、悬浮入口和会话页头；支持导入导出、台账备份恢复，以及从旧插件 `dsh-super-kanban` / `dsh-taskboard` 迁移。
 
+## 使用流程
+
+推荐按「先规划、再建卡、后执行、人工验收」推进：
+
+1. **添加工作区**：在 DSH 中创建或打开项目工作区，并在看板「项目」中确认它已出现；旧数据指向本机不存在的工作区时，可合并到已有项目或指定本机目录新建。
+2. **完成需求规格分析与设计**：在同一工作区的 DSH 会话中明确目标、范围、约束、模块拆分、技术方案和验收口径，把需求与设计文档保存到仓库中。
+3. **让 Agent 生成任务清单与验收标准**：让 Agent 通过插件注册的 `kanban_*` 工具（`kanban_list` / `kanban_create` 等）创建任务，填写描述、执行提示词、可验证的验收清单（`checklist`）和前置依赖（`blockedBy`）；创建后在「看板 / 层级」核对。
+4. **选择串行或并行执行**：一次性推进一批待办时使用「批量待办 → 串行执行 / 并行执行」；希望持续接收新卡时，将工作区「进行中」切换为「自动串行 / 自动并行」。依赖链优先串行，互不依赖的只读任务或独立 worktree 可并行。
+5. **人工验收**：Agent 完成后提交执行报告，任务进入「待验收」；核对清单、改动文件和检查结果后验收通过或写明原因退回修改。`done` 仅由用户确认。
+
+详细操作步骤、提示词示例和串行/并行选择建议见[使用流程](https://maxid.github.io/dsh-kanban-master/guide/workflow)。
+
 ## 文档
 
 - **使用指南**：[安装插件](https://maxid.github.io/dsh-kanban-master/guide/installation) · [上手指南](https://maxid.github.io/dsh-kanban-master/guide/getting-started) · [任务与工作区](https://maxid.github.io/dsh-kanban-master/guide/concepts) · [执行与验收](https://maxid.github.io/dsh-kanban-master/guide/execution) · [导入与导出](https://maxid.github.io/dsh-kanban-master/guide/transfer) · [备份与恢复](https://maxid.github.io/dsh-kanban-master/guide/backups) · [视图导览](https://maxid.github.io/dsh-kanban-master/guide/screenshots)

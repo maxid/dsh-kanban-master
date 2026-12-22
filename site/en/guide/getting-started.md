@@ -1,6 +1,6 @@
 # Your first task
 
-Try a read-only run in a test workspace with a model configured in DSH. For a walkthrough without using a model, see the [product tour](./screenshots).
+Try a read-only run in a test workspace with a model configured in DSH. For a walkthrough without using a model, see the [product tour](./screenshots). For the full flow from workspace and design to batch execution, see [Workflow](./workflow).
 
 ## Create the card
 

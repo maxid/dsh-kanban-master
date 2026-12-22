@@ -19,6 +19,18 @@ A unified task center for DeepSeek Harness: session insights, task orchestration
 - **Local-first and secure**: the ledger and execution records live in `$DSH_HOME/dsh-kanban-master.json` on the local machine, and only the owner can write through the HTTP API; comments, prompts, and observations are redacted for sensitive data, and AI features are off by default.
 - **Multiple surfaces and migration**: the same board is reused in the full page panel, right sidebar, floating entry, and session header; supports import/export, ledger backup and restore, and migration from `dsh-super-kanban` / `dsh-taskboard`.
 
+## Workflow
+
+Follow a plan-first, then-create, then-run, then-review flow:
+
+1. **Add a workspace**: create or open a project workspace in DSH and confirm it appears under **Projects**; if old data references a workspace missing on this machine, merge it into an existing project or create one from a local directory.
+2. **Complete requirements and design**: in a DSH session for the same workspace, settle goals, scope, constraints, module breakdown, technical approach, and acceptance criteria, and keep the requirements and design documents in the repository.
+3. **Let an agent generate tasks and acceptance criteria**: have the agent use the plugin's `kanban_*` tools (`kanban_list`, `kanban_create`, and others) to create tasks with descriptions, execution prompts, verifiable checklists (`checklist`), and prerequisites (`blockedBy`); then review them in **Board** / **Hierarchy**.
+4. **Choose serial or parallel execution**: for a one-off batch use **Batch Todo → Serial run / Parallel run**; for continuous intake switch the workspace's **In progress** to **Auto serial / Auto parallel**. Prefer serial for dependency chains, and parallel for independent read-only tasks or separate worktrees.
+5. **Human acceptance**: when the agent finishes it submits an execution report and the task enters **In review**. Check the checklist, changed files, and checks, then accept or send it back with a reason. Only a user can set `done`.
+
+For detailed steps, prompt examples, and guidance on choosing serial or parallel, see [Workflow](https://maxid.github.io/dsh-kanban-master/en/guide/workflow).
+
 ## Documentation
 
 - **Guides**: [Installation](https://maxid.github.io/dsh-kanban-master/en/guide/installation) · [Getting started](https://maxid.github.io/dsh-kanban-master/en/guide/getting-started) · [Tasks and workspaces](https://maxid.github.io/dsh-kanban-master/en/guide/concepts) · [Execution and acceptance](https://maxid.github.io/dsh-kanban-master/en/guide/execution) · [Transfer](https://maxid.github.io/dsh-kanban-master/en/guide/transfer) · [Backups](https://maxid.github.io/dsh-kanban-master/en/guide/backups) · [Screenshots](https://maxid.github.io/dsh-kanban-master/en/guide/screenshots)
