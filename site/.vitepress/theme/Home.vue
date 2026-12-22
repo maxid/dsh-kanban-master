@@ -76,7 +76,13 @@ const steps = computed(() => [
 .km-home { position: relative; isolation: isolate; padding: 0 clamp(18px,5vw,72px) 80px; }
 .km-home::before { content: ""; position:absolute; inset:0 0 auto; height:760px; z-index:-1; background:radial-gradient(var(--km-dot) .8px,transparent 1px) center/20px 20px; mask-image:linear-gradient(to bottom,#0007,#000 60%,transparent); }
 .km-home::after { content:""; position:absolute; inset:0 0 auto; height:840px; z-index:-1; background:radial-gradient(ellipse 48% 30% at 50% 18%,var(--vp-c-bg) 40%,transparent), radial-gradient(ellipse 72% 50% at 50% 69%,var(--km-glow),transparent); }
-.km-home section { max-width:var(--km-page-max, 1104px); margin:auto; }
+.km-home section { max-width:var(--km-content-max, 848px); margin:auto; }
+@media (min-width:960px) and (max-width:1279px) {
+  .km-home section { max-width:min(var(--km-content-max, 848px), calc(100% + 2 * clamp(18px, 5vw, 72px) - 304px)); }
+}
+@media (min-width:1280px) and (max-width:1439px) {
+  .km-home section { max-width:min(var(--km-content-max, 848px), calc(100% + 2 * clamp(18px, 5vw, 72px) - 560px)); }
+}
 .intro { padding:clamp(55px,6vw,98px) 0 44px; text-align:center; }
 .eyebrow,.actions,.switcher,.switcher button,.actions a,figcaption { display:flex; align-items:center; justify-content:center; }
 .eyebrow { gap:10px; color:var(--vp-c-text-2); font-size:14px; font-weight:550; }

@@ -1,4 +1,5 @@
 :root {
+  scrollbar-gutter:stable;
   --vp-c-brand-1: #3055db;
   --vp-c-brand-2: #2445bf;
   --vp-c-brand-3: #365ced;
@@ -14,6 +15,7 @@
   --km-glow: #dce7ff;
   --km-dot: #c9d5ea;
   --km-page-max: 1104px;
+  --km-content-max: 848px;
   --vp-font-family-base: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --vp-font-family-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
@@ -37,6 +39,7 @@
 .VPNavBar .VPNavBarTitle .logo { height:30px; }
 .VPNavBar:not(.has-sidebar) { background:var(--vp-c-bg); border-bottom:1px solid var(--vp-c-divider); }
 /* One shared 1104px content canvas for the home page and every documentation page. */
+.VPDoc { padding-left:clamp(16px, calc((100% - var(--km-page-max)) / 2), 32px) !important; padding-right:clamp(16px, calc((100% - var(--km-page-max)) / 2), 32px) !important; }
 .VPDoc .container { max-width:var(--km-page-max) !important; }
 .VPDoc > .container > .content {
   flex:1 1 auto;
@@ -45,8 +48,25 @@
   padding-left:0 !important;
   padding-right:0 !important;
 }
-.VPDoc .content-container { width:100%; max-width:none !important; margin:0 !important; }
-.VPDoc .aside { display:none !important; }
+.VPDoc .content-container { width:100%; max-width:var(--km-content-max) !important; margin:0 auto !important; }
+/* VitePress centers its 1440px layout with 100vw offsets, which include a classic scrollbar. */
+@media (min-width: 1440px) {
+  .VPContent.has-sidebar {
+    padding-right:max(0px, calc((100% - var(--vp-layout-max-width)) / 2)) !important;
+    padding-left:calc(max(0px, calc((100% - var(--vp-layout-max-width)) / 2)) + var(--vp-sidebar-width)) !important;
+  }
+  .VPNavBar.has-sidebar .content {
+    padding-right:calc(max(0px, calc((100% - var(--vp-layout-max-width)) / 2)) + 32px) !important;
+    padding-left:calc(max(0px, calc((100% - var(--vp-layout-max-width)) / 2)) + var(--vp-sidebar-width)) !important;
+  }
+  .VPNavBar.has-sidebar .divider,
+  .VPLocalNav.has-sidebar {
+    padding-left:calc(max(0px, calc((100% - var(--vp-layout-max-width)) / 2)) + var(--vp-sidebar-width)) !important;
+  }
+}
+@supports not (scrollbar-gutter: stable) {
+  :root { overflow-y:scroll; }
+}
 @media (max-width:959px) {
   .VPDoc { padding-left:clamp(18px, 5vw, 72px) !important; padding-right:clamp(18px, 5vw, 72px) !important; }
 }
