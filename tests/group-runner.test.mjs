@@ -95,6 +95,37 @@ test("progress serial: confirmed current cards, future drops, pause and manual s
   assert.deepEqual(runs.map((run) => run.taskId), [a, b]);
 });
 
+test("progress serial waits for a pending retry before starting the next task", async (t) => {
+  const timers = [];
+  const { service, engine, start, runs, task, add, until } = await setup(t, {
+    retryPolicy: {}, scheduleTimer: (callback) => { timers.push(callback); return () => {}; },
+  });
+  const a = await add("A"), b = await add("B");
+  start();
+  await service.dispatch("task.move", { id: a, ifVersion: task(a).version, to: "in_progress" });
+  await setPolicy(service, "serial");
+  await until(() => task(a).executions[0]?.outcome === "running");
+  await service.dispatch("execution.start", { id: b, ifVersion: task(b).version });
+  await until(() => task(b).status === "in_progress");
+  assert.equal(task(b).executions[0].outcome, "queued");
+  assert.equal(runs.length, 1);
+  const previousSession = task(a).executions[0].sessionId;
+  runs[0].finish({ ok: false, error: "HTTP 503 service unavailable" });
+  await until(() => typeof task(a).executions[0]?.nextRetryAt === "number");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(task(a).waitingForHuman, false);
+  assert.equal(task(b).executions[0].outcome, "queued");
+  assert.equal(runs.length, 1, "the next serial task must wait while the retry is pending");
+  timers.shift()();
+  await until(() => runs.length === 2);
+  assert.equal(runs[1].taskId, a);
+  assert.equal(runs[1].resumeSessionId, previousSession);
+  runs[1].finish({ ok: true });
+  await until(() => runs.length === 3);
+  assert.equal(runs[2].taskId, b);
+  runs[2].finish({ ok: true });
+});
+
 test("progress parallel: global limit, same-directory writes serialize, isolated work fills free slots", async (t) => {
   const { service, engine, start, runs, task, add, until } = await setup(t, { maxConcurrent: 2 });
   const a = await add("A"), b = await add("B"), c = await add("C", { isolation: "worktree" }), d = await add("D", { isolation: "worktree" });

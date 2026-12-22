@@ -3,6 +3,8 @@ import type { TaskV3 } from "../shared/task-v3.js";
 import { type GroupPolicy } from "./execution-group.js";
 export declare const MAX_PROGRESS_RECOVERIES = 3;
 export declare function progressPolicy(ledger: TaskLedgerV3, workspaceId: string): GroupPolicy | undefined;
+/** A failed run waiting for (or being handed off to) its scheduled retry still owns the workspace slot. */
+export declare function hasPendingRetry(task: TaskV3): boolean;
 /** A completed, failed or explicitly stopped card is not an invitation to run it again. */
 export declare function progressCandidate(ledger: TaskLedgerV3, task: TaskV3): boolean;
 export declare function progressCandidates(ledger: TaskLedgerV3, workspaceId?: string): TaskV3[];

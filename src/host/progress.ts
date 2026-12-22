@@ -12,6 +12,15 @@ export function progressPolicy(ledger: TaskLedgerV3, workspaceId: string): Group
   return policy === "serial" || policy === "parallel" ? policy : undefined;
 }
 
+/** A failed run waiting for (or being handed off to) its scheduled retry still owns the workspace slot. */
+export function hasPendingRetry(task: TaskV3): boolean {
+  if (task.status !== "in_progress" || task.trashedAt !== undefined || task.waitingForHuman) return false;
+  const last = task.executions.at(-1);
+  return typeof last?.nextRetryAt === "number"
+    || (last?.outcome === "failed" && !!last?.retryAction)
+    || (last?.outcome === "queued" && (!!last?.retryFrom || Number(last?.continuationRound) > 0));
+}
+
 /** A completed, failed or explicitly stopped card is not an invitation to run it again. */
 export function progressCandidate(ledger: TaskLedgerV3, task: TaskV3): boolean {
   if (task.status !== "in_progress" || task.trashedAt !== undefined || task.blocked || task.claimedBy

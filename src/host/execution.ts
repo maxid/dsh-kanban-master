@@ -14,7 +14,7 @@ import { readUnifiedSettings } from "../shared/settings.js";
 import { gateBlock } from "../shared/gates.js";
 import { readExecutionGroups, workFingerprint } from "./execution-group.js";
 import { eligibleForGroup } from "./group-selection.js";
-import { markInterruption, progressCandidate, progressPolicy, progressSlotAvailable } from "./progress.js";
+import { markInterruption, progressCandidate, progressPolicy, progressSlotAvailable, hasPendingRetry } from "./progress.js";
 import { TaskCenterError, type TaskCenterService } from "./task-center.js";
 import { assertTaskVersion } from "./ledger-store.js";
 import { DEFAULT_RETRY_POLICY, applyRetryDecision, classifyError, planRetry, type RetryPolicy } from "./retry-policy.js";
@@ -267,7 +267,9 @@ export class ExecutionEngine {
       return executionId;
     });
     if (!this.owns(outcome.result) && !this.#queue.some((item) => item.executionId === outcome.result)) {
-      this.#queue.push({ executionId: outcome.result, taskId });
+      const item = { executionId: outcome.result, taskId };
+      if (options.autoRetry || options.retryFrom !== undefined || options.resumeFrom !== undefined) this.#queue.unshift(item);
+      else this.#queue.push(item);
     }
     void this.#pump();
     return { executionId: outcome.result, state: "queued" };
@@ -304,7 +306,8 @@ export class ExecutionEngine {
       const snapshot = this.service.snapshot();
       const byId = new Map(snapshot.tasks.map((task) => [task.id, task]));
       const occupied = snapshot.tasks.filter((task) =>
-        (task.status === "in_progress" && !task.trashedAt && !!task.claimedBy) || task.executions.some((run) =>
+        (task.status === "in_progress" && !task.trashedAt && !!task.claimedBy) || hasPendingRetry(task)
+        || task.executions.some((run) =>
           run.outcome === "running" || this.owns(String(run.id)) || (run.outcome === "queued" && !!run.lease)));
       const foreign = occupied.filter((task) => task.executions.some((run) =>
         run.outcome === "running" && !this.owns(String(run.id)))).length;
