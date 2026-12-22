@@ -1101,6 +1101,58 @@ test("Chrome: in-review detail wraps long tokens without horizontal overflow and
 });
 
 
+test("Chrome: dragging over cards keeps the lane drop target stable without remounting cards", async (t) => {
+  const fixture = await startFixture(t);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  await page.goto(fixture.base + "/");
+  const source = page.locator('.km-card[data-task-id="t-ui-search"]');
+  await source.waitFor();
+  await source.evaluate((card) => {
+    const lane = document.querySelector('.km-column[data-status="in_progress"]');
+    const targetCard = lane.querySelector(".km-card");
+    window.__kmDragState = { laneBefore: lane.querySelector(".km-cards"), targetCard, targetTop: targetCard.getBoundingClientRect().top, dt: new DataTransfer() };
+    card.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: window.__kmDragState.dt }));
+    targetCard.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: window.__kmDragState.dt }));
+  });
+  await page.waitForTimeout(50);
+  const afterOver = await page.evaluate(() => {
+    const lane = document.querySelector('.km-column[data-status="in_progress"]');
+    const state = window.__kmDragState;
+    return {
+      dropped: lane.classList.contains("km-drop"),
+      sameCards: lane.querySelector(".km-cards") === state.laneBefore,
+      sameTargetCard: lane.contains(state.targetCard),
+      targetTop: state.targetCard.getBoundingClientRect().top,
+      targetTopBefore: state.targetTop,
+      note: lane.querySelector(".km-colnote")?.textContent || null,
+    };
+  });
+  assert.equal(afterOver.dropped, true);
+  assert.equal(afterOver.sameCards, true, "hover hint must not remount the card list");
+  assert.equal(afterOver.sameTargetCard, true, "dragged-over card keeps its DOM node");
+  assert.ok(Math.abs(afterOver.targetTop - afterOver.targetTopBefore) <= 1, `hover hint must not shift cards (${afterOver.targetTopBefore} -> ${afterOver.targetTop})`);
+  assert.match(afterOver.note || "", /新会话/);
+  await page.evaluate(() => {
+    const lane = document.querySelector('.km-column[data-status="in_progress"]');
+    lane.dispatchEvent(new DragEvent("dragleave", { bubbles: true, relatedTarget: window.__kmDragState.targetCard, dataTransfer: window.__kmDragState.dt }));
+  });
+  await page.waitForTimeout(30);
+  assert.equal(await page.locator('.km-column[data-status="in_progress"]').evaluate((el) => el.classList.contains("km-drop")), true, "moving onto a lane child must not clear the drop target");
+  await page.evaluate(() => {
+    const source = document.querySelector('.km-card[data-task-id="t-ui-search"]');
+    const lane = document.querySelector('.km-column[data-status="backlog"]');
+    const target = lane.querySelector(".km-card");
+    const dt = new DataTransfer();
+    source.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: dt }));
+    target.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dt }));
+    target.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
+  });
+  await page.waitForFunction(() => !!document.querySelector('.km-column[data-status="backlog"] .km-card[data-task-id="t-ui-search"]'));
+});
+
 test("Chrome: dragging backlog to In progress starts a fresh session and never accepts an external text drop", async (t) => {
   const { service, base } = await startFixture(t);
   const browser = await launch(t);

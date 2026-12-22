@@ -71,8 +71,9 @@ window.__ModuleLoader__.load({
     .km-select { padding:5px 8px; border:1px solid var(--km-border); border-radius:7px; background:var(--km-panel); color:inherit; font:inherit; font-size:12.5px; color-scheme:light dark; }
     .km-toggle { display:flex; align-items:center; gap:5px; white-space:nowrap; }
     .km-board { display:grid; grid-template-columns:repeat(5,minmax(190px,1fr)); gap:10px; align-items:start; overflow-x:auto; padding-bottom:8px; }
-    .km-column { background:var(--km-inset); border:1px solid var(--km-border); border-radius:10px; padding:8px; min-height:170px; }
+    .km-column { background:var(--km-inset); border:1px solid var(--km-border); border-radius:10px; padding:8px; min-height:170px; position:relative; }
     .km-column.km-drop { outline:2px dashed var(--km-teal); outline-offset:-3px; }
+    .km-dropnote { position:absolute; z-index:3; top:42px; left:8px; right:8px; margin:0; padding:6px 8px; border:1px solid color-mix(in srgb,var(--km-teal) 45%, transparent); border-radius:8px; background:var(--km-paper); color:var(--km-teal); font-size:11.5px; font-weight:600; text-align:center; pointer-events:none; box-shadow:0 3px 10px rgba(0,0,0,.08); }
     .km-colhead { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 8px; padding:0 3px; }
     .km-colhead h2 { margin:0; font-size:12.5px; font-weight:600; display:flex; align-items:center; gap:6px; letter-spacing:0; }
     .km-colhead h2::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:#8a8f98; }
@@ -2335,9 +2336,21 @@ window.__ModuleLoader__.load({
             };
             const laneClass = blockedLane ? `km-blocked-lane${blockedOnly ? " km-column" : ""}` : "km-column";
             return h("section", { key: status, className: `${laneClass}${dropTarget === status ? " km-drop" : ""}`, "data-lane": status, "data-status": blockedLane ? undefined : status,
-              onDragOver: (event) => { event.preventDefault(); if (dropTarget !== status) setDropTarget(status); }, onDragLeave: () => { if (dropTarget === status) setDropTarget(null); },
+              onDragOver: (event) => {
+                event.preventDefault();
+                if (!dragging.current) return;
+                if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+                setDropTarget((current) => current === status ? current : status);
+              },
+              onDragLeave: (event) => {
+                const next = event.relatedTarget;
+                if (next instanceof Node && event.currentTarget.contains(next)) return;
+                const rect = event.currentTarget.getBoundingClientRect();
+                if (event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom) return;
+                setDropTarget((current) => current === status ? null : current);
+              },
               onDrop: (event) => void onDrop(event, status) },
-              h("div", { className: "km-colhead", title: blockedLane ? "拖入卡片可标记阻塞，不改变原状态，也不会停止正在运行的会话。" : status === "in_progress" ? "将待规划或待办任务拖到这里，启动独立的新会话。" : undefined },
+              h("div", { key: "head", className: "km-colhead", title: blockedLane ? "拖入卡片可标记阻塞，不改变原状态，也不会停止正在运行的会话。" : status === "in_progress" ? "将待规划或待办任务拖到这里，启动独立的新会话。" : undefined },
                 h("h2", null, blockedLane ? tr("已阻塞") : statusLabel(status)), h("span", { className: "km-count" }, String(rows.length)),
                 blockedLane ? h("button", { className: "km-coladd", type: "button", "aria-label": blockedOnly ? "返回全部泳道" : "展开阻塞泳道", onClick: () => setBlockedOnly(!blockedOnly) },
                   h("svg", { width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
@@ -2345,14 +2358,14 @@ window.__ModuleLoader__.load({
                 status === "done" ? h("button", { type: "button", className: "km-coladd", "data-action": "toggle-done-collapsed", "aria-label": doneCollapsed ? "展开已完成列" : "折叠已完成列", onClick: () => setDoneCollapsed((value) => !value) }, doneCollapsed ? "▸" : "▾") : null,
                 (status === "backlog" || status === "todo") ? h("button", { type: "button", className: "km-coladd", "data-action": "new-task-column", "aria-label": `在${statusLabel(status)}中新建任务`, onClick: () => setCreateStatus(status) }, "＋") : null),
               status === "in_progress" && dropTarget === status && ["backlog", "todo"].includes(dragging.current?.status) && !isBlocked(dragging.current)
-                ? h("div", { className: "km-colnote" }, "松开后将在新会话中执行") : null,
+                ? h("div", { key: "dropnote", className: "km-colnote km-dropnote" }, "松开后将在新会话中执行") : null,
               collapsed
-                ? h("div", { className: "km-empty", "data-section": "done-collapsed" }, `已完成列已折叠 · 共 ${rows.length} 张`)
+                ? h("div", { key: "collapsed", className: "km-empty", "data-section": "done-collapsed" }, `已完成列已折叠 · 共 ${rows.length} 张`)
                 : blockedLane && !rows.length ? (blockedOnly ? empty(tr("没有匹配的阻塞任务。")) : null)
                 : rows.length === 0 ? empty(({ backlog: "从会话扫描或新建任务开始。", todo: "将准备好的任务移到这里。", in_progress: "暂无正在执行的任务。", in_review: "待验收的结果会显示在这里。", done: "验收通过的任务会保留在这里。" })[status])
                   : h(React.Fragment, null,
                     capped ? h("div", { className: "km-colnote", "data-section": "done-cap" }, `仅显示最近 ${doneLimit} / 共 ${rows.length} 张 `, h("button", { type: "button", className: "km-btn", "data-action": "show-all-done", onClick: () => setShowAllDone(true) }, "显示全部")) : null,
-                    h("div", { className: "km-cards" }, !workspaceFilter ? groupedCards(rendered) : rendered.map(cardFor))));
+                    h("div", { key: "cards", className: "km-cards" }, !workspaceFilter ? groupedCards(rendered) : rendered.map(cardFor))));
         };
         body = h(React.Fragment, null,
           !blockedOnly && groupBar,
