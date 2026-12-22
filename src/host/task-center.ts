@@ -15,6 +15,7 @@ import { resetRetryBudget } from "./retry-policy.js";
 import { gateBlock, gateSettings } from "../shared/gates.js";
 import { groupCandidates } from "./group-selection.js";
 import { progressPreview } from "./progress.js";
+import { normalizeTaskSort, readTaskSort, type TaskSortBy } from "../shared/task-order.js";
 import { cancelGroup, createGroup, planGroups, readExecutionGroups, removeTaskFromGroups, updateGroup, workFingerprint, type ExecutionGroup } from "./execution-group.js";
 import { TASK_ISOLATIONS, TASK_ORIGINS, TASK_PERMISSIONS, TASK_PRIORITIES, TASK_STATUSES, TASK_SUBAGENTS } from "../shared/task-v3.js";
 import {
@@ -194,10 +195,14 @@ export class TaskCenterService {
           if (actorKind !== "user") throw new TaskCenterError("forbidden", "仅用户可调整自动执行策略", 403);
           return await this.#progressUpdate(payload);
         }
+        case "progress.sort": return await this.#progressSort(payload);
         case "progress.preview":
         case "group.preview": {
-          const candidates = op === "progress.preview" ? progressPreview : groupCandidates;
-          const rows = candidates(this.store.snapshot, requireString(payload.workspaceId, "workspaceId"));
+          const workspaceId = requireString(payload.workspaceId, "workspaceId");
+          const sortBy = normalizeTaskSort(payload.sortBy);
+          const rows = op === "progress.preview"
+            ? progressPreview(this.store.snapshot, workspaceId, sortBy)
+            : groupCandidates(this.store.snapshot, workspaceId, sortBy);
           return { data: rows.map(({ id, title, version, isolation, permission, subagent }) => ({ id, title, version, isolation, permission, subagent })), revision: this.revision };
         }
         case "group.create": return await this.#groupCreate(payload);
@@ -544,7 +549,7 @@ export class TaskCenterService {
     });
     let executionId: string | undefined;
     if (this.executionEngine !== undefined) {
-      const resumed = await this.executionEngine.retry(out.result);
+      const resumed = await this.executionEngine.retry(out.result, { sortBy: normalizeTaskSort(payload.sortBy) });
       executionId = resumed.executionId;
     }
     const fresh = (await this.getTask(id)).data;
@@ -598,7 +603,9 @@ export class TaskCenterService {
     const id = requireString(payload.id, "id");
     const promoteBacklog = payload.promoteBacklog === true;
     const ifVersion = payload.ifVersion === undefined && !promoteBacklog ? undefined : requireIfVersion(payload);
-    const outcome = await this.#execution(id).startTask(id, { ifVersion, promoteBacklog, reusePreviousSession: true });
+    const outcome = await this.#execution(id).startTask(id, {
+      ifVersion, promoteBacklog, reusePreviousSession: true, sortBy: normalizeTaskSort(payload.sortBy),
+    });
     return { data: outcome, revision: this.store.snapshot.revision };
   }
   async #executionStop(payload: Record<string, unknown>): Promise<DispatchResult<unknown>> {
@@ -608,12 +615,12 @@ export class TaskCenterService {
   }
   async #executionRetry(payload: Record<string, unknown>): Promise<DispatchResult<unknown>> {
     const executionId = requireString(payload.executionId, "executionId");
-    const outcome = await this.#execution(executionId).retry(executionId);
+    const outcome = await this.#execution(executionId).retry(executionId, { sortBy: normalizeTaskSort(payload.sortBy) });
     return { data: outcome, revision: this.store.snapshot.revision };
   }
   async #executionResume(payload: Record<string, unknown>): Promise<DispatchResult<unknown>> {
     const executionId = requireString(payload.executionId, "executionId");
-    const outcome = await this.#execution(executionId).resume(executionId);
+    const outcome = await this.#execution(executionId).resume(executionId, { sortBy: normalizeTaskSort(payload.sortBy) });
     return { data: outcome, revision: this.store.snapshot.revision };
   }
 
@@ -630,14 +637,28 @@ export class TaskCenterService {
     return { data: out.result, revision: out.revision };
   }
 
+  async #progressSort(payload: Record<string, unknown>): Promise<DispatchResult<{ sortBy: TaskSortBy }>> {
+    const sortBy = normalizeTaskSort(payload.sortBy);
+    if (sortBy === undefined) invalid("invalid sort order");
+    if (this.store.snapshot.settings?.progressSort === sortBy) return { data: { sortBy }, revision: this.store.snapshot.revision };
+    const out = await this.store.mutate("progress.sort", (draft) => {
+      draft.settings = { ...draft.settings, progressSort: sortBy };
+      return { sortBy };
+    });
+    this.executionEngine?.wakeQueue();
+    return { data: out.result, revision: out.revision };
+  }
+
   async #progressUpdate(payload: Record<string, unknown>): Promise<DispatchResult> {
     const workspaceId = requireString(payload.workspaceId, "workspaceId");
     const policy = payload.policy;
     if (policy !== "manual" && policy !== "serial" && policy !== "parallel") invalid("invalid progress policy");
     if (policy !== "manual") this.#execution(workspaceId);
+    const requestedSort = normalizeTaskSort(payload.sortBy);
     const out = await this.store.mutate("progress.update", (draft) => {
+      const sortBy = requestedSort ?? readTaskSort(draft);
       if (policy !== "manual") {
-        const rows = progressPreview(draft, workspaceId);
+        const rows = progressPreview(draft, workspaceId, sortBy);
         const confirmed = payload.confirmed;
         if (!Array.isArray(confirmed) || confirmed.length !== rows.length
           || rows.some((row, i) => confirmed[i]?.id !== row.id || confirmed[i]?.version !== row.version)) {
@@ -646,7 +667,7 @@ export class TaskCenterService {
       }
       const policies = { ...draft.settings?.progressPolicies as Record<string, string>, [workspaceId]: policy };
       if (policy === "manual") delete policies[workspaceId];
-      draft.settings = { ...draft.settings, progressPolicies: policies };
+      draft.settings = { ...draft.settings, progressPolicies: policies, ...(requestedSort ? { progressSort: requestedSort } : {}) };
       return { workspaceId, policy };
     });
     return { data: out.result, revision: out.revision };
@@ -660,7 +681,7 @@ export class TaskCenterService {
       const workspaceId = requireString(payload.workspaceId, "workspaceId");
       this.#execution(workspaceId);
       const out = await this.store.mutate("group.start", (draft) => {
-        const rows = groupCandidates(draft, workspaceId);
+        const rows = groupCandidates(draft, workspaceId, normalizeTaskSort(payload.sortBy));
         if (!rows.length) invalid("当前工作区没有可执行的待办任务");
         const confirmed = payload.confirmed;
         if (!Array.isArray(confirmed) || confirmed.length !== rows.length

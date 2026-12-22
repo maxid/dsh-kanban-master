@@ -107,3 +107,30 @@ test("group.create with workspaceId snapshots every active task of that workspac
     (error) => error.code === "invalid-input",
   );
 });
+
+test("group preview and run follow the selected board lane sort order", async (t) => {
+  const { service, a, b } = await setup(t);
+  await service.store.mutate("sort fixture", (draft) => {
+    const row = (id) => draft.tasks.find((candidate) => candidate.id === id);
+    // Updated/priority order is A then B; title order is B ("Alpha") then A ("Zulu").
+    Object.assign(row(a.id), { title: "Zulu", priority: "P0", updatedAt: 300 });
+    Object.assign(row(b.id), { title: "Alpha", priority: "P3", updatedAt: 100 });
+  });
+  const started = [];
+  const engine = new ExecutionEngine({ service, backend: { async start({ task }) {
+    started.push(task.title);
+    return { sessionId: task.id, completion: Promise.resolve({ ok: true }) };
+  } } });
+  service.executionEngine = engine;
+  const dispose = startGroupRunner(service, engine);
+  t.after(dispose);
+  const payload = { title: "Sorted", policy: "serial", workspaceId: "inbox", run: true, sortBy: "title" };
+  const confirmed = (await service.dispatch("group.preview", payload)).data;
+  assert.deepEqual(confirmed.map((row) => row.id), [b.id, a.id]);
+  const { data } = await service.dispatch("group.create", { ...payload, confirmed });
+  assert.deepEqual(data.taskIds, [b.id, a.id]);
+  const deadline = Date.now() + 4000;
+  while (!service.snapshot().settings.executionGroups[0].finishedAt && Date.now() < deadline) await new Promise((resolve) => setImmediate(resolve));
+  await engine.waitForIdle();
+  assert.deepEqual(started, ["Alpha", "Zulu"]);
+});

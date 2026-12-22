@@ -239,9 +239,9 @@ test("run:true uses the confirmed snapshot, rechecks blockers and passes the cur
   });
   const starts = t.mock.method(engine, "startTask");
   start();
-  const confirmed = (await service.dispatch("group.preview", { workspaceId: "ws" })).data;
+  const confirmed = (await service.dispatch("group.preview", { workspaceId: "ws", sortBy: "title" })).data;
   const { id } = (await service.dispatch("group.create", {
-    title: "confirmed", workspaceId: "ws", policy: "serial", run: true, confirmed,
+    title: "confirmed", workspaceId: "ws", policy: "serial", run: true, sortBy: "title", confirmed,
   })).data;
   await until(() => task(a).status === "in_progress");
   await add("later");
@@ -397,4 +397,66 @@ test("automatic retries stay with the engine and resume the serial gate on succe
   runs[2].finish({ ok: true });
   await until(() => group("retry").finishedAt !== undefined);
   assert.deepEqual(runs.map((run) => run.taskId), [a, a, b]);
+});
+
+test("progress serial preview and queue follow the selected board lane sort order", async (t) => {
+  const { service, engine, runs, task, add, until } = await setup(t);
+  const blocker = await add("00 blocker"), a = await add("A task"), b = await add("B task");
+  for (const id of [blocker, a, b]) {
+    await service.dispatch("task.move", { id, ifVersion: task(id).version, to: "in_progress" });
+  }
+  await service.store.mutate("sort fixture", (draft) => {
+    const row = (id) => draft.tasks.find((candidate) => candidate.id === id);
+    Object.assign(row(blocker), { updatedAt: 100 });
+    // Updated/priority sorting puts B before A; title sorting must put A before B.
+    Object.assign(row(a), { updatedAt: 300, priority: "P2" });
+    Object.assign(row(b), { updatedAt: 200, priority: "P0" });
+  });
+  const preview = (await service.dispatch("progress.preview", { workspaceId: "ws", sortBy: "title" })).data;
+  assert.deepEqual(preview.map((row) => row.id), [blocker, a, b]);
+  await service.dispatch("progress.update", { workspaceId: "ws", policy: "serial", confirmed: preview, sortBy: "title" });
+  await engine.startTask(blocker, { progress: true });
+  await until(() => task(blocker).executions[0]?.outcome === "running");
+  // Enqueue in the opposite order to prove dispatch follows the lane order, not arrival order.
+  await engine.startTask(b, { progress: true });
+  await engine.startTask(a, { progress: true });
+  assert.equal(runs.length, 1);
+  runs[0].finish({ ok: true });
+  await until(() => runs.length === 2);
+  assert.equal(runs[1].taskId, a);
+  runs[1].finish({ ok: true });
+  await until(() => runs.length === 3);
+  assert.equal(runs[2].taskId, b);
+  runs[2].finish({ ok: true });
+  await engine.waitForIdle();
+});
+
+test("progress.sort reorders already queued serial work", async (t) => {
+  const { service, engine, runs, task, add, until } = await setup(t);
+  const blocker = await add("00 blocker"), zulu = await add("Zulu task"), alpha = await add("Alpha task");
+  for (const id of [blocker, zulu, alpha]) {
+    await service.dispatch("task.move", { id, ifVersion: task(id).version, to: "in_progress" });
+  }
+  await service.store.mutate("sort fixture", (draft) => {
+    const row = (id) => draft.tasks.find((candidate) => candidate.id === id);
+    Object.assign(row(blocker), { updatedAt: 100 });
+    Object.assign(row(zulu), { updatedAt: 300 });
+    Object.assign(row(alpha), { updatedAt: 200 });
+  });
+  const preview = (await service.dispatch("progress.preview", { workspaceId: "ws", sortBy: "updated" })).data;
+  assert.deepEqual(preview.map((row) => row.id), [zulu, alpha, blocker]);
+  await service.dispatch("progress.update", { workspaceId: "ws", policy: "serial", confirmed: preview, sortBy: "updated" });
+  await engine.startTask(blocker, { progress: true });
+  await until(() => task(blocker).executions[0]?.outcome === "running");
+  await engine.startTask(zulu, { progress: true });
+  await engine.startTask(alpha, { progress: true });
+  await service.dispatch("progress.sort", { sortBy: "title" });
+  runs[0].finish({ ok: true });
+  await until(() => runs.length === 2);
+  assert.equal(runs[1].taskId, alpha);
+  runs[1].finish({ ok: true });
+  await until(() => runs.length === 3);
+  assert.equal(runs[2].taskId, zulu);
+  runs[2].finish({ ok: true });
+  await engine.waitForIdle();
 });

@@ -1885,6 +1885,12 @@ window.__ModuleLoader__.load({
 
       useEffect(() => { void load(); }, [load]);
       useEffect(() => {
+        const policies = state.ledger?.settings?.progressPolicies;
+        if (!policies || typeof policies !== "object" || !Object.keys(policies).length) return;
+        if (state.ledger.settings?.progressSort === sortBy) return;
+        void command("progress.sort", { sortBy }).catch(() => {});
+      }, [state.ledger, sortBy]);
+      useEffect(() => {
         if (typeof EventSource === "undefined") return undefined;
         const source = new EventSource("/kanban-master/api/events");
         let timer;
@@ -2029,12 +2035,12 @@ window.__ModuleLoader__.load({
         if (staleRuntime) { setToast(reloadHint); return; }
         const targetWorkspace = effectiveGroupWorkspaceId;
         if (!targetWorkspace) { setToast("请先选择要执行的工作区。"); return; }
-        if (progress && policy === "manual") return groupAction("progress.update", { workspaceId: targetWorkspace, policy });
+        if (progress && policy === "manual") return groupAction("progress.update", { workspaceId: targetWorkspace, policy, sortBy });
         setBusy(true);
         try {
           const label = workspaceName(targetWorkspace) || displayId(targetWorkspace);
           const title = `${label} · ${progress ? "进行中自动" : ""}${policy === "serial" ? "串行" : "并行"}执行`;
-          const { data } = await command(progress ? "progress.preview" : "group.preview", { workspaceId: targetWorkspace });
+          const { data } = await command(progress ? "progress.preview" : "group.preview", { workspaceId: targetWorkspace, sortBy });
           if (!progress && !data.length) { setToast("没有可执行的待办任务，请检查依赖、定时配置、认领和阻塞状态。"); return; }
           setPreview({ title, policy, progress, workspaceId: targetWorkspace, rows: data });
         } catch (error) { setToast(`读取执行列表失败：${error.message}`); }
@@ -2143,19 +2149,32 @@ window.__ModuleLoader__.load({
         } catch (error) { setToast(`退回未完成：${error instanceof Error ? error.message : String(error)}`); return false; }
         finally { setBusy(false); }
       };
+      const activeSerialBlocker = (task) => {
+        if (!task || !state.ledger) return null;
+        if (state.ledger.settings?.progressPolicies?.[task.workspaceId] !== "serial") return null;
+        const active = tasksRef.current.filter((row) => row.id !== task.id && row.workspaceId === task.workspaceId
+          && row.trashedAt == null && row.status === "in_progress"
+          && (row.claimedBy || (row.executions || []).some((run) => run.outcome === "running")));
+        return active.find((row) => (row.executions || []).some((run) => run.outcome === "running")) || active[0] || null;
+      };
       const executionAction = async (task, action, executionId) => {
         if (busy) return;
         if (staleRuntime && action !== "stop") { setToast(reloadHint); return; }
         setBusy(true);
         try {
-          const payload = action === "start" ? { id: task.id, ifVersion: task.version, ...(task.status === "backlog" && { promoteBacklog: true }) } : { executionId };
+          const blocker = action === "stop" ? null : activeSerialBlocker(task);
+          const payload = action === "start"
+            ? { id: task.id, ifVersion: task.version, sortBy, ...(task.status === "backlog" && { promoteBacklog: true }) }
+            : { executionId, sortBy };
           const latestRun = Array.isArray(task.executions) ? task.executions[task.executions.length - 1] : undefined;
           const reusesSession = action === "start" && Boolean(latestRun && (latestRun.sessionId || latestRun.resumeSessionId) && ["failed", "interrupted", "canceled", "succeeded"].includes(latestRun.outcome));
           const { data } = await command(`execution.${action}`, payload);
           if (action === "stop" && !data.stopped) throw new Error("该执行已经结束。");
-          setToast(reusesSession
-            ? "已加入执行队列，将在原任务会话中继续运行。"
-            : { start: "已加入执行队列，将在新会话中运行。", stop: "已停止执行。", retry: "已重试执行。", resume: "已请求续跑。" }[action] || "执行操作已提交。");
+          setToast(blocker
+            ? `已加入执行队列，正在等待同工作区任务「${blocker.title || blocker.id}」结束后${reusesSession ? "在原任务会话中继续运行" : "运行"}。`
+            : reusesSession
+              ? "已加入执行队列，将在原任务会话中继续运行。"
+              : { start: "已加入执行队列，将在新会话中运行。", stop: "已停止执行。", retry: "已重试执行。", resume: "已请求续跑。" }[action] || "执行操作已提交。");
           await load(true);
         } catch (error) { setToast(`执行操作未完成：${error instanceof Error ? error.message : String(error)}`); }
         finally { setBusy(false); }
@@ -2165,8 +2184,11 @@ window.__ModuleLoader__.load({
         if (staleRuntime) { setToast(reloadHint); return; }
         setBusy(true);
         try {
-          await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.retry_continue", payload: { id: task.id, ifVersion: task.version } }) });
-          setToast("已重置重试/续跑预算并请求继续执行。");
+          const blocker = activeSerialBlocker(task);
+          await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.retry_continue", payload: { id: task.id, ifVersion: task.version, sortBy } }) });
+          setToast(blocker
+            ? `已重置重试/续跑预算，正在等待同工作区任务「${blocker.title || blocker.id}」结束后继续执行。`
+            : "已重置重试/续跑预算并请求继续执行。");
           await load(true);
         } catch (error) { setToast(`继续执行未完成：${error instanceof Error ? error.message : String(error)}`); }
         finally { setBusy(false); }
@@ -2507,13 +2529,13 @@ window.__ModuleLoader__.load({
           h("section", { className: "km-modal", role: "dialog", "aria-modal": "true", "aria-label": preview.progress ? "核对自动执行" : "核对执行组", onKeyDown: (event) => { if (event.key === "Escape" && !busy) setPreview(null); } },
             h("h2", null, `${preview.title}（${preview.rows.length}）`),
             h("p", null, preview.progress
-              ? `此工作区会持续执行下列任务及以后移入「进行中」的任务，消耗模型额度。${preview.policy === "parallel" ? `最多并发 ${state.ledger?.settings?.unified?.maxConcurrent ?? 3} 个，同目录写入会排队；可使用独立 worktree。` : "前一个任务结束后启动下一个。"}会话中断最多自动恢复 3 次。跳过阻塞、待人工、定时及已认领任务。切回手动可暂停队列。`
-              : "确认后将启动 DSH 会话并使用模型额度。按依赖排序，跳过定时、已认领和阻塞任务。同工作区未隔离任务不会并发写入。"),
+              ? `此工作区会持续执行下列任务及以后移入「进行中」的任务，消耗模型额度。${preview.policy === "parallel" ? `最多并发 ${state.ledger?.settings?.unified?.maxConcurrent ?? 3} 个，同目录写入会排队；可使用独立 worktree。` : "按当前泳道排序依次执行，前一个任务结束后启动下一个。"}会话中断最多自动恢复 3 次。跳过阻塞、待人工、定时及已认领任务。切回手动可暂停队列。`
+              : "确认后将启动 DSH 会话并使用模型额度。按当前泳道排序并兼顾依赖，跳过定时、已认领和阻塞任务。同工作区未隔离任务不会并发写入。"),
             h("ol", null, preview.rows.map((row) => h("li", { key: row.id }, `${row.title} · ${permissionText(row.permission)} · ${row.isolation === "worktree" ? "Git worktree" : "不隔离"}${row.subagent ? ` · ${subagentText(row.subagent)} 子智能体` : ""}`))),
             h("div", { className: "km-actions" },
               h("button", { type: "button", className: "km-btn", autoFocus: true, disabled: busy, onClick: () => setPreview(null) }, "取消"),
               h("button", { type: "button", className: "km-btn km-btn-primary", disabled: busy, onClick: () => groupAction(preview.progress ? "progress.update" : "group.create", {
-                title: preview.title, policy: preview.policy, workspaceId: preview.workspaceId, run: true,
+                title: preview.title, policy: preview.policy, workspaceId: preview.workspaceId, run: true, sortBy,
                 confirmed: preview.rows.map(({ id, version }) => ({ id, version })),
               }) }, preview.progress ? "开启自动执行" : "确认执行")))) : null,
         toast ? h("div", { className: "km-toast", role: "status" }, toast) : null);

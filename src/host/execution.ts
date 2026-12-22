@@ -12,6 +12,7 @@ import { normalizeTaskModel, normalizeTaskSubagent, TASK_SUBAGENT_LABELS, TASK_S
 import { transitionTask } from "../shared/task-domain.js";
 import { readUnifiedSettings } from "../shared/settings.js";
 import { gateBlock } from "../shared/gates.js";
+import { compareTaskLaneOrder, readTaskSort, type TaskSortBy } from "../shared/task-order.js";
 import { readExecutionGroups, workFingerprint } from "./execution-group.js";
 import { eligibleForGroup } from "./group-selection.js";
 import { markInterruption, progressCandidate, progressPolicy, progressSlotAvailable, hasPendingRetry } from "./progress.js";
@@ -170,7 +171,7 @@ export class ExecutionEngine {
   }
 
   /** Enqueue/start one execution record. Refuses when a run is already active for the task. */
-  async startTask(taskId: string, options: { ifVersion?: number; promoteBacklog?: boolean; resumeFrom?: string; retryFrom?: string; reusePreviousSession?: boolean; groupId?: string; scheduled?: boolean; autoRetry?: boolean; progress?: boolean } = {}): Promise<{ executionId: string; state: "queued" | "running" }> {
+  async startTask(taskId: string, options: { ifVersion?: number; promoteBacklog?: boolean; resumeFrom?: string; retryFrom?: string; reusePreviousSession?: boolean; groupId?: string; scheduled?: boolean; autoRetry?: boolean; progress?: boolean; sortBy?: TaskSortBy } = {}): Promise<{ executionId: string; state: "queued" | "running" }> {
     await this.service.ready();
     const now = this.#now();
     const outcome = await this.service.store.mutate("execution.start", (draft) => {
@@ -264,6 +265,9 @@ export class ExecutionEngine {
         subagent: normalizeTaskSubagent(task.subagent) ?? null,
       });
       task.updatedAt = now;
+      if (options.sortBy && draft.settings?.progressSort !== options.sortBy) {
+        draft.settings = { ...draft.settings, progressSort: options.sortBy };
+      }
       return executionId;
     });
     if (!this.owns(outcome.result) && !this.#queue.some((item) => item.executionId === outcome.result)) {
@@ -299,12 +303,34 @@ export class ExecutionEngine {
     try { await this.supervisor?.release(executionId); } catch { /* lease owner might have changed */ }
   }
 
+  /** Keep queued work in each serial workspace aligned with the currently selected board lane order. */
+  #orderQueueForSerialLanes(snapshot: any, byId: Map<string, TaskV3>): void {
+    const sortBy = readTaskSort(snapshot);
+    const positions = new Map<string, number[]>();
+    this.#queue.forEach((item, index) => {
+      const task = byId.get(item.taskId);
+      if (!task || progressPolicy(snapshot, task.workspaceId) !== "serial") return;
+      const list = positions.get(task.workspaceId) ?? [];
+      list.push(index);
+      positions.set(task.workspaceId, list);
+    });
+    for (const indexes of positions.values()) {
+      if (indexes.length < 2) continue;
+      const ordered = indexes.map((index) => this.#queue[index]).sort((left, right) => {
+        const a = byId.get(left.taskId), b = byId.get(right.taskId);
+        return a && b ? compareTaskLaneOrder(a, b, sortBy) : 0;
+      });
+      indexes.forEach((index, position) => { this.#queue[index] = ordered[position]; });
+    }
+  }
+
   async #pump(): Promise<void> {
     if (this.#pumping || this.#disposed || !this.#queue.length) { this.#notifyIdle(); return; }
     this.#pumping = true;
     try {
       const snapshot = this.service.snapshot();
       const byId = new Map(snapshot.tasks.map((task) => [task.id, task]));
+      this.#orderQueueForSerialLanes(snapshot, byId);
       const occupied = snapshot.tasks.filter((task) =>
         (task.status === "in_progress" && !task.trashedAt && !!task.claimedBy) || hasPendingRetry(task)
         || task.executions.some((run) =>
@@ -684,7 +710,7 @@ export class ExecutionEngine {
   }
 
   /** Retry in the previous execution session with a distinct attempt record. */
-  async retry(executionId: string): Promise<{ executionId: string; state: "queued" | "running" }> {
+  async retry(executionId: string, options: { sortBy?: TaskSortBy } = {}): Promise<{ executionId: string; state: "queued" | "running" }> {
     const snapshot = this.service.snapshot() as any;
     const task = snapshot.tasks.find((candidate: TaskV3) => candidate.executions?.some((execution: any) => execution?.id === executionId));
     const previous = task?.executions.find((execution: any) => execution?.id === executionId);
@@ -692,15 +718,15 @@ export class ExecutionEngine {
     if (!["failed", "interrupted", "canceled"].includes(String(previous.outcome))) {
       throw new TaskCenterError("conflict", "only failed, interrupted or canceled executions can be retried", 409);
     }
-    return this.startTask(task.id, { retryFrom: executionId });
+    return this.startTask(task.id, { retryFrom: executionId, sortBy: options.sortBy });
   }
 
   /** Continue from a previous execution session (same session when possible). */
-  async resume(executionId: string): Promise<{ executionId: string; state: "queued" | "running" }> {
+  async resume(executionId: string, options: { sortBy?: TaskSortBy } = {}): Promise<{ executionId: string; state: "queued" | "running" }> {
     const snapshot = this.service.snapshot() as any;
     const task = snapshot.tasks.find((candidate: TaskV3) => candidate.executions?.some((execution: any) => execution?.id === executionId));
     if (task === undefined) throw new TaskCenterError("not-found", "execution not found", 404);
-    return this.startTask(task.id, { resumeFrom: executionId });
+    return this.startTask(task.id, { resumeFrom: executionId, sortBy: options.sortBy });
   }
 
   /**

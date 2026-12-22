@@ -568,6 +568,42 @@ test("Chrome: maintenance view exposes a strict settings panel that persists via
   assert.equal(fixture.service.snapshot().settings.unified.maxConcurrent, 5);
 });
 
+test("Chrome: manual start queued behind a serial workspace run names the blocking task", async (t) => {
+  const fixture = await startFixture(t);
+  const pending = Promise.withResolvers();
+  const engine = new ExecutionEngine({ service: fixture.service, backend: {
+    async start({ task }) {
+      if (task.title === "Serial blocker") return { sessionId: "blocker-session", completion: pending.promise };
+      return { sessionId: "waiter-session", completion: Promise.resolve({ ok: true }) };
+    },
+  } });
+  fixture.service.executionEngine = engine;
+  const blocker = (await fixture.service.dispatch("task.create", { title: "Serial blocker", workspaceId: "ws-queue", status: "todo" })).data;
+  const waiting = (await fixture.service.dispatch("task.create", { title: "Serial waiter", workspaceId: "ws-queue", status: "todo" })).data;
+  const confirmed = (await fixture.service.dispatch("progress.preview", { workspaceId: "ws-queue" })).data;
+  await fixture.service.dispatch("progress.update", { workspaceId: "ws-queue", policy: "serial", confirmed });
+  await fixture.service.dispatch("execution.start", { id: blocker.id, ifVersion: blocker.version });
+  for (let i = 0; i < 100; i += 1) {
+    if (fixture.service.snapshot().tasks.find((task) => task.id === blocker.id)?.executions.at(-1)?.outcome === "running") break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === blocker.id)?.executions.at(-1)?.outcome, "running");
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + `/?task=${waiting.id}`, { waitUntil: "domcontentloaded" });
+  await page.locator(".km-drawer").waitFor();
+  await page.locator('[data-action="execution-start"]').click();
+  await page.waitForFunction(() => /Serial blocker/.test(document.querySelector(".km-toast")?.textContent || ""));
+  const toast = await page.locator(".km-toast").innerText();
+  assert.match(toast, /等待|排队/);
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === waiting.id)?.executions.at(-1)?.outcome, "queued");
+  pending.resolve({ ok: true });
+  await engine.waitForIdle();
+});
+
 test("Chrome: workspace execution previews only eligible tasks and requires confirmation before dispatch", async (t) => {
   const fixture = await startFixture(t, [
     { id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" },

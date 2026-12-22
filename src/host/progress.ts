@@ -1,6 +1,7 @@
 import type { TaskLedgerV3 } from "../shared/ledger-v3.js";
 import type { TaskV3 } from "../shared/task-v3.js";
 import { gateBlock } from "../shared/gates.js";
+import { compareTaskLaneOrder, readTaskSort, type TaskSortBy } from "../shared/task-order.js";
 import { readExecutionGroups, type GroupPolicy } from "./execution-group.js";
 
 export const MAX_PROGRESS_RECOVERIES = 3;
@@ -39,20 +40,23 @@ export function progressCandidate(ledger: TaskLedgerV3, task: TaskV3): boolean {
   return gateBlock(ledger.tasks, task, "manual", ledger.settings).allowed;
 }
 
-export function progressCandidates(ledger: TaskLedgerV3, workspaceId?: string): TaskV3[] {
+export function progressCandidates(ledger: TaskLedgerV3, workspaceId?: string, sortBy?: TaskSortBy): TaskV3[] {
+  const order = sortBy ?? readTaskSort(ledger);
   return ledger.tasks.filter((task) =>
     (workspaceId === undefined ? !!progressPolicy(ledger, task.workspaceId) : task.workspaceId === workspaceId)
     && progressCandidate(ledger, task))
-    .sort((a, b) => a.updatedAt - b.updatedAt);
+    .sort((a, b) => compareTaskLaneOrder(a, b, order));
 }
 
-export function progressPreview(ledger: TaskLedgerV3, workspaceId: string): TaskV3[] {
+export function progressPreview(ledger: TaskLedgerV3, workspaceId: string, sortBy?: TaskSortBy): TaskV3[] {
+  const order = sortBy ?? readTaskSort(ledger);
   const queued = ledger.tasks.filter((task) => {
     if (task.workspaceId !== workspaceId) return false;
     const last = task.executions.at(-1);
     return last?.progress === true && last.outcome === "queued";
-  }).sort((a, b) => Number(a.executions.at(-1)?.queuedAt) - Number(b.executions.at(-1)?.queuedAt));
-  return [...queued, ...progressCandidates(ledger, workspaceId)];
+  });
+  return [...queued, ...progressCandidates(ledger, workspaceId, order)]
+    .sort((a, b) => compareTaskLaneOrder(a, b, order));
 }
 
 /** Never clear a human hold, even on a machine restart. */

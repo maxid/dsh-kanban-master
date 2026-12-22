@@ -1,4 +1,5 @@
 import { type TaskModelRef, type TaskV3 } from "../shared/task-v3.js";
+import { type TaskSortBy } from "../shared/task-order.js";
 import { type TaskCenterService } from "./task-center.js";
 import { type RetryPolicy } from "./retry-policy.js";
 import type { RunSupervisor } from "./run-supervisor.js";
@@ -87,6 +88,7 @@ export declare class ExecutionEngine {
         scheduled?: boolean;
         autoRetry?: boolean;
         progress?: boolean;
+        sortBy?: TaskSortBy;
     }): Promise<{
         executionId: string;
         state: "queued" | "running";
@@ -97,12 +99,16 @@ export declare class ExecutionEngine {
     /** Cancel a queued or running execution; a user stop never auto-retries. */
     stop(executionId: string): Promise<boolean>;
     /** Retry in the previous execution session with a distinct attempt record. */
-    retry(executionId: string): Promise<{
+    retry(executionId: string, options?: {
+        sortBy?: TaskSortBy;
+    }): Promise<{
         executionId: string;
         state: "queued" | "running";
     }>;
     /** Continue from a previous execution session (same session when possible). */
-    resume(executionId: string): Promise<{
+    resume(executionId: string, options?: {
+        sortBy?: TaskSortBy;
+    }): Promise<{
         executionId: string;
         state: "queued" | "running";
     }>;

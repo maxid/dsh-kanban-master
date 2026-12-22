@@ -1,6 +1,7 @@
 import { gateSettings, prerequisiteSatisfied } from "../shared/gates.js";
 import type { TaskLedgerV3 } from "../shared/ledger-v3.js";
 import type { TaskV3 } from "../shared/task-v3.js";
+import { compareTaskLaneOrder, readTaskSort, type TaskSortBy } from "../shared/task-order.js";
 import { readExecutionGroups } from "./execution-group.js";
 
 export function eligibleForGroup(task: TaskV3): boolean {
@@ -44,11 +45,12 @@ export function pauseRestoredWork(ledger: TaskLedgerV3): void {
 }
 
 /** Freeze the same dependency-first order for preview and dispatch. Never pull in work outside the workspace. */
-export function groupCandidates(ledger: TaskLedgerV3, workspaceId: string): TaskV3[] {
+export function groupCandidates(ledger: TaskLedgerV3, workspaceId: string, sortBy?: TaskSortBy): TaskV3[] {
   const reserved = new Set(readExecutionGroups(ledger)
     .filter((group) => group.startedAt !== undefined && group.finishedAt === undefined && group.cancelledAt === undefined)
     .flatMap((group) => group.taskIds));
   const tasks = new Map(ledger.tasks.filter((task) => task.workspaceId === workspaceId).map((task) => [task.id, task]));
+  const order = sortBy ?? readTaskSort(ledger);
   const gate = gateSettings(ledger.settings).gateOn;
   const included = new Set<string>();
   const visited = new Set<string>();
@@ -65,6 +67,6 @@ export function groupCandidates(ledger: TaskLedgerV3, workspaceId: string): Task
     included.add(task.id);
     return true;
   };
-  for (const task of tasks.values()) visit(task);
+  for (const task of [...tasks.values()].sort((a, b) => compareTaskLaneOrder(a, b, order))) visit(task);
   return ordered;
 }

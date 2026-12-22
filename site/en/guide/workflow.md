@@ -62,7 +62,7 @@ There are two ways to start work, depending on whether you are pushing one batch
 
 The preview covers **all runnable Todos in the selected workspace**, regardless of the current search or filters. Scheduled, blocked, waiting-for-human, claimed, running/retrying, or already reserved tasks are excluded. Tasks created after confirmation are not added to that execution group.
 
-- **Serial group**: by default the next task starts only after the previous one reaches **In review**; stricter dependency gates still wait for their prerequisites.
+- **Serial group**: follows the board's current sort order while honoring dependencies; by default the next task starts only after the previous one reaches **In review**; stricter dependency gates still wait for their prerequisites.
 - **Parallel group**: up to 2 tasks per group and 3 globally by default. Read-only tasks can overlap, and tasks in separate worktrees can overlap; unisolated write tasks in the same workspace still run one at a time. If worktree preparation fails, the task does not fall back to in-place writes.
 
 Track groups in **Maintenance → Execution groups** and pause or cancel later dispatch there. Pausing or cancelling does not stop sessions that are already running.
@@ -77,7 +77,7 @@ Use this when new cards should be picked up automatically after entering **In pr
 
 After enabling, eligible cards dragged into **In progress** enter the workspace queue, and the setting is saved per workspace. Closing the board does not stop scheduling, but the DSH host must keep running.
 
-- **Auto serial**: the next task starts as soon as the previous run finishes and releases the slot, without waiting for acceptance; unmet prerequisites still wait.
+- **Auto serial**: runs in the board's current lane sort order; the next task starts as soon as the previous run finishes and releases the slot, without waiting for acceptance; unmet prerequisites still wait.
 - **Auto parallel**: bounded by the global concurrency limit in Unified Settings (default 3); writes to the same directory queue, and worktrees can provide isolation.
 - **Not picked up automatically**: scanned session tasks, manually blocked tasks, claimed tasks, tasks waiting for human input, and manually stopped tasks.
 - **Recovery**: every run creates a goal-oriented session (Goal) that Harness drives to completion; interrupted sessions can resume automatically up to 3 times, after which human confirmation is required.

@@ -26,7 +26,7 @@ You can also choose a **subagent** when creating or editing a task: Codex or Cla
 
 Select the workspace at the top of the board. Change In progress from Manual to Auto serial or Auto parallel and confirm the list. The setting persists for that workspace. Even if the list is empty, subsequent drops enter the lane immediately and show their queue status. The board can close while the DSH host keeps running.
 
-- **Auto serial:** the next run can start when the previous run ends. Unmet dependencies still apply.
+- **Auto serial:** runs in the board's current lane sort order (changing the sort at the top also reorders the queue). The next run starts when the previous run ends; unmet dependencies still apply.
 - **Auto parallel:** the global limit in Maintenance defaults to three. Read-only tasks can overlap, as can tasks in separate Git worktrees. Writes to a shared directory are serialized. Failed isolation never falls back to writing in place.
 - **Manual:** pauses the automatic queue without interrupting active sessions. To cancel a particular run, open its card and select Stop.
 
@@ -40,7 +40,7 @@ Select a workspace on the board and preview a serial or parallel run. Scheduled,
 The preview covers the entire workspace, regardless of search and filters. If versions change, preview again. New cards will not join a confirmed batch.
 :::
 
-- **Serial:** by default, the next task waits for the previous one to reach review. Stricter prerequisites still apply.
+- **Serial:** follows the board's current sort order while honoring dependencies; by default, the next task waits for the previous one to reach review. Stricter prerequisites still apply.
 - **Parallel:** the defaults are two concurrent tasks per group and three overall. Only one non-isolated run can use a workspace at a time.
 
 <img src="/execution-groups.svg" alt="Preview dependencies, confirm the list, run within limits and finish" width="1200" height="520" loading="lazy">

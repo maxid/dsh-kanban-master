@@ -1,5 +1,6 @@
 import type { TaskLedgerV3 } from "../shared/ledger-v3.js";
 import type { TaskV3 } from "../shared/task-v3.js";
+import { type TaskSortBy } from "../shared/task-order.js";
 import { type GroupPolicy } from "./execution-group.js";
 export declare const MAX_PROGRESS_RECOVERIES = 3;
 export declare function progressPolicy(ledger: TaskLedgerV3, workspaceId: string): GroupPolicy | undefined;
@@ -7,8 +8,8 @@ export declare function progressPolicy(ledger: TaskLedgerV3, workspaceId: string
 export declare function hasPendingRetry(task: TaskV3): boolean;
 /** A completed, failed or explicitly stopped card is not an invitation to run it again. */
 export declare function progressCandidate(ledger: TaskLedgerV3, task: TaskV3): boolean;
-export declare function progressCandidates(ledger: TaskLedgerV3, workspaceId?: string): TaskV3[];
-export declare function progressPreview(ledger: TaskLedgerV3, workspaceId: string): TaskV3[];
+export declare function progressCandidates(ledger: TaskLedgerV3, workspaceId?: string, sortBy?: TaskSortBy): TaskV3[];
+export declare function progressPreview(ledger: TaskLedgerV3, workspaceId: string, sortBy?: TaskSortBy): TaskV3[];
 /** Never clear a human hold, even on a machine restart. */
 export declare function markInterruption(ledger: TaskLedgerV3, task: TaskV3, defer?: boolean): void;
 /** Count starting sessions too: the backend may not yet have published its session ID. */
