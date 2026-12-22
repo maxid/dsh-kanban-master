@@ -20,6 +20,17 @@ const steps = computed(() => [
   [t('让 Agent 按顺序执行', 'Set the order'), t('把导出功能设为分享功能的前置任务。核对执行组后启动，前一项达到要求，后一项才会开始。', 'Make export a prerequisite for sharing. Confirm the batch once, and the next task waits for the first handoff.'), 'execution'],
   [t('看过结果，再点完成', 'Review the result'), t('对照清单检查文件和自验报告。发现遗漏？写下退回原因，下次执行时 Agent 会一起收到。', 'Check files and test results against your criteria. If anything is missing, send it back with a note for the next run.'), 'screenshots'],
 ])
+const highlight = computed(() => ({
+  eyebrow: t('核心特色', 'Signature feature'),
+  title: t('目标型会话，中断后自动重启', 'Goal-oriented sessions that restart on interruption'),
+  lead: t('看板不只是一次性发送提示词：每次启动任务都会在独立 DSH 会话中建立一个 Goal，由 DeepSeek Harness 自动推动目标完成。', 'The board does more than send a one-off prompt: every task starts with a Goal in a dedicated DSH session, and DeepSeek Harness drives that goal to completion.'),
+  points: [
+    [t('目标型会话', 'Goal-oriented session'), t('任务启动时创建 Goal，由 Harness 围绕目标持续规划、执行与校验，而不是只发一条一次性指令。', 'A Goal is created when the task starts. Harness keeps planning, executing, and checking against it instead of handling a single message.')],
+    [t('中断自动重启', 'Automatic restart on interruption'), t('任务因网络波动、限流、宿主重启或会话意外中断时，在重试/恢复预算内自动重新启动原目标，默认最多 3 次，沿用原执行会话。', 'When the task is interrupted by network issues, rate limits, a host restart, or an unexpected session break, the original goal restarts automatically within the retry/recovery budget — up to 3 times by default, reusing the session.')],
+    [t('预算受控，人工兜底', 'Bounded recovery, human fallback'), t('预算耗尽、目标暂停或阻塞时转为「等待人工」；手动停止的任务不会自动续跑，核对后可手动重试继续原目标。', 'When the budget runs out or a goal is paused or blocked, the task moves to Waiting for human. Manually stopped tasks are never restarted automatically; retry manually to continue the goal.')],
+  ],
+  link: guide('execution'),
+}))
 </script>
 
 <template>
@@ -56,6 +67,20 @@ const steps = computed(() => [
           <a :href="guide('screenshots')">{{ t('探索全部视图', 'Explore all views') }} →</a>
         </figcaption>
       </figure>
+    </section>
+
+    <section class="signature">
+      <p class="eyebrow"><span class="mark" aria-hidden="true"></span>{{ highlight.eyebrow }}</p>
+      <h2>{{ highlight.title }}</h2>
+      <p class="signature-lead">{{ highlight.lead }}</p>
+      <div class="features">
+        <article v-for="([title, body], i) of highlight.points" :key="title" class="feature">
+          <span class="number">0{{ i + 1 }}</span>
+          <h3>{{ title }}</h3>
+          <p>{{ body }}</p>
+        </article>
+      </div>
+      <a class="signature-more" :href="highlight.link">{{ t('查看执行与恢复', 'See execution and recovery') }} →</a>
     </section>
 
     <section class="workflow">
@@ -106,6 +131,15 @@ em { font-style:normal; color:var(--vp-c-brand-1); white-space:nowrap; }
 .frame img { width:100%; height:auto; }
 figcaption { justify-content:space-between; gap:12px; padding:16px 4px; color:var(--vp-c-text-2); font-size:14px; }
 figcaption a { color:var(--vp-c-brand-1); white-space:nowrap; font-weight:600; }
+.signature { padding-top:84px; }
+.signature .eyebrow { justify-content:flex-start; }
+.signature h2 { margin-top:12px; }
+.signature-lead { max-width:42em; margin-top:14px; color:var(--vp-c-text-2); font-size:16px; line-height:1.85; }
+.features { display:grid; grid-template-columns:repeat(3,1fr); gap:18px; margin-top:28px; }
+.feature { padding:20px; border:1px solid var(--vp-c-divider); border-radius:14px; background:var(--vp-c-bg); }
+.feature h3 { margin-top:12px; font-size:18px; }
+.feature p { margin-top:10px; font-size:14px; line-height:1.8; color:var(--vp-c-text-2); }
+.signature-more { display:inline-block; margin-top:22px; color:var(--vp-c-brand-1); font-size:15px; font-weight:600; }
 .workflow { padding-top:84px; }
 h2 { font-size:clamp(25px,3vw,38px); font-weight:690; line-height:1.35; letter-spacing:-.04em; text-wrap:balance; }
 .steps { display:grid; grid-template-columns:repeat(3,1fr); gap:44px; margin-top:40px; }
@@ -128,6 +162,9 @@ h3 span { float:right; color:var(--vp-c-brand-1); }
   .frame a { border-radius:10px; }
   .frame img { min-width:740px; max-width:none; }
   figcaption { flex-direction:column; align-items:start; }
+  .signature { padding-top:48px; }
+  .features { grid-template-columns:1fr; gap:12px; margin-top:22px; }
+  .feature { padding:16px; }
   .workflow { padding-top:42px; }
   .steps { grid-template-columns:1fr; gap:24px; margin-top:24px; }
   h3 { margin-top:10px; }

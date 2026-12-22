@@ -78,7 +78,7 @@ After enabling, eligible cards dragged into **In progress** enter the workspace 
 - **Auto serial**: the next task starts as soon as the previous run finishes and releases the slot, without waiting for acceptance; unmet prerequisites still wait.
 - **Auto parallel**: bounded by the global concurrency limit in Unified Settings (default 3); writes to the same directory queue, and worktrees can provide isolation.
 - **Not picked up automatically**: scanned session tasks, manually blocked tasks, claimed tasks, tasks waiting for human input, and manually stopped tasks.
-- **Recovery**: interrupted sessions can resume automatically up to 3 times; after that, human confirmation is required.
+- **Recovery**: every run creates a goal-oriented session (Goal) that Harness drives to completion; interrupted sessions can resume automatically up to 3 times, after which human confirmation is required.
 - **Back to Manual**: pauses the workspace's automatic queue and keeps queued items; running sessions continue.
 
 ### How to choose
@@ -90,7 +90,7 @@ After enabling, eligible cards dragged into **In progress** enter the workspace 
 
 ## 5. Run, review, and send back
 
-- The agent runs the task in a fresh or reused DSH session, submits an execution report (summary, changed files, checks, artifacts, risk), and moves the task to **In review**.
+- The agent runs the task against a goal (Goal) in a fresh or reused DSH session, with Harness driving the goal to completion, then submits an execution report (summary, changed files, checks, artifacts, risk) and moves the task to **In review**.
 - Check files and reports in **Outputs**, then verify each checklist item in the task details. Click **Accept** when everything matches; this is the only way a task becomes **Done**.
 - If the result misses a criterion, click **Send back** with reproduction steps, actual result, and expected result. The reason is included in the next execution prompt, and the task goes through review again after the rerun.
 - **Stop** pauses the current Goal and cancels the current turn without archiving or hiding the session; the task stays in its lane and can be retried or resumed later.

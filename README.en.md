@@ -8,7 +8,13 @@ A unified task center for DeepSeek Harness: session insights, task orchestration
 
 📖 **Full documentation**: <https://maxid.github.io/dsh-kanban-master/en/> ([简体中文](https://maxid.github.io/dsh-kanban-master/))
 
+![Kanban Master task board](https://raw.githubusercontent.com/maxid/dsh-kanban-master/main/site/public/screenshots/ui-board-light.png)
+
+*Task board with Backlog, Todo, In progress, In review, and Done lanes, the blocked lane, and task cards. See the [product tour](https://maxid.github.io/dsh-kanban-master/en/guide/screenshots) for all views.*
+
 ## Features
+
+**Highlight · goal-oriented sessions with automatic restart**: when a task starts, the board creates a **Goal** in a dedicated DSH session. DeepSeek Harness keeps planning, executing, and checking against that goal to drive it to completion, instead of sending a single one-off instruction. If the task is interrupted unexpectedly — for example by network issues, rate limits, or a paused goal — the board detects the interruption and automatically restarts the original goal within its retry budget (up to 3 times by default, reusing the original execution session; when the budget is exhausted or a human decision is needed, the task moves to Waiting for human; manually stopped tasks are not restarted automatically).
 
 - **Turn sessions into tasks**: scans DSH sessions (v4 JSONL / SQLite v3) and extracts goals, evidence, outputs, and progress while keeping source sessions for traceability. Incremental scans skip unchanged sessions and preserve manual edits; rule-based extraction is used by default, and AI analysis can be enabled explicitly in settings (budget, timeout, and automatic fallback on failure).
 - **Board and views**: a five-column board (Backlog / Todo / In progress / In review / Done) plus Waiting, Projects, List, Hierarchy, Timeline, Schedule, Outputs, and Maintenance — nine views in total. Supports drag-and-drop transitions, search and filters, sorting, dependency hierarchy, a detail drawer, comments, acceptance checklists, and execution reports.

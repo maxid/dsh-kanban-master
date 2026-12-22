@@ -2,6 +2,12 @@
 
 A successful agent run moves the card to In review. Only a human can accept the result and mark it Done.
 
+## Goal-oriented sessions and automatic restart
+
+**Starting a task creates a goal-oriented session.** The board creates a Goal in a dedicated DSH session and submits the task prompt as its objective to DeepSeek Harness. Harness keeps planning, executing, and checking against that goal to drive it to completion, instead of sending a single one-off instruction. Once the goal reaches `complete`, the task moves to In review.
+
+If the task is interrupted by network issues, rate limits, a host restart, or an unexpected session break, the board keeps the original execution session and goal record, and automatically restarts the original goal within the retry/recovery budget (up to 3 times by default, reusing the session without resending the task prompt). When the budget is exhausted, the goal is paused or blocked, or its rounds run out, the task moves to Waiting for human. Manually stopped tasks are not restarted automatically; after checking the session, retry manually to continue the original goal.
+
 ## Run one task
 
 Check the prompt, workspace, permissions and prerequisites. Drag a Backlog or Todo card to In progress or select **Run now** in its details. **This starts a separate session and uses model quota.** Archiving the source session does not prevent the task from starting. To plan without running, move the card to Todo.

@@ -8,7 +8,13 @@ DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、Agent 
 
 📖 **完整文档**：<https://maxid.github.io/dsh-kanban-master/>（[English](https://maxid.github.io/dsh-kanban-master/en/)）
 
+![Kanban Master 任务看板](https://raw.githubusercontent.com/maxid/dsh-kanban-master/main/site/public/screenshots/ui-board-light.png)
+
+*任务看板：待规划、待办、进行中、待验收、已完成五个泳道，以及阻塞泳道和任务卡片。更多视图见[视图导览](https://maxid.github.io/dsh-kanban-master/guide/screenshots)。*
+
 ## 功能特点
+
+**核心特色 · 目标型会话与中断自动重启**：任务启动时，看板会在独立的 DSH 会话中创建一个**目标（Goal）**，由 DeepSeek Harness 围绕目标持续规划、执行和校验，自动保障目标完成，而不是只发送一条一次性指令。如果任务因网络波动、限流或会话意外中断导致目标暂停，看板插件会检测到中断，并在重试预算内自动重新启动原目标（默认最多 3 次，沿用原执行会话；预算耗尽或需要人工决策时转为「等待人工」；手动停止的任务不会自动续跑）。
 
 - **会话沉淀为任务**：扫描 DSH 会话（v4 JSONL / SQLite v3），提取目标、证据、产出和进度，保留来源会话供追溯。增量扫描跳过未变化会话并保护人工修改；默认本地规则研判，也可在设置中显式开启 AI 研判（预算、超时、失败时自动回退规则）。
 - **看板与多视图**：五列看板（待规划 / 待办 / 进行中 / 待验收 / 已完成）加待处理、项目、列表、层级、时间线、日程、产出、维护共九个视图。支持拖拽流转、搜索筛选、排序、依赖层级、详情抽屉、评论、验收清单和执行报告。
