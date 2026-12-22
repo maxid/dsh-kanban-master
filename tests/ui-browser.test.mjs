@@ -455,7 +455,9 @@ test("Chrome: acceptance confirmation, reject reason, execution start/stop/retry
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.locator(".km-drawer").waitFor();
   await page.getByRole("button", { name: "停止" }).click();
-  await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-todo").status === "todo", "stop did not return task to todo");
+  await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-todo").executions.at(-1)?.outcome === "canceled", "stop did not cancel the running execution");
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-todo").status, "in_progress");
+  await page.locator('.km-column[data-status="in_progress"]').getByText("Beta todo task").waitFor();
   await page.getByRole("button", { name: "重试" }).click();
   await waitState(() => requests.length === 2, "retry did not dispatch");
   handles[1].resolve({ ok: true });

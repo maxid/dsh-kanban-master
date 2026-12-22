@@ -597,7 +597,7 @@ export class TaskCenterService {
     const id = requireString(payload.id, "id");
     const promoteBacklog = payload.promoteBacklog === true;
     const ifVersion = payload.ifVersion === undefined && !promoteBacklog ? undefined : requireIfVersion(payload);
-    const outcome = await this.#execution(id).startTask(id, { ifVersion, promoteBacklog });
+    const outcome = await this.#execution(id).startTask(id, { ifVersion, promoteBacklog, reusePreviousSession: true });
     return { data: outcome, revision: this.store.snapshot.revision };
   }
   async #executionStop(payload: Record<string, unknown>): Promise<DispatchResult<unknown>> {

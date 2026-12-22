@@ -17,14 +17,14 @@ const task = (overrides = {}) => ({
 });
 
 function fakeAgents() {
-  const calls = { create: [], resume: [], followup: [], dispose: 0, cancel: [] };
+  const calls = { create: [], resume: [], followup: [], dispose: 0, cancel: [], cancelOptions: [] };
   let events = [{ type: "turn/end", data: { reason: { kind: "completed" } } }];
   let resolveIdle;
   const agent = {
     id: "sess-fake-1",
     followup(message) { calls.followup.push(message); },
     whenIdle() { return new Promise((resolve) => { resolveIdle = resolve; }); },
-    cancel(cause) { calls.cancel.push(cause); },
+    cancel(cause, options) { calls.cancel.push(cause); calls.cancelOptions.push(options); },
     session: { snapshotEvents: () => events },
   };
   const handle = { agent, async dispose() { calls.dispose += 1; } };
@@ -48,7 +48,7 @@ test("completionFromSessionEvents maps completed, error, max-tokens and aborted"
   assert.match(completionFromSessionEvents([]).error, /no turn\/end/);
 });
 
-test("backend creates an agent with model/cwd, sends an identified user message, reads the turn end and disposes", async () => {
+test("backend creates an agent with model/cwd, sends an identified user message, keeps the session live after completion", async () => {
   const fake = fakeAgents();
   const backend = createDshExecutionBackend({ agents: fake.agents });
   const handle = await backend.start({ task: task(), executionId: "e-1", attempt: 1, continuationRound: 0, prompt: "do the thing" });
@@ -66,7 +66,23 @@ test("backend creates an agent with model/cwd, sends an identified user message,
   const completion = handle.completion.then((value) => { settled = true; return value; });
   fake.resolveIdle();
   assert.deepEqual(await completion, { ok: true });
-  assert.equal(settled, true); assert.equal(fake.calls.dispose, 1);
+  assert.equal(settled, true); assert.equal(fake.calls.dispose, 0);
+  await backend.dispose();
+  assert.equal(fake.calls.dispose, 1);
+});
+
+test("finished and stopped sessions stay live so DSH keeps their sidebar rows; backend disposal releases owned handles", async () => {
+  const fake = fakeAgents();
+  const backend = createDshExecutionBackend({ agents: fake.agents });
+  assert.equal(typeof backend.dispose, "function");
+  const handle = await backend.start(startRequest());
+  fake.resolveIdle();
+  assert.deepEqual(await handle.completion, { ok: true });
+  assert.equal(fake.calls.dispose, 0, "disposing would emit session/disposed and hide the row in the DSH sidebar");
+  await backend.dispose();
+  assert.equal(fake.calls.dispose, 1);
+  await backend.dispose();
+  assert.equal(fake.calls.dispose, 1, "disposal is idempotent");
 });
 
 test("retry borrows an idle desktop agent without reopening or disposing it, including a concurrent GUI restore", async () => {
@@ -266,7 +282,7 @@ test("resume ignores historical turn ends and cannot run in a previous worktree"
   const next = await backend.start(startRequest({ resumeSessionId: "sess-old" }));
   assert.equal(fake.calls.create.length, 1);
   assert.equal(fake.calls.create[0].meta.cwd, "/synthetic/ws");
-  assert.equal(fake.calls.dispose, 2, "incompatible owned handle released before fallback");
+  assert.equal(fake.calls.dispose, 1, "incompatible resumed handle released before fallback");
   fake.resolveIdle();
   await next.completion;
 });
@@ -404,7 +420,9 @@ test("goal-armed backend creates a Goal instead of followup, waits across rounds
   goal = { ...goal, phase: "complete", revision: 5, roundsStarted: 1 };
   fake.resolveIdle();
   assert.deepEqual(await handle.completion, { ok: true });
-  assert.equal(settled, true); assert.equal(fake.calls.dispose, 1);
+  assert.equal(settled, true); assert.equal(fake.calls.dispose, 0);
+  await backend.dispose();
+  assert.equal(fake.calls.dispose, 1);
 });
 
 test("rejected goal falls back to one user prompt only if no armed goal was committed", async () => {
@@ -422,14 +440,15 @@ test("rejected goal falls back to one user prompt only if no armed goal was comm
     if (committed) {
       await assert.rejects(backend.start(startRequest()), /goal service rejected/);
       assert.equal(fake.calls.followup.length, 0);
+      assert.equal(fake.calls.dispose, 1);
     } else {
       const handle = await backend.start(startRequest());
       assert.equal(fake.calls.followup.length, 1);
       assert.equal(fake.calls.followup[0].role, "user");
       fake.resolveIdle();
       assert.deepEqual(await handle.completion, { ok: true });
+      assert.equal(fake.calls.dispose, 0);
     }
-    assert.equal(fake.calls.dispose, 1);
   }
 });
 
@@ -447,7 +466,66 @@ test("idle between goal rounds: cancel disarms the driver and wins over a comple
   assert.deepEqual(fake.calls.cancel, [{ kind: "user" }]);
   fake.resolveIdle();
   assert.deepEqual(await handle.completion, { ok: false, error: "user cancelled" });
-  assert.equal(fake.calls.dispose, 1);
+  assert.equal(fake.calls.dispose, 0);
+});
+
+test("user stop pauses the live DSH goal instead of archiving or only disarming it, and a manual retry resumes it", async () => {
+  const fake = fakeAgents();
+  let goal = { id: "goal-1", revision: 1, phase: "active", activation: "armed", roundsStarted: 1, maxGoalRounds: 20 };
+  const calls = [];
+  let created = false;
+  const goals = {
+    create: () => { created = true; return goal; },
+    get: () => created ? goal : undefined,
+    pause(agent, ref) {
+      calls.push(["pause", ref]);
+      assert.equal(agent, fake.agent);
+      goal = { ...goal, phase: "paused", activation: "disarmed", revision: goal.revision + 1 };
+      return { ...goal };
+    },
+    disarm() { calls.push(["disarm"]); goal = { ...goal, activation: "disarmed" }; },
+    resume(agent, ref) {
+      calls.push(["resume", ref]);
+      goal = { ...goal, phase: "active", activation: "armed", revision: goal.revision + 1 };
+      return { ...goal };
+    },
+    clear: () => assert.fail("must not clear a paused goal"),
+  };
+  const backend = createDshExecutionBackend({ agents: fake.agents, goals, goalPollMs: 1, goalIdleGraceMs: 1000 });
+  const handle = await backend.start(startRequest());
+  handle.cancel();
+  assert.deepEqual(calls, [["pause", { id: "goal-1", revision: 1 }]]);
+  assert.equal(goal.phase, "paused");
+  assert.equal(goal.activation, "disarmed");
+  assert.deepEqual(fake.calls.cancel, [{ kind: "user" }]);
+  assert.deepEqual(fake.calls.cancelOptions, [{ keepInbox: true }]);
+  fake.resolveIdle();
+  assert.deepEqual(await handle.completion, { ok: false, error: "user cancelled" });
+  assert.equal(fake.calls.dispose, 0, "a stopped session stays live and visible in the sidebar");
+
+  fake.agent.whenIdle = async () => {};
+  const next = await backend.start(startRequest({
+    resumeSessionId: fake.agent.id, executionId: "e-test-2",
+    retry: { automatic: false, goalId: "goal-1" },
+  }));
+  assert.deepEqual(calls.at(-1), ["resume", { id: "goal-1", revision: 2 }]);
+  goal = { ...goal, phase: "complete", revision: goal.revision + 1 };
+  assert.deepEqual(await next.completion, { ok: true });
+});
+
+test("user stop falls back to disarming when the goals service cannot pause", async () => {
+  const fake = fakeAgents();
+  const goal = { id: "goal-1", revision: 1, phase: "active", activation: "armed", roundsStarted: 1 };
+  let disarmed = 0;
+  let created = false;
+  const goals = { create: () => { created = true; return goal; }, get: () => created ? goal : undefined, disarm() { disarmed += 1; goal.activation = "disarmed"; } };
+  const backend = createDshExecutionBackend({ agents: fake.agents, goals });
+  const handle = await backend.start(startRequest());
+  handle.cancel();
+  assert.equal(disarmed, 1);
+  assert.deepEqual(fake.calls.cancel, [{ kind: "user" }]);
+  fake.resolveIdle();
+  assert.deepEqual(await handle.completion, { ok: false, error: "user cancelled" });
 });
 
 test("goal settlement fails closed on disarm, stalled driver, lost/replaced goal and respects current turn errors", async () => {
@@ -475,7 +553,7 @@ test("goal settlement fails closed on disarm, stalled driver, lost/replaced goal
     assert.match(result.error, expected);
     if (current?.phase === "blocked") assert.equal(classifyError(result.error), "context");
     assert.equal(fake.calls.followup.length, 0);
-    assert.equal(fake.calls.dispose, 1);
+    assert.equal(fake.calls.dispose, 0);
   }
 });
 

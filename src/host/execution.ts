@@ -78,6 +78,8 @@ export interface ExecutionBackend {
   start(request: ExecutionStartRequest): Promise<ExecutionHandle>;
   isAlive?(sessionId: string): boolean | Promise<boolean>;
   adopt?(sessionId: string, fromSeq?: number, taskTitle?: string): ExecutionHandle | undefined;
+  /** Release backend-owned resources (for example live DSH session handles) when the host plugin unloads. */
+  dispose?(): void | Promise<void>;
 }
 
 export interface ExecutionEngineOptions {
@@ -157,7 +159,7 @@ export class ExecutionEngine {
   }
 
   /** Enqueue/start one execution record. Refuses when a run is already active for the task. */
-  async startTask(taskId: string, options: { ifVersion?: number; promoteBacklog?: boolean; resumeFrom?: string; retryFrom?: string; groupId?: string; scheduled?: boolean; autoRetry?: boolean; progress?: boolean } = {}): Promise<{ executionId: string; state: "queued" | "running" }> {
+  async startTask(taskId: string, options: { ifVersion?: number; promoteBacklog?: boolean; resumeFrom?: string; retryFrom?: string; reusePreviousSession?: boolean; groupId?: string; scheduled?: boolean; autoRetry?: boolean; progress?: boolean } = {}): Promise<{ executionId: string; state: "queued" | "running" }> {
     await this.service.ready();
     const now = this.#now();
     const outcome = await this.service.store.mutate("execution.start", (draft) => {
@@ -194,7 +196,16 @@ export class ExecutionEngine {
         throw new TaskCenterError("conflict", "a task can only have one queued or running execution", 409);
       }
       const last = task.executions.at(-1);
-      const sourceId = options.retryFrom ?? options.resumeFrom;
+      let retryFrom = options.retryFrom;
+      const resumeFrom = options.resumeFrom;
+      // A manual (re)start of a task that already owns a DSH session continues
+      // that conversation instead of silently opening a duplicate one.
+      if (options.reusePreviousSession && retryFrom === undefined && resumeFrom === undefined && last !== undefined
+        && ["failed", "interrupted", "canceled", "succeeded"].includes(String(last.outcome))
+        && (typeof last.sessionId === "string" && last.sessionId.length > 0 || typeof last.resumeSessionId === "string" && last.resumeSessionId.length > 0)) {
+        retryFrom = String(last.id);
+      }
+      const sourceId = retryFrom ?? resumeFrom;
       if (sourceId !== undefined && last?.id !== sourceId) throw new TaskCenterError("conflict", "只能重试或续跑最近一次执行", 409);
       // Retry and resume share the execution session, never the planning conversation.
       const previous = sourceId === undefined ? undefined : last;
@@ -220,7 +231,7 @@ export class ExecutionEngine {
       }
       if (last) delete last.nextRetryAt;
       const attempt = task.executions.length + 1;
-      const continuationRound = options.resumeFrom === undefined ? 0 : Number(previous?.continuationRound ?? 0) + 1;
+      const continuationRound = resumeFrom === undefined ? 0 : Number(previous?.continuationRound ?? 0) + 1;
       const executionId = `e_${randomUUID().replaceAll("-", "").slice(0, 14)}`;
       task.executions.push({
         id: executionId, outcome: "queued", attempt, continuationRound,
@@ -229,8 +240,8 @@ export class ExecutionEngine {
         ...(groupId ? { groupId } : {}),
         ...(options.scheduled ? { scheduled: true } : {}),
         queuedAt: now, createdAt: now,
-        ...(options.retryFrom ? {
-          retryFrom: options.retryFrom, automaticRetry: !!options.autoRetry,
+        ...(retryFrom !== undefined ? {
+          retryFrom, automaticRetry: !!options.autoRetry,
           ...(typeof retryGoalId === "string" && { retryGoalId }),
         } : {}),
         ...(typeof sessionId === "string" && sessionId ? { sessionId, resumeSessionId: sessionId } : {}),
@@ -639,7 +650,7 @@ export class ExecutionEngine {
       if (task === undefined || execution === undefined) return;
       if (execution.outcome !== "queued" && execution.outcome !== "running") return;
       execution.outcome = "canceled"; execution.endedAt = this.#now();
-      if (task.status === "in_progress" && !task.lockedFields.includes("status")) task.status = "todo";
+      if (typeof active?.handle?.goalId === "string" && active.handle.goalId.length > 0) execution.goalId = active.handle.goalId;
       delete task.claimedBy; delete task.claimedAt;
       task.updatedAt = this.#now();
       cancelled = true;

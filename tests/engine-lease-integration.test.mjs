@@ -68,7 +68,8 @@ test("engine.stop clears a held lease when canceling a running execution", async
   await until(() => bk.requests.length === 1);
   await service.dispatch("execution.stop", { executionId: started.data.executionId });
   const cur = (await service.getTask(task.id)).data;
-  assert.equal(cur.status, "todo");
+  assert.equal(cur.status, "in_progress");
+  assert.equal(cur.claimedBy, undefined);
   assert.equal(cur.executions[0].outcome, "canceled");
   assert.equal(cur.executions[0].lease, undefined);
 });

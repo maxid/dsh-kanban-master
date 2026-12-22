@@ -89,7 +89,8 @@ test("progress serial: confirmed current cards, future drops, pause and manual s
   await service.dispatch("task.update", { id: b, ifVersion: task(b).version, patch: { waitingForHuman: false } });
   await until(() => task(b).executions.at(-1)?.outcome === "running");
   await engine.stop(runs[1].executionId);
-  assert.equal(task(b).status, "todo");
+  assert.equal(task(b).status, "in_progress");
+  assert.equal(task(b).executions.at(-1).outcome, "canceled");
   assert.equal(task(c).executions.length, 0);
   assert.deepEqual(runs.map((run) => run.taskId), [a, b]);
 });
@@ -303,7 +304,7 @@ test("a stopped run is never re-enqueued, even under continue or after restartin
   start();
   runs[1].finish({ ok: true });
   await engine.waitForIdle();
-  assert.equal(task(a).status, "todo");
+  assert.equal(task(a).status, "in_progress");
   assert.equal(task(a).executions.length, 1);
   assert.equal(task(a).executions[0].outcome, "canceled");
 });

@@ -16,7 +16,7 @@ export interface DshAgentLike {
   inject?(message: { id: string; role: "user"; content: { type: "text"; text: string }[]; source: { kind: "dsh-kanban-master" } }): void;
   followup(message: { id: string; role: "user"; content: { type: "text"; text: string }[]; source: { kind: "user" } }): void;
   whenIdle(): Promise<void>;
-  cancel?(cause: { kind: "user" }): void;
+  cancel?(cause: { kind: "user" }, options?: { keepInbox?: boolean }): void;
   session?: {
     readonly seq?: number;
     readonly header?: { cwd?: string; agentPreset?: string };
@@ -40,6 +40,7 @@ export interface DshGoalViewLike {
 export interface DshGoalsLike {
   create(agent: DshAgentLike, request: { objective: string; maxGoalRounds?: number }): DshGoalViewLike;
   get?(agent: DshAgentLike): DshGoalViewLike | undefined;
+  pause?(agent: DshAgentLike, ref: { id: string; revision: number }): DshGoalViewLike;
   resume?(agent: DshAgentLike, ref: { id: string; revision: number }): DshGoalViewLike;
   clear?(agent: DshAgentLike, ref: { id: string; revision: number }): unknown;
   disarm?(agent: DshAgentLike): unknown;
@@ -89,6 +90,23 @@ export async function waitForGoalCompletion(
       return { ok: false, error: goal.roundsStarted ? "goal made no progress while idle" : "goal driver did not start" };
     }
     await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
+}
+
+/** User stop pauses the durable goal (so the session can be resumed) before aborting its live turn. */
+function pauseGoalForStop(goals: DshGoalsLike | undefined, agent: DshAgentLike, expectedGoalId?: string): void {
+  if (goals === undefined) return;
+  try {
+    const current = goals.get?.(agent);
+    if (current === undefined || typeof current.id !== "string" || typeof current.revision !== "number") return;
+    if (expectedGoalId !== undefined && current.id !== expectedGoalId) return;
+    if (current.phase === "active" && typeof goals.pause === "function") {
+      goals.pause(agent, { id: current.id, revision: current.revision });
+      return;
+    }
+    goals.disarm?.(agent);
+  } catch {
+    try { goals.disarm?.(agent); } catch { /* best effort: cancellation still aborts the turn */ }
   }
 }
 
@@ -227,12 +245,28 @@ function retryPendingGoal(
   return result;
 }
 
-export function createDshExecutionBackend(options: DshExecutionBackendOptions): ExecutionBackend {
+export function createDshExecutionBackend(options: DshExecutionBackendOptions): ExecutionBackend & { dispose(): Promise<void> } {
   const { agents } = options;
+  // Finished executions keep their DSH session agent alive: disposing the
+  // handle would emit session/disposed, make the desktop client drop the row
+  // from the workspace sidebar, and force the next attempt to reopen it.
+  // Handles are released together when the plugin's host lifetime ends.
+  const ownedHandles = new Map<string, { handle: DshAgentHandleLike; dispose: () => Promise<void> | void }>();
+  const retainHandle = (handle: DshAgentHandleLike): void => {
+    if (handle === undefined || typeof handle.dispose !== "function" || typeof handle.agent?.id !== "string") return;
+    ownedHandles.set(handle.agent.id, { handle, dispose: () => handle.dispose?.() });
+  };
+  const releaseHandle = async (handle: DshAgentHandleLike | undefined): Promise<void> => {
+    if (handle === undefined) return;
+    const id = handle.agent?.id;
+    if (typeof id === "string" && ownedHandles.get(id)?.handle === handle) ownedHandles.delete(id);
+    try { await handle.dispose?.(); } catch { /* preserve the startup error */ }
+  };
   return {
     async start(request: ExecutionStartRequest): Promise<ExecutionHandle> {
       const { handle, resumed, model } = await openAgent(options, request);
       const agent = handle.agent;
+      retainHandle(handle);
       let goals: DshGoalsLike | undefined;
       let goal: DshGoalViewLike | undefined;
       let fromSeq: number;
@@ -292,7 +326,7 @@ export function createDshExecutionBackend(options: DshExecutionBackendOptions): 
           agent.followup({ id: randomUUID(), role: "user", content: [{ type: "text", text: request.prompt }], source: { kind: "user" } });
         }
       } catch (error) {
-        try { await handle.dispose?.(); } catch { /* preserve startup error */ }
+        await releaseHandle(handle);
         throw error;
       }
       let cancelled = false;
@@ -309,8 +343,6 @@ export function createDshExecutionBackend(options: DshExecutionBackendOptions): 
           return outcome ?? completionFromSessionEvents(events);
         } catch (error) {
           return { ok: false, error: error instanceof Error ? error.message : String(error) };
-        } finally {
-          try { await handle.dispose?.(); } catch { /* completion is already known */ }
         }
       })();
       return {
@@ -321,10 +353,9 @@ export function createDshExecutionBackend(options: DshExecutionBackendOptions): 
         cancel: () => {
           if (cancelled) return;
           cancelled = true;
-          // Agent.cancel is a no-op at idle. Revoke continuation before the next round can wake.
-          try {
-            if (goal && goals?.get?.(agent)?.id === goal.id) goals?.disarm?.(agent);
-          } finally { agent.cancel?.({ kind: "user" }); }
+          // Agent.cancel is a no-op at idle. Pause the goal (which revokes continuation) before the next round can wake.
+          try { pauseGoalForStop(goals, agent, goal?.id); }
+          finally { agent.cancel?.({ kind: "user" }, { keepInbox: true }); }
         },
       };
     },
@@ -350,11 +381,16 @@ export function createDshExecutionBackend(options: DshExecutionBackendOptions): 
         })(),
         cancel: () => {
           cancelled = true;
-          try { if (goal && goals?.get?.(agent)?.id === goal.id) goals?.disarm?.(agent); }
-          finally { agent.cancel?.({ kind: "user" }); }
+          try { pauseGoalForStop(goals, agent, goal?.id); }
+          finally { agent.cancel?.({ kind: "user" }, { keepInbox: true }); }
         },
       };
     },
     isAlive(sessionId: string): boolean { return agents.get(sessionId) !== undefined; },
+    async dispose(): Promise<void> {
+      const handles = [...ownedHandles.values()];
+      ownedHandles.clear();
+      await Promise.allSettled(handles.map(async ({ dispose }) => { await dispose(); }));
+    },
   };
 }

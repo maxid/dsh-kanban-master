@@ -1175,6 +1175,7 @@ window.__ModuleLoader__.load({
               : h("button", { type: "button", className: "km-btn", "data-action": "task-delete", disabled: busy || !!active, onClick: () => onTrash && onTrash(task, "delete") }, "移入回收站"),
             (() => {
               const latest = executions[executions.length - 1];
+              const reusesSession = Boolean(latest && (latest.sessionId || latest.resumeSessionId) && ["failed", "interrupted", "canceled", "succeeded"].includes(latest.outcome));
               if (readOnly || (!active && !["backlog", "todo", "in_progress", "in_review"].includes(task.status))) return null;
               const canStart = !isBlocked(task) && !task.claimedBy && !active && (["backlog", "todo"].includes(task.status) || (task.status === "in_progress" && !latest));
               const canStop = active !== undefined;
@@ -1185,7 +1186,7 @@ window.__ModuleLoader__.load({
               const canRelease = !active && task.status === "in_progress" && !!task.claimedBy;
               if (!canStart && !canStop && !canContinue && !canRetry && !canResume && !canRelease) return null;
               return h("span", { className: "km-actions", "data-section": "execution-actions" },
-                canStart && !failed ? h("button", { type: "button", className: "km-btn km-btn-primary km-action-primary", "data-action": "execution-start", title: "在独立的新会话中执行此任务", disabled: busy, onClick: () => onExecution(task, "start") }, tr("立即执行")) : null,
+                canStart && !failed ? h("button", { type: "button", className: "km-btn km-btn-primary km-action-primary", "data-action": "execution-start", title: reusesSession ? "在已有任务会话中继续执行" : "在独立的新会话中执行此任务", disabled: busy, onClick: () => onExecution(task, "start") }, tr("立即执行")) : null,
                 canStop ? h("button", { type: "button", className: "km-btn", "data-action": "execution-stop", disabled: busy, onClick: () => onExecution(task, "stop", active.id) }, "停止") : null,
                 canContinue ? h("button", { type: "button", className: "km-btn km-btn-primary km-action-primary", "data-action": "retry-continue", disabled: busy, onClick: () => onRetryContinue(task) }, "继续并重置预算") : null,
                 canRetry ? h("button", { type: "button", className: "km-btn km-btn-primary km-action-primary", "data-action": "execution-retry", disabled: busy, onClick: () => onExecution(task, "retry", latest.id) }, "重试") : null,
@@ -2136,9 +2137,13 @@ window.__ModuleLoader__.load({
         setBusy(true);
         try {
           const payload = action === "start" ? { id: task.id, ifVersion: task.version, ...(task.status === "backlog" && { promoteBacklog: true }) } : { executionId };
+          const latestRun = Array.isArray(task.executions) ? task.executions[task.executions.length - 1] : undefined;
+          const reusesSession = action === "start" && Boolean(latestRun && (latestRun.sessionId || latestRun.resumeSessionId) && ["failed", "interrupted", "canceled", "succeeded"].includes(latestRun.outcome));
           const { data } = await command(`execution.${action}`, payload);
           if (action === "stop" && !data.stopped) throw new Error("该执行已经结束。");
-          setToast({ start: "已加入执行队列，将在新会话中运行。", stop: "已停止执行。", retry: "已重试执行。", resume: "已请求续跑。" }[action] || "执行操作已提交。");
+          setToast(reusesSession
+            ? "已加入执行队列，将在原任务会话中继续运行。"
+            : { start: "已加入执行队列，将在新会话中运行。", stop: "已停止执行。", retry: "已重试执行。", resume: "已请求续跑。" }[action] || "执行操作已提交。");
           await load(true);
         } catch (error) { setToast(`执行操作未完成：${error instanceof Error ? error.message : String(error)}`); }
         finally { setBusy(false); }

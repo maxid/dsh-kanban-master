@@ -262,6 +262,7 @@ export function apply(ctx: HostContext): void {
           stopGroups?.();
           clearInterval(recoveryTimer);
           engine.dispose();
+          void backend.dispose?.();
           scheduler.dispose();
           if (service.scheduler === scheduler) delete service.scheduler;
           if (service.executionEngine === engine) delete service.executionEngine;

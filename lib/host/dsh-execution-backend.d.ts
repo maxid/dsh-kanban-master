@@ -32,6 +32,8 @@ export interface DshAgentLike {
     whenIdle(): Promise<void>;
     cancel?(cause: {
         kind: "user";
+    }, options?: {
+        keepInbox?: boolean;
     }): void;
     session?: {
         readonly seq?: number;
@@ -72,6 +74,10 @@ export interface DshGoalsLike {
         maxGoalRounds?: number;
     }): DshGoalViewLike;
     get?(agent: DshAgentLike): DshGoalViewLike | undefined;
+    pause?(agent: DshAgentLike, ref: {
+        id: string;
+        revision: number;
+    }): DshGoalViewLike;
     resume?(agent: DshAgentLike, ref: {
         id: string;
         revision: number;
@@ -106,4 +112,6 @@ export declare function waitForGoalCompletion(agent: DshAgentLike, goals: DshGoa
 }): Promise<ExecutionCompletion>;
 /** Read the last recorded turn/end into an ExecutionCompletion. */
 export declare function completionFromSessionEvents(events: readonly any[]): ExecutionCompletion;
-export declare function createDshExecutionBackend(options: DshExecutionBackendOptions): ExecutionBackend;
+export declare function createDshExecutionBackend(options: DshExecutionBackendOptions): ExecutionBackend & {
+    dispose(): Promise<void>;
+};

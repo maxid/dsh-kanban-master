@@ -18,7 +18,7 @@ async function until(predicate, message = "condition not reached") {
   throw new Error(message);
 }
 
-function fakeBackend() {
+function fakeBackend(options = {}) {
   let counter = 0;
   const requests = [];
   const handles = [];
@@ -28,7 +28,8 @@ function fakeBackend() {
       requests.push(request);
       const deferred = Promise.withResolvers();
       const handle = {
-        sessionId: `exec-session-${++counter}`, completion: deferred.promise,
+        sessionId: request.resumeSessionId ?? `exec-session-${++counter}`, completion: deferred.promise,
+        ...(options.goalId ? { goalId: options.goalId } : {}),
         canceled: false,
         cancel: async () => { handle.canceled = true; },
         resolve: (outcome) => deferred.resolve(outcome),
@@ -40,13 +41,13 @@ function fakeBackend() {
   };
 }
 
-async function setup(t) {
+async function setup(t, backendOptions) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "kanban-execution-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const store = new LedgerStore({ filePath: path.join(home, "ledger.json") });
   const service = new TaskCenterService({ store, now: () => 5000 });
   await service.init();
-  const backend = fakeBackend();
+  const backend = fakeBackend(backendOptions);
   const engine = new ExecutionEngine({ service, backend, maxConcurrent: 1, now: () => 5000 });
   const create = async (title = "Exec task") => (await service.dispatch("task.create", {
     title, status: "todo", workspaceId: "ws-a", priority: "P1",
@@ -170,13 +171,38 @@ test("stop cancels a running or queued execution and does not auto-retry", async
   assert.equal(backend.handles[0].canceled, true);
   const taskA = (await service.getTask(a.id)).data;
   assert.equal(taskA.executions.find((execution) => execution.id === first.executionId).outcome, "canceled");
-  assert.equal(taskA.status, "todo");
+  assert.equal(taskA.status, "in_progress", "stopping keeps the task in the in-progress lane");
   assert.equal(taskA.claimedBy, undefined);
   await engine.waitForIdle();
   // A late completion from the backend must not resurrect a canceled run.
   backend.handles[0].resolve({ ok: true });
   await tick(); await tick();
-  assert.equal((await service.getTask(a.id)).data.status, "todo");
+  assert.equal((await service.getTask(a.id)).data.status, "in_progress");
+});
+
+test("starting a stopped task again reuses its existing execution session and resumes the paused goal", async (t) => {
+  const { service, backend, engine, create } = await setup(t, { goalId: "goal-live" });
+  service.executionEngine = engine;
+  const task = await create("Restart stopped task");
+  const first = await engine.startTask(task.id);
+  await until(() => backend.requests.length === 1);
+  await until(() => service.snapshot().tasks.some((candidate) => candidate.executions.some((execution) => execution.outcome === "running")));
+  assert.equal(await engine.stop(first.executionId), true);
+  const stopped = (await service.getTask(task.id)).data;
+  const stoppedRow = stopped.executions.find((execution) => execution.id === first.executionId);
+  assert.equal(stoppedRow.outcome, "canceled");
+  assert.equal(stoppedRow.goalId, "goal-live", "stop records the live goal id for a later resume");
+
+  const restarted = await service.dispatch("execution.start", { id: task.id, ifVersion: stopped.version });
+  await until(() => backend.requests.length === 2);
+  assert.equal(backend.requests[1].resumeSessionId, "exec-session-1", "manual start must not open a fresh session");
+  assert.deepEqual(backend.requests[1].retry, { automatic: false, goalId: "goal-live" });
+  const row = (await service.getTask(task.id)).data.executions.find((execution) => execution.id === restarted.data.executionId);
+  assert.equal(row.retryFrom, first.executionId);
+  assert.equal(row.sessionId, "exec-session-1");
+  backend.handles[1].resolve({ ok: true });
+  await engine.waitForIdle();
+  assert.equal((await service.getTask(task.id)).data.status, "in_review");
 });
 
 test("startup reconciliation interrupts orphaned runs, clears their claim, and resume reuses the session", async (t) => {

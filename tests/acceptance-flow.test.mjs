@@ -149,7 +149,8 @@ test("claim release, execution start/stop/retry commands work and stop is not re
   const stopped = await service.dispatch("execution.stop", { executionId: started.data.executionId });
   assert.deepEqual(stopped.data, { stopped: true });
   let current = (await service.getTask(task.id)).data;
-  assert.equal(current.status, "todo");
+  assert.equal(current.status, "in_progress");
+  assert.equal(current.claimedBy, undefined);
   assert.equal(current.executions.find((execution) => execution.id === started.data.executionId).outcome, "canceled");
 
   const retried = await service.dispatch("execution.retry", { executionId: started.data.executionId });

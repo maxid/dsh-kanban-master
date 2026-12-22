@@ -44,6 +44,8 @@ export interface ExecutionBackend {
     start(request: ExecutionStartRequest): Promise<ExecutionHandle>;
     isAlive?(sessionId: string): boolean | Promise<boolean>;
     adopt?(sessionId: string, fromSeq?: number, taskTitle?: string): ExecutionHandle | undefined;
+    /** Release backend-owned resources (for example live DSH session handles) when the host plugin unloads. */
+    dispose?(): void | Promise<void>;
 }
 export interface ExecutionEngineOptions {
     service: TaskCenterService;
@@ -80,6 +82,7 @@ export declare class ExecutionEngine {
         promoteBacklog?: boolean;
         resumeFrom?: string;
         retryFrom?: string;
+        reusePreviousSession?: boolean;
         groupId?: string;
         scheduled?: boolean;
         autoRetry?: boolean;
