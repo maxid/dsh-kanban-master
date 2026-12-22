@@ -45,6 +45,24 @@ export type TaskPermission = (typeof TASK_PERMISSIONS)[number];
 export const TASK_ISOLATIONS = ["none", "worktree"] as const;
 export type TaskIsolation = (typeof TASK_ISOLATIONS)[number];
 
+/** DSH one-shot subagent providers a task can delegate its work to. */
+export const TASK_SUBAGENTS = ["codex", "claude-code"] as const;
+export type TaskSubagent = (typeof TASK_SUBAGENTS)[number];
+export const TASK_SUBAGENT_LABELS: Readonly<Record<TaskSubagent, string>> = {
+  codex: "Codex",
+  "claude-code": "Claude Code",
+};
+/** Flat tool names registered by the DSH subagent bundles. */
+export const TASK_SUBAGENT_TOOLS: Readonly<Record<TaskSubagent, string>> = {
+  codex: "subagent_codex",
+  "claude-code": "subagent_claude_code",
+};
+
+export function normalizeTaskSubagent(value: unknown): TaskSubagent | undefined {
+  return typeof value === "string" && (TASK_SUBAGENTS as readonly string[]).includes(value)
+    ? value as TaskSubagent : undefined;
+}
+
 /** Legal status moves, carried over from dsh-taskboard's state machine. */
 export const TASK_TRANSITIONS: Readonly<Record<TaskStatus, readonly TaskStatus[]>> = {
   backlog: ["todo", "canceled"],
@@ -314,6 +332,7 @@ export interface TaskV3 {
   presetId?: string;
   permission?: TaskPermission;
   isolation?: TaskIsolation;
+  subagent?: TaskSubagent | null;
   branch?: string;
   branches?: Record<string, string>;
   claimedBy?: string;

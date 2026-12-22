@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | `taskboard_list` | 否 | `workspaceId?`, `status?`, `urgency?`, `includeTrashed?` | 返回 revision + 精简任务列表（含 version/claimedBy/blocked/checklist 进度）；默认隐藏已软删除 |
 | `taskboard_get` | 否 | `id` | 完整 Task v3（含清单每一项的 id、评论、executions、version） |
-| `taskboard_create` | 是 | `title`, `workspaceId`, `urgency`（或统一 `priority` 由 API）；`status?`（默认 todo）、`description?`、`prompt?`、`blockedBy?`、`checklist?`、`waitingForHuman?`、`waitingReason?`、`execution?`、`model?`、`permission?`、`isolation?`、`presetId?` | 创建 Task v3；`blockedBy` 校验同 workspace/自引用/重复/缺失/环 |
+| `taskboard_create` | 是 | `title`, `workspaceId`, `urgency`（或统一 `priority` 由 API）；`status?`（默认 todo）、`description?`、`prompt?`、`blockedBy?`、`checklist?`、`waitingForHuman?`、`waitingReason?`、`execution?`、`model?`、`permission?`、`isolation?`、`subagent?`（`codex \| claude-code`）、`presetId?` | 创建 Task v3；`blockedBy` 校验同 workspace/自引用/重复/缺失/环 |
 | `taskboard_update` | 是 | `id`, `ifVersion`；`title?`, `description?`, `prompt?`, `urgency?`, `blocked?`, `blockedBy?`, `waitingForHuman?`, `waitingReason?`, `permission?` | 用 `ifVersion` 防覆盖。`model`/`execution` 为 owner 所有：agent 传入直接拒绝（`invalid_input`）；`blocked` 与 `waitingForHuman` 独立 |
 | `taskboard_move` | 是 | `id`, `status`, `ifVersion`；`archiveSessions?`（兼容参数，暂不执行归档） | 状态机；`todo→in_progress` 是认领：必须同 workspace 且 blockedBy 全部 done/archived，否则 `workspace_mismatch` / `dependency_blocked`。agent 的 `→done` 永远拒绝（`forbidden`）。离开 in_progress 释放 claimedBy |
 | `taskboard_comment_add` | 是 | `id`, `body`（1..4000） | 队列内原子追加 comment，不会用旧快照覆盖；输出新 comment id + 新 version |

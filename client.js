@@ -588,6 +588,9 @@ window.__ModuleLoader__.load({
     function permissionText(value) {
       return ({ "read-only": "只读", "workspace-write": "工作区写入", "danger-full-access": "完全访问" }[value] || value || "");
     }
+    function subagentText(value) {
+      return ({ codex: "Codex", "claude-code": "Claude Code" }[value] || "");
+    }
     function fmtShortTime(value) {
       if (value === undefined || value === null) return "";
       const date = new Date(Number(value));
@@ -1256,14 +1259,16 @@ window.__ModuleLoader__.load({
             ),
             h("div", { className: "km-detail-side" },
           section("execution-config", "执行配置",
-            (task.model || task.presetId || task.permission || task.isolation || task.branch || task.execution) ? h(React.Fragment, null,
+            (task.model || task.presetId || task.permission || task.isolation || task.subagent || task.branch || task.execution) ? h(React.Fragment, null,
               h("p", null, `模型：${task.model ? `${task.model.provider}/${task.model.model}${task.model.reasoningEffort ? ` · ${task.model.reasoningEffort}` : ""}` : "跟随默认"}`),
               task.presetId ? h("p", null, `preset：${task.presetId}`) : null,
+              task.subagent ? h("p", null, `子智能体：${subagentText(task.subagent)}`) : null,
               h("p", null, `permission：${task.permission || "—"} · isolation：${task.isolation || "—"}${task.branch ? ` · branch：${task.branch}` : ""}`),
               task.execution ? h("p", null, `调度：${task.execution.mode || "claim"}${task.execution.cron ? ` · cron ${task.execution.cron}` : ""}${task.execution.runAt ? ` · runAt ${fmtTime(task.execution.runAt)}` : ""}${task.execution.nextRunAt ? ` · 下次 ${fmtTime(task.execution.nextRunAt)}` : ""}${task.execution.lastSkipReason ? ` · 跳过原因 ${task.execution.lastSkipReason}` : ""}`) : null) : h("p", null, "未配置执行参数。")),
           section("executions", "执行记录",
             executions.length ? list(executions, (execution) => h("li", { key: execution.id }, `${execution.id} · ${execution.outcome}${execution.attempt !== undefined ? ` · attempt ${execution.attempt}` : ""}${execution.sessionId ? ` · ${displayId(execution.sessionId)}` : ""}${execution.startedAt ? ` · 开始 ${fmtTime(execution.startedAt)}` : ""}${execution.endedAt ? ` · 结束 ${fmtTime(execution.endedAt)}` : ""}${execution.errorMessage ? ` · ${execution.errorMessage}` : ""}`,
               execution.model?.model && execution.startedAt ? h("span", null, ` · 模型 ${execution.model.provider}/${execution.model.model}`) : null,
+              execution.subagent ? h("span", null, ` · 子智能体 ${subagentText(execution.subagent)}`) : null,
               execution.resumeSessionId && execution.sessionId && execution.resumeSessionId !== execution.sessionId ? h("span", null, " · 已在新会话续跑") : null,
               execution.worktree?.degraded ? h("strong", { className: "km-red" }, ` · 未隔离：${execution.worktree.degraded}`) : null,
               execution.sessionId ? h("button", { type: "button", className: "km-inline km-link", "data-action": "open-execution-session", "aria-label": `打开执行会话 ${execution.sessionId}`, onClick: () => onOpenSession(execution.sessionId) }, "打开会话") : null)) : h("p", null, "尚无执行记录。")),
@@ -1434,6 +1439,7 @@ window.__ModuleLoader__.load({
       const [presetId, setPresetId] = useState("");
       const [permission, setPermission] = useState(defaults?.defaultPermission || "workspace-write");
       const [isolation, setIsolation] = useState(defaults?.defaultIsolation || "none");
+      const [subagent, setSubagent] = useState("");
       const [submitting, setSubmitting] = useState(false);
       const [error, setError] = useState("");
       React.useLayoutEffect(() => {
@@ -1467,6 +1473,7 @@ window.__ModuleLoader__.load({
           ...(promptText.trim() ? { prompt: promptText.trim() } : {}),
           ...(model ? { model } : {}),
           ...(presetId.trim() ? { presetId: presetId.trim() } : {}),
+          ...(subagent ? { subagent } : {}),
           permission, isolation,
           ...(criteria.trim() ? { acceptanceCriteria: criteria.trim() } : {}), ...(checklist.length ? { checklist } : {}) });
         setSubmitting(false);
@@ -1516,6 +1523,8 @@ window.__ModuleLoader__.load({
                   options(["read-only", "workspace-write", "danger-full-access"].map((value) => [value, permissionText(value)])))),
                 field("隔离方式", h("select", { name: "isolation", value: isolation, onChange: (e) => setIsolation(e.target.value) },
                   options([["none", "不隔离"], ["worktree", "Git worktree"]])))),
+              field("子智能体", h("select", { name: "subagent", "aria-label": "子智能体", value: subagent, onChange: (e) => setSubagent(e.target.value) },
+                options([["", "不使用子智能体"], ["codex", "Codex 子智能体"], ["claude-code", "Claude Code 子智能体"]]))),
               schedule.fields),
             h("div", { className: "km-composer-notes" },
               field("任务描述", h("textarea", { name: "description", value: description, onChange: (e) => setDescription(e.target.value), maxLength: 8000, placeholder: "任务背景、目标和范围" })),
@@ -1543,6 +1552,7 @@ window.__ModuleLoader__.load({
       const [presetId, setPresetId] = useState(task.presetId || "");
       const [permission, setPermission] = useState(task.permission || "workspace-write");
       const [isolation, setIsolation] = useState(task.isolation || "none");
+      const [subagent, setSubagent] = useState(task.subagent || "");
       const schedule = useSchedule(task.execution || {});
       const [blockedBy, setBlockedBy] = useState(task.blockedBy || []);
       const [blocked, setBlocked] = useState(!!task.blocked);
@@ -1574,7 +1584,7 @@ window.__ModuleLoader__.load({
         const ok = await onSave(task, {
           title: title.trim(), description: description.trim(), prompt: promptText.trim(),
           priority, acceptanceCriteria: criteria.trim(), model, presetId: presetId.trim(),
-          permission, isolation, blocked, waitingForHuman, waitingReason: waitingReason.trim(),
+          permission, isolation, subagent: subagent || null, blocked, waitingForHuman, waitingReason: waitingReason.trim(),
           ...(dueDate !== (task.dueDate?.slice(0, 10) || "") ? { dueDate: dueDate || null } : {}),
           ...(blockedBy !== task.blockedBy && (blockedBy.length || task.blockedBy?.length) ? { blockedBy } : {}),
           ...(schedule.changed ? { execution: schedule.value } : {}),
@@ -1618,6 +1628,7 @@ window.__ModuleLoader__.load({
               pair(
                 field("执行权限", h("select", { name: "permission", "aria-label": "执行权限", value: permission, onChange: (e) => setPermission(e.target.value) }, options(["read-only", "workspace-write", "danger-full-access"].map((value) => [value, permissionText(value)])))),
                 field("隔离方式", h("select", { name: "isolation", "aria-label": "隔离方式", value: isolation, onChange: (e) => setIsolation(e.target.value) }, options([["none", "不隔离"], ["worktree", "Git worktree"]])))),
+              field("子智能体", h("select", { name: "subagent", "aria-label": "子智能体", value: subagent, onChange: (e) => setSubagent(e.target.value) }, options([["", "不使用子智能体"], ["codex", "Codex 子智能体"], ["claude-code", "Claude Code 子智能体"]]))),
               h("div", { className: "km-field" }, h("span", null, "状态标记"),
                 h("div", { className: "km-actions" },
                   h("label", { className: "km-toggle" }, h("input", { type: "checkbox", checked: blocked, onChange: (e) => setBlocked(e.target.checked) }), "阻塞执行"),
@@ -2485,7 +2496,7 @@ window.__ModuleLoader__.load({
             h("p", null, preview.progress
               ? `此工作区会持续执行下列任务及以后移入「进行中」的任务，消耗模型额度。${preview.policy === "parallel" ? `最多并发 ${state.ledger?.settings?.unified?.maxConcurrent ?? 3} 个，同目录写入会排队；可使用独立 worktree。` : "前一个任务结束后启动下一个。"}会话中断最多自动恢复 3 次。跳过阻塞、待人工、定时及已认领任务。切回手动可暂停队列。`
               : "确认后将启动 DSH 会话并使用模型额度。按依赖排序，跳过定时、已认领和阻塞任务。同工作区未隔离任务不会并发写入。"),
-            h("ol", null, preview.rows.map((row) => h("li", { key: row.id }, `${row.title} · ${permissionText(row.permission)} · ${row.isolation === "worktree" ? "Git worktree" : "不隔离"}`))),
+            h("ol", null, preview.rows.map((row) => h("li", { key: row.id }, `${row.title} · ${permissionText(row.permission)} · ${row.isolation === "worktree" ? "Git worktree" : "不隔离"}${row.subagent ? ` · ${subagentText(row.subagent)} 子智能体` : ""}`))),
             h("div", { className: "km-actions" },
               h("button", { type: "button", className: "km-btn", autoFocus: true, disabled: busy, onClick: () => setPreview(null) }, "取消"),
               h("button", { type: "button", className: "km-btn km-btn-primary", disabled: busy, onClick: () => groupAction(preview.progress ? "progress.update" : "group.create", {

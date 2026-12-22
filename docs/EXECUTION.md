@@ -23,13 +23,19 @@ new ExecutionEngine({ service, backend, maxConcurrent = 1, now });
 
 ## 执行记录字段（task.executions[]）
 
-`id, outcome, attempt, continuationRound, queuedAt, createdAt, startedAt, endedAt, sessionId, resumeSessionId?, model, presetId, permission, errorMessage?`
+`id, outcome, attempt, continuationRound, queuedAt, createdAt, startedAt, endedAt, sessionId, resumeSessionId?, model, presetId, permission, subagent, errorMessage?`
 
 - queued：入队即持久化；任务保持 todo，不设置 claimedBy。
 - running：`backend.start` 成功后写 running、sessionId、startedAt、lastActivityAt；任务（未锁 status）从 todo→in_progress；`claimedBy=sessionId`、claimedAt。
 - succeeded：写 endedAt；任务 in_progress→in_review（受 status 锁定保护）、清 claimedBy；**永远不写 done**。
 - failed：写 endedAt/errorMessage；任务保持 in_progress、`waitingForHuman=true`、waitingReason 带错误；清 claimedBy。**不会写成完成**。
 - 已有的 `taskboard_execution_report` 会挂到同一 execution 的 `report` 字段。
+
+## 子智能体
+
+任务可选指定 `subagent: "codex" | "claude-code"`（默认无 / `null`；仅用户可配置）。执行提示词会要求 DSH 父会话通过对应原生委派工具 `subagent_codex` / `subagent_claude_code` 将主体工作交给该子智能体，并在 `prompt` 中提供完整自包含上下文；子智能体完成后父会话核对结果并提交执行报告，若工具不可用或子智能体失败则如实报告失败。续跑交接提示词同样保留该要求。
+
+执行记录保存本次 `subagent`。重试/续跑时若任务的 `subagent` 相对上次执行发生变化，会新建会话并写新的委派提示词，避免恢复仍指向旧子智能体的 Goal；未变化时继续复用原会话。执行组 `workFingerprint` 包含该字段，确认后修改需重新确认。
 
 ## 重启与队列
 

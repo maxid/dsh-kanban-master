@@ -94,6 +94,7 @@
     "presetId": { "type": "string" },
     "permission": { "enum": ["read-only", "workspace-write", "danger-full-access"] },
     "isolation": { "enum": ["none", "worktree"] },
+    "subagent": { "enum": ["codex", "claude-code", null] },
     "branch": { "type": "string" },
     "branches": { "type": "object", "additionalProperties": { "type": "string" } },
     "claimedBy": { "type": "string" },

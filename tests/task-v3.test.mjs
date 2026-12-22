@@ -9,6 +9,9 @@ import {
   HUMAN_ONLY_STATUSES,
   TASK_SCHEMA_VERSION,
   TASK_STATUSES,
+  TASK_SUBAGENTS,
+  TASK_SUBAGENT_LABELS,
+  TASK_SUBAGENT_TOOLS,
   TASK_TRANSITIONS,
   agentMaySetStatus,
   canTransition,
@@ -51,6 +54,18 @@ test("schema rejects states, priorities and fields outside the unified model", (
   invalid({ schemaVersion: 2 });
   invalid({ progress: 101 });
   invalid({ tags: "not-an-array" });
+  invalid({ subagent: "gemini" });
+});
+
+test("task v3 accepts the DSH codex and claude-code subagents only", () => {
+  const base = examples[0].value;
+  assert.deepEqual([...TASK_SUBAGENTS], ["codex", "claude-code"]);
+  assert.deepEqual(TASK_SUBAGENT_LABELS, { codex: "Codex", "claude-code": "Claude Code" });
+  assert.deepEqual(TASK_SUBAGENT_TOOLS, { codex: "subagent_codex", "claude-code": "subagent_claude_code" });
+  for (const subagent of ["codex", "claude-code", null]) {
+    const candidate = { ...structuredClone(base), subagent };
+    assert.ok(validate(candidate), `${subagent}: ${JSON.stringify(validate.errors)}`);
+  }
 });
 
 test("state machine follows dsh-taskboard and keeps done human-only", () => {

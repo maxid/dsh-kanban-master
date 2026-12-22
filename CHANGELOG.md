@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- 任务支持指定 DSH 子智能体（`subagent: "codex" | "claude-code"`）：新建/编辑任务下拉选择，详情与执行记录展示，执行提示词强制通过原生 `subagent_codex` / `subagent_claude_code` 工具委派（子智能体不继承上下文，失败不静默回退主智能体）；续跑提示词保留该要求，修改子智能体后重试/续跑会新建会话，任务 `/command` `task.create`/`task.update` 与 `kanban_create` 支持该字段（update 仅用户可改），Task v3 JSON Schema 同步扩展。
 - 停止进行中的任务不再把任务退回待办泳道：任务保持在进行中，仅清除认领并把执行记录标为 canceled，可原地重试/续跑或手动移动。
 - 停止任务时，若对应 DSH 会话有 Goal，改为调用 `goals.pause` 持久暂停（phase=paused、activation=disarmed，手动重试可恢复），不再只是 disarm；停止逻辑从不调用会话归档接口。停止执行时同步补充回归测试。
 - 停止或完成执行后保留插件持有的 DSH 会话句柄，不再 dispose（DSH 会在 `session/disposed` 后从桌面侧栏移除该会话行）；句柄在插件卸载时统一释放。停止时记录当前 Goal ID，并以 `keepInbox` 取消当前 turn。

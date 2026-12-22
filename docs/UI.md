@@ -157,3 +157,10 @@
 - **目录选择**：新建工作区路径输入（项目页缺失卡片与导入预览的创建工作区表单）旁均有「选择目录」按钮，经宿主 `uiWorkspace.pickDirectory()`（桌面端 `__DSH_DIRECTORY_PICKER__`）打开系统目录选择器并回填绝对路径；取消选择不修改输入，环境不支持时提示手动输入。
 - 后端命令：`workspace.create {path,title?}`（经宿主 `workspaceRegistry.create`，未提供注册表返回 501）、`workspace.reassign {from,to}`（仅用户；运行中/排队任务 409；迁移 progressPolicies 与执行组 workspaceId）、`workspace.remove {workspaceId}`（仅用户；软删除进回收站并清除该工作区 progressPolicies；运行中/排队任务 409）。
 - Chrome 用例覆盖项目页合并/新建/移除流程、系统目录选择回填与取消，以及导入预览的合并/新建映射；`tests/workspace-mapping.test.mjs` 覆盖 transfer.ts、HTTP 与命令层；`npm test` 261 tests（260 pass / 1 skip）。
+
+## 任务子智能体选择（2026-12-22）
+
+- 新建任务与编辑任务表单的左侧执行配置区新增「子智能体」下拉框，选项为「不使用子智能体 / Codex 子智能体 / Claude Code 子智能体」，分别写入 `subagent` 的未设置 / `codex` / `claude-code`；编辑时选择「不使用」会提交 `subagent: null` 清除。
+- 任务详情「执行配置」显示 `子智能体：Codex` 或 `子智能体：Claude Code`，执行记录显示该次执行的 `子智能体`；工作区自动执行/执行组预览行也会附带子智能体标签。
+- 新建任务可通过 `taskboard_create` / `task.create` 指定 `subagent`（枚举 `codex | claude-code`）；`task.update` 与 `taskboard_update` 仍仅允许用户修改该字段。
+- Chrome 用例覆盖新建/编辑保存与详情展示、子智能体选项与新建/编辑下拉一致性；`npm test` 270 tests（269 pass / 1 skip）。

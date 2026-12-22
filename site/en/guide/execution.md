@@ -10,6 +10,8 @@ New sessions use the task title. Resuming preserves existing titles. In manual m
 
 Leave the task model blank to use the model in Maintenance → Unified settings. If both are blank, the task follows the current DSH default. Each run reads the default again and records the model used in the task's execution history.
 
+You can also choose a **subagent** when creating or editing a task: Codex or Claude Code (the matching DSH subagent plugin must be enabled). The board instructs the task session to delegate the main work through `subagent_codex` / `subagent_claude_code`. Subagents run once without inheriting the parent conversation; the parent session then checks the result and submits the execution report. If the subagent tool is unavailable or fails, the task fails instead of silently doing the work in the main agent. Changing the task's subagent starts a fresh session on the next retry or run.
+
 <img src="/state-machine.svg" alt="Backlog, Todo, In progress, In review and finally Done after acceptance" width="1200" height="520">
 
 ## Keep In progress running
@@ -43,7 +45,7 @@ Open Maintenance to see what is holding up the group. Pausing or canceling dispa
 
 If a network failure leaves the task's goal waiting to continue in DSH, a retry resumes that goal directly. You don't need to press Play in the session. Automatic retries leave paused and blocked goals alone. **Continue & reset budget** resets the board's retry budget, not the number of rounds already used by the DSH goal.
 
-The board creates a replacement only if there was no execution session, the session was deleted or archived, or the working directory or preset is incompatible. Later attempts reuse the replacement. Resume also includes the checklist, last report and remaining steps. For a task already waiting because of a missing model, verify the DSH default and select **Continue & reset budget** on the card.
+The board creates a replacement only if there was no execution session, the session was deleted or archived, or the working directory, preset or subagent is incompatible. Later attempts reuse the replacement. Resume also includes the checklist, last report and remaining steps. For a task already waiting because of a missing model, verify the DSH default and select **Continue & reset budget** on the card.
 
 <img src="/reliability-timeline.svg" alt="A transient error may trigger a delayed retry within budget" width="1200" height="520" loading="lazy">
 

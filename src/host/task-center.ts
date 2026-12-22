@@ -16,7 +16,7 @@ import { gateBlock, gateSettings } from "../shared/gates.js";
 import { groupCandidates } from "./group-selection.js";
 import { progressPreview } from "./progress.js";
 import { cancelGroup, createGroup, planGroups, readExecutionGroups, removeTaskFromGroups, updateGroup, workFingerprint, type ExecutionGroup } from "./execution-group.js";
-import { TASK_ISOLATIONS, TASK_ORIGINS, TASK_PERMISSIONS, TASK_PRIORITIES, TASK_STATUSES } from "../shared/task-v3.js";
+import { TASK_ISOLATIONS, TASK_ORIGINS, TASK_PERMISSIONS, TASK_PRIORITIES, TASK_STATUSES, TASK_SUBAGENTS } from "../shared/task-v3.js";
 import {
   TaskDomainError,
   assertStatusTransition,
@@ -102,6 +102,7 @@ function assertEditable(task: TaskV3, idle = false): void {
 function validateExecutionFields(input: Record<string, unknown>): void {
   if (input.permission !== undefined && !TASK_PERMISSIONS.includes(input.permission as never)) invalid("permission must be read-only | workspace-write | danger-full-access");
   if (input.isolation !== undefined && !TASK_ISOLATIONS.includes(input.isolation as never)) invalid("isolation must be none | worktree");
+  if (input.subagent !== undefined && input.subagent !== null && !TASK_SUBAGENTS.includes(input.subagent as never)) invalid("subagent must be codex | claude-code | null");
   if (input.presetId !== undefined && (typeof input.presetId !== "string" || input.presetId.length > 100)) invalid("presetId must be a string of at most 100 chars");
   const model = input.model;
   if (model != null && (!isRecord(model) || typeof model.provider !== "string" || !model.provider.trim()
@@ -197,7 +198,7 @@ export class TaskCenterService {
         case "group.preview": {
           const candidates = op === "progress.preview" ? progressPreview : groupCandidates;
           const rows = candidates(this.store.snapshot, requireString(payload.workspaceId, "workspaceId"));
-          return { data: rows.map(({ id, title, version, isolation, permission }) => ({ id, title, version, isolation, permission })), revision: this.revision };
+          return { data: rows.map(({ id, title, version, isolation, permission, subagent }) => ({ id, title, version, isolation, permission, subagent })), revision: this.revision };
         }
         case "group.create": return await this.#groupCreate(payload);
         case "group.update": return await this.#groupUpdate(payload);
@@ -320,7 +321,7 @@ export class TaskCenterService {
     const unifiedDefaults = readUnifiedSettings(this.store.snapshot);
     task.permission = unifiedDefaults.defaultPermission as never;
     task.isolation = unifiedDefaults.defaultIsolation as never;
-    for (const field of ["execution", "model", "permission", "isolation", "presetId", "branch", "branches"] as const) {
+    for (const field of ["execution", "model", "permission", "isolation", "subagent", "presetId", "branch", "branches"] as const) {
       if (payload[field] !== undefined) (task as unknown as Record<string, unknown>)[field] = payload[field];
     }
     const out = await this.store.mutate("task.create", (draft) => {
@@ -342,12 +343,12 @@ export class TaskCenterService {
       "title", "description", "prompt", "priority", "tags", "dueDate", "notes",
       "acceptanceCriteria", "projectId", "blocked", "blockedBy", "waitingForHuman",
       "waitingReason", "lockedFields", "origin", "attention", "completionBasis",
-      "permission", "model", "presetId", "isolation", "execution",
+      "permission", "model", "presetId", "isolation", "subagent", "execution",
     ]);
     const unknown = Object.keys(patch).filter((key) => !allowed.has(key));
     if (unknown.length > 0) invalid(`unsupported fields: ${unknown.join(", ")}`);
     if (actorKind !== "user") {
-      const executionFields = ["model", "presetId", "permission", "isolation", "execution"].filter((key) => key in patch);
+      const executionFields = ["model", "presetId", "permission", "isolation", "subagent", "execution"].filter((key) => key in patch);
       if (executionFields.length > 0) invalid(`only the user can edit execution fields: ${executionFields.join(", ")}`);
     }
     if (patch.title !== undefined) requireString(patch.title, "title");
@@ -360,7 +361,7 @@ export class TaskCenterService {
     if (patch.blocked !== undefined && typeof patch.blocked !== "boolean") invalid("blocked must be a boolean");
     validateExecutionFields(patch);
     const out = await this.store.mutateTask(id, ifVersion, "task.update", (task, draft) => {
-      assertEditable(task, ["execution", "model", "presetId", "isolation", "permission", "blockedBy"].some((key) => key in patch));
+      assertEditable(task, ["execution", "model", "presetId", "isolation", "subagent", "permission", "blockedBy"].some((key) => key in patch));
       if (Array.isArray(patch.blockedBy)) {
         patch.blockedBy = validateBlockedBy(draft, task.id, patch.blockedBy as string[]);
       } else if (patch.blockedBy !== undefined) {

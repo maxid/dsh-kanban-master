@@ -253,3 +253,61 @@ test("retry only accepts failed/interrupted/canceled runs and failure returns a 
   assert.equal(after.executions.find((execution) => execution.id === retried.executionId).attempt, 2);
   await assert.rejects(() => engine.retry(retried.executionId), /only failed/);
 });
+
+test("a task subagent is delegated through DSH, recorded on the execution, and kept on continuation", async (t) => {
+  const { service, backend, engine, create } = await setup(t);
+  const task = await create("Delegate with codex");
+  const selected = (await service.dispatch("task.update", {
+    id: task.id, ifVersion: task.version, patch: { subagent: "codex" },
+  })).data;
+  const first = await engine.startTask(task.id);
+  await until(() => backend.requests.length === 1);
+  assert.equal(backend.requests[0].task.subagent, "codex");
+  assert.match(backend.requests[0].prompt, /subagent_codex/);
+  assert.match(backend.requests[0].prompt, /Codex/);
+  assert.match(backend.requests[0].prompt, /自包含/);
+  const running = (await service.getTask(task.id)).data;
+  assert.equal(running.executions.find((execution) => execution.id === first.executionId).subagent, "codex");
+  await until(() => service.snapshot().tasks.some((candidate) => candidate.executions.some((execution) => execution.id === first.executionId && execution.outcome === "running")));
+  backend.handles[0].resolve({ ok: false, error: "once" });
+  await engine.waitForIdle();
+  const resumed = await engine.resume(first.executionId);
+  await until(() => backend.requests.length === 2);
+  assert.equal(backend.requests[1].resumeSessionId, "exec-session-1");
+  assert.match(backend.requests[1].prompt, /续跑交接包/);
+  assert.match(backend.requests[1].prompt, /subagent_codex/);
+  const resumedRow = (await service.getTask(task.id)).data.executions.find((execution) => execution.id === resumed.executionId);
+  assert.equal(resumedRow.subagent, "codex");
+  backend.handles[1].resolve({ ok: true });
+  await engine.waitForIdle();
+});
+
+test("changing the subagent on retry opens a fresh session with the new delegation prompt", async (t) => {
+  const { service, backend, engine, create } = await setup(t);
+  const task = await create("Switch subagent");
+  let current = (await service.dispatch("task.update", {
+    id: task.id, ifVersion: task.version, patch: { subagent: "claude-code" },
+  })).data;
+  const first = await engine.startTask(task.id);
+  await until(() => backend.requests.length === 1);
+  assert.match(backend.requests[0].prompt, /subagent_claude_code/);
+  await until(() => service.snapshot().tasks.some((candidate) => candidate.executions.some((execution) => execution.id === first.executionId && execution.outcome === "running")));
+  backend.handles[0].resolve({ ok: false, error: "once" });
+  await engine.waitForIdle();
+  current = (await service.getTask(task.id)).data;
+  await service.dispatch("task.update", {
+    id: task.id, ifVersion: current.version, patch: { subagent: "codex" },
+  });
+  const retried = await engine.retry(first.executionId);
+  await until(() => backend.requests.length === 2);
+  assert.equal(backend.requests[1].resumeSessionId, undefined, "a different subagent cannot reuse the old delegation goal");
+  assert.equal(backend.requests[1].retry, undefined);
+  assert.match(backend.requests[1].prompt, /subagent_codex/);
+  assert.doesNotMatch(backend.requests[1].prompt, /subagent_claude_code/);
+  const row = (await service.getTask(task.id)).data.executions.find((execution) => execution.id === retried.executionId);
+  assert.equal(row.subagent, "codex");
+  assert.equal(row.resumeSessionId, undefined);
+  assert.equal(row.retryFrom, first.executionId);
+  backend.handles[1].resolve({ ok: true });
+  await engine.waitForIdle();
+});

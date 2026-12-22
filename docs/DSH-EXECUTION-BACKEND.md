@@ -12,6 +12,8 @@
 - 手动重试、自动重试、继续并重置预算、续跑以及带历史会话的立即执行/拖入进行中，都沿用最近一次执行的会话 ID。桌面端已打开的空闲会话直接复用，不接管其生命周期；否则用 `agents.resume` 恢复。原会话仍忙、被锁定或临时读取失败时不另开会话。没有原会话、会话已归档或删除、cwd 或 preset 不兼容时才新建；后续重试沿用替代会话。
 - 任务执行完成或被用户停止后，backend 不再 dispose 仍归插件所有的 DSH 会话句柄：DSH 在 `session/disposed` 时会从桌面侧栏移除会话行，提前释放会让会话“消失”并迫使下一次重试重新打开。句柄由 `backend.dispose()` 在插件卸载时统一释放；桌面端自己持有的会话保持借用、不触碰其生命周期。
 
+- 任务指定 `subagent`（`codex` / `claude-code`）时，执行提示词要求 DSH 父会话调用对应原生委派工具（`subagent_codex` / `subagent_claude_code`）完成主体工作；DSH 子智能体为一次性外部执行，不继承父会话上下文，完成后以通知返回父会话。子智能体权限与模型由 DSH 子智能体插件配置决定，看板 `permission`/`model` 仍作用于父会话。任务修改 `subagent` 后重试/续跑会新建会话，而不是恢复旧委派目标的 Goal。
+
 ## 测试
 
 `tests/dsh-execution-backend.test.mjs` 使用模拟 agents、goals 和宿主服务，覆盖创建、恢复、权限、挂载、取消与结果判定。真实 provider 成功回复及其权限边界仍需本机验收。

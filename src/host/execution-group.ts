@@ -72,7 +72,7 @@ export function workFingerprint(task: TaskV3): string {
   return createHash("sha256").update(JSON.stringify([
     task.workspaceId, task.workspacePath, task.title, task.description, task.prompt,
     task.acceptanceCriteria, task.checklist, task.blockedBy, task.model, task.permission,
-    task.presetId, task.isolation, task.branch, task.execution?.mode,
+    task.presetId, task.isolation, task.subagent, task.branch, task.execution?.mode,
   ])).digest("hex");
 }
 

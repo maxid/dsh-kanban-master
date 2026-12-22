@@ -46,8 +46,8 @@ Base: `http://<DSH host>/kanban-master/api`。响应为 JSON（除 `/events`）�
 
 | `op` | `payload` 字段 | data |
 | --- | --- | --- |
-| `task.create` | `title`（必填，非空）；`description?`、`prompt?`（string）；`workspaceId?`（默认 `"inbox"`）；`status?` ∈ `backlog|todo`（默认 `backlog`）；`priority?` ∈ `P0..P3`（默认 P2）；`tags?: string[]`；`origin?` ∈ Task v3 origin（默认 manual） | 新 TaskV3（`schemaVersion:3`, `version:1`, `createdBy/updatedBy:{kind:"user"}`, 空 `comments`/`executions`） |
-| `task.update` | `id`, `ifVersion`, `patch`（对象）。可更新字段：`title`, `description`, `prompt`, `priority`, `tags`, `dueDate`, `notes`, `acceptanceCriteria`, `projectId`, `blocked`, `blockedBy`, `waitingForHuman`, `waitingReason`, `lockedFields`, `origin`, `attention`, `completionBasis`, `permission`；仅 user 可改 `model`, `presetId`, `isolation`, `execution`（校验 provider/model、cron/runAt）。`patch.status` 不允许（用 `task.move`）。`blockedBy` 会校验同 workspace、自引用、重复、缺失、环 | 更新后的 TaskV3 |
+| `task.create` | `title`（必填，非空）；`description?`、`prompt?`（string）；`workspaceId?`（默认 `"inbox"`）；`status?` ∈ `backlog|todo`（默认 `backlog`）；`priority?` ∈ `P0..P3`（默认 P2）；`tags?: string[]`；`origin?` ∈ Task v3 origin（默认 manual）；可选执行配置 `model?`、`presetId?`、`permission?`、`isolation?`、`subagent?`（`codex \| claude-code \| null`）、`execution?` | 新 TaskV3（`schemaVersion:3`, `version:1`, `createdBy/updatedBy:{kind:"user"}`, 空 `comments`/`executions`） |
+| `task.update` | `id`, `ifVersion`, `patch`（对象）。可更新字段：`title`, `description`, `prompt`, `priority`, `tags`, `dueDate`, `notes`, `acceptanceCriteria`, `projectId`, `blocked`, `blockedBy`, `waitingForHuman`, `waitingReason`, `lockedFields`, `origin`, `attention`, `completionBasis`, `permission`；仅 user 可改 `model`, `presetId`, `isolation`, `subagent`, `execution`（校验 provider/model、cron/runAt、subagent 为 `codex|claude-code|null`）。`patch.status` 不允许（用 `task.move`）。`blockedBy` 会校验同 workspace、自引用、重复、缺失、环 | 更新后的 TaskV3 |
 | `task.move` | `id`, `ifVersion`, `to`（Task v3 status）；可选服务调用可传 `{actorKind:"user"|"agent"|"system"}`（HTTP 端点固定视为 `user`） | 移动后的 TaskV3。状态机见 `task-v3.ts`：`backlog→todo|canceled`、`todo→in_progress|backlog|canceled`、`in_progress→in_review|todo|canceled`、`in_review→in_progress|todo|done|canceled|archived`、`done→archived|todo`、`canceled→archived|todo`、`archived→∅`。`done` 只有 `actorKind:"user"` 可以设置 |
 | `task.claim` | `id`, `ifVersion`, `workspaceId`, `sessionId` | claim 后的 TaskV3。只有同 workspace 的 `todo` 可以 claim；已有他人 claim → 409 `claim-held` |
 | `task.comment_add` | `id`, `ifVersion`, `body`（非空）；可选 `sessionId`（agent 调用时）；可选 `bumpVersion`（默认 true；false 时写入但不升 version，给详情会话收口） | 更新后的 TaskV3（`comments` 追加 `{id, body, author, createdAt}`） |
@@ -73,7 +73,7 @@ Base: `http://<DSH host>/kanban-master/api`。响应为 JSON（除 `/events`）�
 | `group.plan` | — | 返回 planGroups 当前规划（state/progress/dispatch/running/blocked） |
 | `progress.preview` | `workspaceId` | 返回进行中可接管任务与已排队项，含 `id` 与 `version` |
 | `progress.update` | `workspaceId`, `policy`, `confirmed?` | 仅用户。`serial` 或 `parallel` 需传预览的有序 `{id, version}` 列表（允许空），已变化则 409；`manual` 暂停自动队列。策略保存在 `settings.progressPolicies` |
-| `execution.start` | `id`, `ifVersion?`, `promoteBacklog?` | 在新会话执行。待规划卡需要 `promoteBacklog: true` 和 `ifVersion`，转待办与入队为同一事务。依赖未满足→409 `dependency_blocked`；引擎未装配→501 `not-configured`。模型优先级：任务 → 统一设置 → DSH 默认模型。普通 `task.move` 只改状态；开启自动调度的工作区会在提交后检查进行中任务 |
+| `execution.start` | `id`, `ifVersion?`, `promoteBacklog?` | 执行任务；待规划卡需要 `promoteBacklog: true` 和 `ifVersion`，转待办与入队为同一事务。已有执行会话时优先复用；任务指定的 `subagent` 改变时改为新建会话。依赖未满足→409 `dependency_blocked`；引擎未装配→501 `not-configured`。模型优先级：任务 → 统一设置 → DSH 默认模型。普通 `task.move` 只改状态；开启自动调度的工作区会在提交后检查进行中任务 |
 | `git.merge` | `id` | 把已准备的 worktree/镜像分支按仓库合并回主工作区（--no-ff；脏树/冲突逐仓返回，不改写） |
 | `git.cleanup` | `id` | 清理已准备的 worktree/镜像（脏 worktree 拒绝）；成功后清 task.branch/branches/repos |
 | `backup.list` | — | 返回 `backupDir` 与按时间排序的 `.bak.json` 备份路径 |

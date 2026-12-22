@@ -254,6 +254,7 @@ export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps, too
       model: { type: "object", additionalProperties: true, description: "Owner-pinned model {provider, model}." },
       permission: { type: "string", description: "Execution permission." },
       isolation: { type: "string", description: "none | worktree." },
+      subagent: { type: "string", enum: ["codex", "claude-code"], description: "Owner subagent delegation: codex | claude-code." },
       presetId: { type: "string", description: "Agent preset id." },
     },
     output: {
@@ -270,7 +271,7 @@ export function registerTaskboardTools(ctx: ToolContextFace, deps: ToolDeps, too
           title: args.title, workspaceId: args.workspaceId, status: args.status ?? "todo",
           priority: priorityFromUrgency(String(args.urgency)), description: args.description ?? "", prompt: args.prompt ?? "",
         };
-        for (const field of ["blockedBy", "checklist", "waitingForHuman", "waitingReason", "execution", "model", "permission", "isolation", "presetId"]) {
+        for (const field of ["blockedBy", "checklist", "waitingForHuman", "waitingReason", "execution", "model", "permission", "isolation", "subagent", "presetId"]) {
           if (args[field] !== undefined) payload[field] = args[field];
         }
         if (typeof args.title !== "string" || args.title.length === 0) throw new ToolError(ERR.invalidInput, "title is required");

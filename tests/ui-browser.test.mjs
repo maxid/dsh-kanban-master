@@ -877,6 +877,7 @@ test("Chrome: new-task dialog can create a planning (backlog) task with workspac
   await dialog.getByLabel("执行提示词").fill("Run the plan");
   await dialog.getByLabel("执行权限").selectOption("read-only");
   await dialog.getByLabel("隔离方式").selectOption("worktree");
+  await dialog.getByLabel("子智能体").selectOption("claude-code");
   await dialog.getByRole("button", { name: "创建任务" }).click();
   await page.locator(".km-card", { hasText: "Plan a new task" }).waitFor();
   const task = fixture.service.snapshot().tasks.find((candidate) => candidate.title === "Plan a new task");
@@ -886,6 +887,7 @@ test("Chrome: new-task dialog can create a planning (backlog) task with workspac
   assert.equal(task.prompt, "Run the plan");
   assert.equal(task.permission, "read-only");
   assert.equal(task.isolation, "worktree");
+  assert.equal(task.subagent, "claude-code");
   // Starting from the 待规划 column plus should also default to backlog.
   await page.locator('[data-action="new-task-column"]').first().click();
   const columnDialog = page.getByRole("dialog", { name: "新建任务" });
@@ -1422,14 +1424,17 @@ test("Chrome: task detail can edit fields, move to recycle bin and restore", asy
   await dialog.getByLabel("任务标题").fill("Edited via UI");
   await dialog.getByLabel("执行提示词").fill("Updated prompt");
   await dialog.getByLabel("任务模型").fill("prov-ui/model-ui");
+  await dialog.getByLabel("子智能体").selectOption("codex");
   await dialog.getByLabel("编辑 cron").fill("*/15 * * * *");
   await dialog.getByRole("button", { name: "保存任务" }).click();
   await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-todo").title === "Edited via UI", "edit did not land");
   const edited = fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-todo");
   assert.equal(edited.prompt, "Updated prompt");
   assert.deepEqual(edited.model, { provider: "prov-ui", model: "model-ui" });
+  assert.equal(edited.subagent, "codex");
   assert.equal(edited.execution.cron, "*/15 * * * *");
   assert.equal(edited.execution.mode, "scheduled");
+  await page.locator(".km-drawer").getByText("子智能体：Codex").waitFor();
 
   await page.getByRole("button", { name: "移入回收站" }).click();
   await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-todo").trashedAt !== undefined, "delete did not land");
@@ -1880,6 +1885,7 @@ test("Chrome: edit task dialog mirrors new task dialog layout, dropdowns and mod
       modelHasCatalog: !!(model && model.getAttribute("list") && document.getElementById(model.getAttribute("list"))),
       presetPlaceholder: preset ? preset.placeholder : null,
       priority: opts("priority"), permission: opts("permission"), isolation: opts("isolation"),
+      subagent: opts("subagent"),
     };
   });
   await page.getByRole("button", { name: /新建任务/ }).first().click();
@@ -1888,6 +1894,7 @@ test("Chrome: edit task dialog mirrors new task dialog layout, dropdowns and mod
   const newForm = await readForm(newDialog);
   assert.equal(newForm.modelPlaceholder, "跟随工作区默认模型");
   assert.deepEqual(newForm.priority, ["P0", "P1", "P2", "P3"], "new-task priority options use plain codes");
+  assert.deepEqual(newForm.subagent, ["不使用子智能体", "Codex 子智能体", "Claude Code 子智能体"]);
   await newDialog.getByRole("button", { name: "取消" }).click();
   await newDialog.waitFor({ state: "detached" });
 
@@ -1906,6 +1913,7 @@ test("Chrome: edit task dialog mirrors new task dialog layout, dropdowns and mod
   assert.deepEqual(editForm.priority, newForm.priority);
   assert.deepEqual(editForm.permission, newForm.permission);
   assert.deepEqual(editForm.isolation, newForm.isolation);
+  assert.deepEqual(editForm.subagent, newForm.subagent);
   assert.ok(await editDialog.getByLabel("执行预设").count(), "edit dialog uses the same preset label");
   const columns = await editDialog.evaluate((el) => {
     const options = el.querySelector(".km-composer-options").getBoundingClientRect();

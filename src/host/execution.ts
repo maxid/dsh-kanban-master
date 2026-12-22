@@ -8,7 +8,7 @@
  * of the host model API and can be tested deterministically.
  */
 import { randomUUID } from "node:crypto";
-import { normalizeTaskModel, type TaskModelRef, type TaskV3 } from "../shared/task-v3.js";
+import { normalizeTaskModel, normalizeTaskSubagent, TASK_SUBAGENT_LABELS, TASK_SUBAGENT_TOOLS, type TaskModelRef, type TaskV3 } from "../shared/task-v3.js";
 import { transitionTask } from "../shared/task-domain.js";
 import { readUnifiedSettings } from "../shared/settings.js";
 import { gateBlock } from "../shared/gates.js";
@@ -41,6 +41,15 @@ export function resolveExecutionModel(task: Pick<TaskV3, "model">, settingsModel
   return normalizeTaskModel(task.model) ?? parseModelSetting(settingsModel);
 }
 
+/** DSH subagents are one-shot native delegates: the parent session must invoke the matching delegation tool. */
+function subagentDelegationInstruction(task: Pick<TaskV3, "subagent">): string | undefined {
+  const subagent = normalizeTaskSubagent(task.subagent);
+  if (subagent === undefined) return undefined;
+  const label = TASK_SUBAGENT_LABELS[subagent];
+  const tool = TASK_SUBAGENT_TOOLS[subagent];
+  return `子智能体要求：本任务必须通过 ${tool} 工具委派给 ${label} 子智能体执行。子智能体看不到当前会话上下文，调用时请提供完整、自包含的任务目标、约束、验收标准和必要上下文；不要跳过子智能体自行完成主体工作。收到子智能体结果后，核对结果并提交执行报告；若 ${tool} 不可用或子智能体失败，请如实报告失败，不要改为自行执行。`;
+}
+
 /** The prompt seen by an execution includes the last human rejection reason. */
 export function buildExecutionPrompt(task: TaskV3): string {
   const base = task.prompt || task.description || task.title;
@@ -51,6 +60,8 @@ export function buildExecutionPrompt(task: TaskV3): string {
   if (task.acceptanceCriteria) lines.push(`验收标准：${task.acceptanceCriteria}`);
   for (const item of task.checklist ?? []) lines.push(`- [${item.checked ? "x" : " "}] ${item.text}`);
   if (typeof rejection === "string" && rejection.trim()) lines.push(`上次验收退回原因：${rejection}`);
+  const subagent = subagentDelegationInstruction(task);
+  if (subagent !== undefined) lines.push(subagent);
   lines.push("用 kanban_get 核对任务和评论，完成后用 kanban_execution_report 交接改动、自验与风险，留给用户验收。");
   return lines.join("\n");
 }
@@ -209,8 +220,12 @@ export class ExecutionEngine {
       if (sourceId !== undefined && last?.id !== sourceId) throw new TaskCenterError("conflict", "只能重试或续跑最近一次执行", 409);
       // Retry and resume share the execution session, never the planning conversation.
       const previous = sourceId === undefined ? undefined : last;
-      const sessionId = previous?.sessionId ?? previous?.resumeSessionId;
-      const retryGoalId = previous?.goalId ?? previous?.retryGoalId;
+      // A different subagent changed the delegation goal itself: open a fresh
+      // session instead of resuming a goal that instructs another provider.
+      const sameSubagent = previous === undefined
+        || (normalizeTaskSubagent(previous.subagent) ?? null) === (normalizeTaskSubagent(task.subagent) ?? null);
+      const sessionId = sameSubagent ? previous?.sessionId ?? previous?.resumeSessionId : undefined;
+      const retryGoalId = sameSubagent ? previous?.goalId ?? previous?.retryGoalId : undefined;
       const groupId = options.autoRetry ? last?.groupId : options.groupId;
       if (options.autoRetry && groupId) {
         const group = readExecutionGroups(draft).find((row) => row.id === groupId);
@@ -246,6 +261,7 @@ export class ExecutionEngine {
         } : {}),
         ...(typeof sessionId === "string" && sessionId ? { sessionId, resumeSessionId: sessionId } : {}),
         model: task.model ?? null, presetId: task.presetId ?? null, permission: task.permission ?? null,
+        subagent: normalizeTaskSubagent(task.subagent) ?? null,
       });
       task.updatedAt = now;
       return executionId;
@@ -362,6 +378,8 @@ export class ExecutionEngine {
           return;
         }
         prompt = plan.prompt;
+        const instruction = subagentDelegationInstruction(task);
+        if (instruction !== undefined) prompt = `${prompt}\n\n${instruction}`;
         await this.service.store.mutate("execution.checkpoint", (draft: any) => {
           const execution = draft.tasks.flatMap((candidate: any) => candidate.executions ?? []).find((row: any) => row?.id === executionId);
           if (execution !== undefined) execution.checkpoint = plan.checkpoint;
@@ -465,7 +483,7 @@ export class ExecutionEngine {
           task: structuredClone(dispatchTask), executionId, attempt: Number(record.attempt) || 1,
           continuationRound: Number(record.continuationRound) || 0,
           ...(typeof record.resumeSessionId === "string" ? { resumeSessionId: record.resumeSessionId } : {}),
-          ...(record.retryFrom && { retry: { automatic: record.automaticRetry === true, goalId: record.retryGoalId } }),
+          ...(record.retryFrom && typeof record.resumeSessionId === "string" ? { retry: { automatic: record.automaticRetry === true, goalId: record.retryGoalId } } : {}),
           prompt, beforeSubmit: recordSession,
         });
       } catch (error) {

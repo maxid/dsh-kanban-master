@@ -91,6 +91,14 @@ test("create/list/get/update round-trip and stale ifVersion cannot overwrite", a
   await assert.rejects(() => tool("taskboard_update").execute({ id: created.id, ifVersion: 4, model: { provider: "x" } }, exec), /owner-only/);
 });
 
+test("taskboard_create accepts the owner subagent selection while update keeps it owner-only", async (t) => {
+  const { tool, exec, create } = await setup(t);
+  const created = await create({ subagent: "codex" });
+  assert.equal(created.subagent, "codex");
+  assert.deepEqual(tool("taskboard_create").parameters.properties.subagent.enum, ["codex", "claude-code"]);
+  await assert.rejects(() => tool("taskboard_update").execute({ id: created.id, ifVersion: 1, subagent: "claude-code" }, exec), /no editable field|owner-only/);
+});
+
 test("claim boundary, done gate, held-task guard and handoff", async (t) => {
   const { tool, exec, outsider, outsiderSameWorkspace, create, state } = await setup(t);
   const task = await create();

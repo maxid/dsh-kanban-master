@@ -44,6 +44,33 @@ test("task.update still rejects an invalid model object", async (t) => {
   }), (error) => { assert.equal(error.code, "invalid-input"); return true; });
 });
 
+test("task.create and task.update persist only the supported DSH subagents", async (t) => {
+  const { service, task } = await setup(t);
+  const created = await service.dispatch("task.create", {
+    title: "Subagent task", status: "todo", workspaceId: "ws-a", subagent: "codex",
+  });
+  assert.equal(created.data.subagent, "codex");
+  const updated = await service.dispatch("task.update", {
+    id: created.data.id, ifVersion: created.data.version, patch: { subagent: "claude-code" },
+  });
+  assert.equal(updated.data.subagent, "claude-code");
+  const cleared = await service.dispatch("task.update", {
+    id: created.data.id, ifVersion: updated.data.version, patch: { subagent: null },
+  });
+  assert.equal(cleared.data.subagent, null);
+  for (const subagent of ["gemini", "", 42]) {
+    await assert.rejects(() => service.dispatch("task.update", {
+      id: created.data.id, ifVersion: cleared.data.version, patch: { subagent },
+    }), (error) => { assert.equal(error.code, "invalid-input"); return true; });
+    await assert.rejects(() => service.dispatch("task.create", {
+      title: "Bad subagent", status: "todo", workspaceId: "ws-a", subagent,
+    }), (error) => { assert.equal(error.code, "invalid-input"); return true; });
+  }
+  await assert.rejects(() => service.dispatch("task.update", {
+    id: task.id, ifVersion: task.version, patch: { subagent: "codex" },
+  }, { actorKind: "agent", sessionId: "sess-1" }), /only the user/);
+});
+
 test("task.restore brings a soft-deleted task back from the recycle bin", async (t) => {
   const { service, task } = await setup(t);
   const deleted = await service.dispatch("task.delete", { id: task.id, ifVersion: task.version });

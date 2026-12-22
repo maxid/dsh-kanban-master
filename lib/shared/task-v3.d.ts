@@ -22,6 +22,13 @@ export declare const TASK_PERMISSIONS: readonly ["read-only", "workspace-write",
 export type TaskPermission = (typeof TASK_PERMISSIONS)[number];
 export declare const TASK_ISOLATIONS: readonly ["none", "worktree"];
 export type TaskIsolation = (typeof TASK_ISOLATIONS)[number];
+/** DSH one-shot subagent providers a task can delegate its work to. */
+export declare const TASK_SUBAGENTS: readonly ["codex", "claude-code"];
+export type TaskSubagent = (typeof TASK_SUBAGENTS)[number];
+export declare const TASK_SUBAGENT_LABELS: Readonly<Record<TaskSubagent, string>>;
+/** Flat tool names registered by the DSH subagent bundles. */
+export declare const TASK_SUBAGENT_TOOLS: Readonly<Record<TaskSubagent, string>>;
+export declare function normalizeTaskSubagent(value: unknown): TaskSubagent | undefined;
 /** Legal status moves, carried over from dsh-taskboard's state machine. */
 export declare const TASK_TRANSITIONS: Readonly<Record<TaskStatus, readonly TaskStatus[]>>;
 /** True when moving between the two statuses is allowed. */
@@ -224,6 +231,7 @@ export interface TaskV3 {
     presetId?: string;
     permission?: TaskPermission;
     isolation?: TaskIsolation;
+    subagent?: TaskSubagent | null;
     branch?: string;
     branches?: Record<string, string>;
     claimedBy?: string;
