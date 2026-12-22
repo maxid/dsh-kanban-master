@@ -61,8 +61,11 @@ Base: `http://<DSH host>/kanban-master/api`。响应为 JSON（除 `/events`）�
 | `task.execution_report` | `id`, `ifVersion`, `summary`, optional `changedFiles[]`, `checks[]`, `artifacts[]`, `risk` | 写最新 execution.report，version+1；无 execution→409 conflict |
 - `taskboard_execution_report` agent tool 新增可选 `taskId`：同一 session 持有多个任务时显式指定目标（仍要求 `claimedBy === sessionId`；未指定时沿用原选法）。
 | HTTP `GET /kanban-master/api/export` | `format`（json/csv） | 下载导出（JSON 信封 / 只读 CSV 摘要） |
-| HTTP `POST /kanban-master/api/import/preview` | `input`（Kanban Master 导出 JSON 或 v3 台账备份）, `mode`（merge/replace） | 不写入，检查 `preview.ok`；成功返回 incomingTasks/added/updated/unchanged/removedCount/attachmentsOmitted |
-| HTTP `POST /kanban-master/api/import/apply` | 同上 | 应用导入（merge/replace），返回 added/updated/unchanged + backup 路径；owner-only |
+| HTTP `POST /kanban-master/api/import/preview` | `input`（Kanban Master 导出 JSON 或 v3 台账备份）, `mode`（merge/replace）, 可选 `workspaceMap`（导入工作区 ID → 本机已有工作区 ID） | 不写入，检查 `preview.ok`；成功返回 incomingTasks/added/updated/unchanged/removedCount/attachmentsOmitted/workspaces（各工作区任务数）/missingWorkspaces（宿主提供工作区列表时，本机不存在的工作区）；`workspaceMap` 在 diff 前重写任务 `workspaceId` 并清除旧 `workspacePath`/`workspaceTitle` |
+| HTTP `POST /kanban-master/api/import/apply` | 同上（含可选 `workspaceMap`） | 应用导入（merge/replace），返回 added/updated/unchanged + backup 路径；owner-only |
+| `workspace.create` | `path`（必填）, `title?` | 仅用户。调用宿主 `workspaceRegistry.create(path, title)` 注册新工作区；返回 `{workspace:{id,title?,path?}}`；宿主未提供注册表→501 `not-configured` |
+| `workspace.reassign` | `from`, `to`（不同非空工作区 ID） | 仅用户。把 `from` 工作区的全部任务移到 `to`：version+1、清除旧 `workspacePath`/`workspaceTitle`、history 追加 `workspace_reassigned`，同步迁移 `settings.progressPolicies[from]` 与执行组 `workspaceId`；存在排队/运行任务→409；返回 `{moved, from, to}` |
+| `workspace.remove` | `workspaceId` | 仅用户。把该工作区所有未删除任务软删除移入回收站（`trashedAt`、version+1、`updatedBy:{kind:"user"}`），并删除 `settings.progressPolicies[workspaceId]`；存在排队/运行任务→409；返回 `{workspaceId, removed}`（已删除任务不计数） |
 | `group.create` | `title`, `policy`, `workspaceId`（推荐：快照该工作区全部未删除/未取消/未归档任务）或 `taskIds[]`，`maxConcurrency?`, `gateOn?`, `onFailure?` | 创建 ExecutionGroup 写入 ledger.settings.executionGroups；带 `workspaceId` 时记录 workspaceId |
 | `group.update` | `id`, `patch`（title/taskIds/maxConcurrency/gateOn/onFailure/paused） | 更新持久组字段 |
 | `group.cancel` | `id` | 设置 paused + cancelledAt |
