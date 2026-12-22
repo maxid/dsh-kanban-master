@@ -8,6 +8,8 @@ A successful agent run moves the card to In review. Only a human can accept the 
 
 If the task is interrupted by network issues, rate limits, a host restart, or an unexpected session break, the board keeps the original execution session and goal record, and automatically restarts the original goal within the retry/recovery budget (up to 3 times by default, reusing the session without resending the task prompt). When the budget is exhausted, the goal is paused or blocked, or its rounds run out, the task moves to Waiting for human. Manually stopped tasks are not restarted automatically; after checking the session, retry manually to continue the original goal.
 
+<img src="/diagrams/goal-recovery.en.svg" alt="Starting a task creates a Goal session driven to completion by Harness; unexpected interruptions restart the original goal within budget, while exhausted budgets or manual stops wait for a human" width="1200" height="520" loading="lazy">
+
 ## Run one task
 
 Check the prompt, workspace, permissions and prerequisites. Drag a Backlog or Todo card to In progress or select **Run now** in its details. **This starts a separate session and uses model quota.** Archiving the source session does not prevent the task from starting. To plan without running, move the card to Todo.

@@ -4,7 +4,7 @@
 
 A unified task center for DeepSeek Harness: session insights, task orchestration, agent execution, and human acceptance in one board.
 
-> Under development (not released, no tag yet). The source currently supports session scanning and task creation, dependencies and schedules, single tasks and execution groups, automatic serial/parallel dispatch, rework request flows, and human acceptance. Successful end-to-end runs with a real model still need to be verified in a local DSH host.
+> Under development (not released, no tag yet); successful end-to-end runs with a real model still need to be verified in a local DSH host.
 
 📖 **Full documentation**: <https://maxid.github.io/dsh-kanban-master/en/> ([简体中文](https://maxid.github.io/dsh-kanban-master/))
 
@@ -14,28 +14,23 @@ A unified task center for DeepSeek Harness: session insights, task orchestration
 
 ## Features
 
-**Highlight · goal-oriented sessions with automatic restart**: when a task starts, the board creates a **Goal** in a dedicated DSH session. DeepSeek Harness keeps planning, executing, and checking against that goal to drive it to completion, instead of sending a single one-off instruction. If the task is interrupted unexpectedly — for example by network issues, rate limits, or a paused goal — the board detects the interruption and automatically restarts the original goal within its retry budget (up to 3 times by default, reusing the original execution session; when the budget is exhausted or a human decision is needed, the task moves to Waiting for human; manually stopped tasks are not restarted automatically).
+![Goal-oriented session: Harness drives the goal to completion and restarts it within budget after an unexpected interruption](https://raw.githubusercontent.com/maxid/dsh-kanban-master/main/site/public/diagrams/goal-recovery.en.svg)
 
-- **Turn sessions into tasks**: scans DSH sessions (v4 JSONL / SQLite v3) and extracts goals, evidence, outputs, and progress while keeping source sessions for traceability. Incremental scans skip unchanged sessions and preserve manual edits; rule-based extraction is used by default, and AI analysis can be enabled explicitly in settings (budget, timeout, and automatic fallback on failure).
-- **Board and views**: a five-column board (Backlog / Todo / In progress / In review / Done) plus Waiting, Projects, List, Hierarchy, Timeline, Schedule, Outputs, and Maintenance — nine views in total. Supports drag-and-drop transitions, search and filters, sorting, dependency hierarchy, a detail drawer, comments, acceptance checklists, and execution reports.
-- **Clear task model**: unified Task v3 ledger with priority (P0–P3), prerequisite gates, blocked markers, waiting for human, one-shot and cron schedules, subtasks, locked fields, history, and recycle bin; every state change is version-checked.
-- **Agent execution**: tasks can be claimed by a DSH session or started with one click. Supports model priority (task → unified settings → DSH default), presets, permission presets, single-repo worktree and multi-repo mirror isolation, and per-task subagent delegation (Codex / Claude Code). Stop, retry, resume, and interruption recovery are supported, with execution reports kept on the task.
-- **Automatic scheduling**: enable In progress → Auto serial / Auto parallel per workspace, or create an execution group for a batch of todos (serial / parallel, concurrency limit, pause / cancel). Includes lease heartbeats, startup reconciliation, error classification, and retry backoff; interrupted runs recover automatically up to 3 times.
-- **Human acceptance loop**: only a user can set `done`; review the checklist, changed files, checks, and risks before accepting or sending the task back for rework. Rejection reasons are passed into the next execution prompt.
-- **Local-first and secure**: the ledger and execution records live in `$DSH_HOME/dsh-kanban-master.json` on the local machine, and only the owner can write through the HTTP API; comments, prompts, and observations are redacted for sensitive data, and AI features are off by default.
-- **Multiple surfaces and migration**: the same board is reused in the full page panel, right sidebar, floating entry, and session header; supports import/export, ledger backup and restore, and migration from `dsh-super-kanban` / `dsh-taskboard`.
+- **Goal-oriented sessions (signature feature)**: starting a task creates a Goal session that Harness drives through planning, execution, and verification. Unexpected interruptions restart the original goal within budget (up to 3 times by default, reusing the session); exhausted budgets or human decisions move to Waiting for human, and manual stops do not auto-resume.
+- **Sessions into tasks**: scan DSH sessions for goals, evidence, and outputs; incremental scans preserve manual edits, with rule-based analysis by default and optional AI analysis.
+- **Board and views**: five-column board plus nine views, with drag transitions, dependency hierarchy, comments, checklists, and execution reports.
+- **Task v3 model**: priority, prerequisite gates, blocked and waiting states, schedules, subtasks, version checks, history, and recycle bin.
+- **Agent execution**: one-click runs with model, preset, and permission settings; worktree and multi-repo mirror isolation; Codex / Claude Code subagent delegation.
+- **Automatic scheduling**: workspace auto serial/parallel or batch execution groups, with leases, startup reconciliation, error classification, retry backoff, and interruption recovery.
+- **Human acceptance loop**: only a user can set `done`; review the checklist, changed files, and report, then accept or send back with a reason.
+- **Local-first and secure**: local ledger and execution records, owner-only HTTP writes, sensitive-data redaction, and AI features off by default.
+- **Multiple surfaces and migration**: full page, sidebar, floating entry, and session header reuse one board; supports import/export, backups, and legacy migration.
 
 ## Workflow
 
-Follow a plan-first, then-create, then-run, then-review flow:
+![Workflow: confirm workspace → finish requirements and design → agent creates tasks and criteria → run serially or in parallel → human acceptance](https://raw.githubusercontent.com/maxid/dsh-kanban-master/main/site/public/diagrams/workflow.en.svg)
 
-1. **Add a workspace**: create or open a project workspace in DSH and confirm it appears under **Projects**; if old data references a workspace missing on this machine, merge it into an existing project or create one from a local directory.
-2. **Complete requirements and design**: in a DSH session for the same workspace, settle goals, scope, constraints, module breakdown, technical approach, and acceptance criteria, and keep the requirements and design documents in the repository.
-3. **Let an agent generate tasks and acceptance criteria**: have the agent use the plugin's `kanban_*` tools (`kanban_list`, `kanban_create`, and others) to create tasks with descriptions, execution prompts, verifiable checklists (`checklist`), and prerequisites (`blockedBy`); then review them in **Board** / **Hierarchy**.
-4. **Choose serial or parallel execution**: for a one-off batch use **Batch Todo → Serial run / Parallel run**; for continuous intake switch the workspace's **In progress** to **Auto serial / Auto parallel**. Prefer serial for dependency chains, and parallel for independent read-only tasks or separate worktrees.
-5. **Human acceptance**: when the agent finishes it submits an execution report and the task enters **In review**. Check the checklist, changed files, and checks, then accept or send it back with a reason. Only a user can set `done`.
-
-For detailed steps, prompt examples, and guidance on choosing serial or parallel, see [Workflow](https://maxid.github.io/dsh-kanban-master/en/guide/workflow).
+Prompt examples, `kanban_*` tool usage, and serial/parallel guidance are in [Workflow](https://maxid.github.io/dsh-kanban-master/en/guide/workflow).
 
 ## Documentation
 
@@ -51,7 +46,7 @@ In DeepSeek Harness, open **Plugins → + Add plugin**, paste the address below,
 github:maxid/dsh-kanban-master
 ```
 
-Make sure the plugin is enabled, refresh the page, and open **Kanban** from the sidebar. For source installation and verification, see the [installation guide](https://maxid.github.io/dsh-kanban-master/en/guide/installation). For a first trial, use an isolated test workspace and follow the [getting started guide](https://maxid.github.io/dsh-kanban-master/en/guide/getting-started) through scanning, executing, accepting, and sending back a read-only task.
+Make sure the plugin is enabled, refresh the page, and open **Kanban** from the sidebar. See the [installation guide](https://maxid.github.io/dsh-kanban-master/en/guide/installation) and [getting started guide](https://maxid.github.io/dsh-kanban-master/en/guide/getting-started) for source installs and a first run.
 
 ## Requirements
 

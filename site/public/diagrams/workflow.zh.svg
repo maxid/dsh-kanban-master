@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 480" role="img" aria-labelledby="title desc">
+  <title id="title">使用流程</title>
+  <desc id="desc">确认工作区，完成需求规格与设计，让 Agent 通过 kanban_* 工具生成任务与验收标准，选择串行或并行执行，最后由人工验收或退回重写。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#8ca3e6"/>
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#b7791f"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+    .flow { stroke-dasharray: 5 7; animation: flow 1.2s linear infinite; }
+    @keyframes flow { to { stroke-dashoffset: -24; } }
+    .card-bg { animation: cardGlow 10s ease-in-out infinite; }
+    @keyframes cardGlow { 0%, 9% { fill: #eef3ff; stroke: #365ced; } 15%, 100% { fill: #ffffff; stroke: #c9d6f7; } }
+    .num-bg { animation: numBg 10s ease-in-out infinite; }
+    @keyframes numBg { 0%, 9% { fill: #365ced; } 15%, 100% { fill: #e8eeff; } }
+    .num { animation: numText 10s ease-in-out infinite; }
+    @keyframes numText { 0%, 9% { fill: #ffffff; } 15%, 100% { fill: #365ced; } }
+    .icon-bg { animation: iconBg 10s ease-in-out infinite; }
+    @keyframes iconBg { 0%, 9% { fill: #dbe5ff; } 15%, 100% { fill: #e8eeff; } }
+    .card-1 .card-bg, .card-1 .num-bg, .card-1 .num, .card-1 .icon-bg { animation-delay: 0s; }
+    .card-2 .card-bg, .card-2 .num-bg, .card-2 .num, .card-2 .icon-bg { animation-delay: 2s; }
+    .card-3 .card-bg, .card-3 .num-bg, .card-3 .num, .card-3 .icon-bg { animation-delay: 4s; }
+    .card-4 .card-bg, .card-4 .num-bg, .card-4 .num, .card-4 .icon-bg { animation-delay: 6s; }
+    .card-5 .card-bg, .card-5 .num-bg, .card-5 .num, .card-5 .icon-bg { animation-delay: 8s; }
+    @media (prefers-reduced-motion: reduce) {
+      .flow, .card-bg, .num-bg, .num, .icon-bg { animation: none !important; }
+    }
+  </style>
+  <rect width="1200" height="480" rx="24" fill="#f1f5ff"/>
+
+  <text x="40" y="44" fill="#365ced" font-size="13" font-weight="700" letter-spacing="1.6">WORKFLOW</text>
+  <text x="40" y="82" fill="#172341" font-size="30" font-weight="650">使用流程</text>
+  <text x="40" y="110" fill="#445678" font-size="15">先规划 · 再建卡 · 后执行 · 人工验收</text>
+  <rect x="940" y="30" width="220" height="34" rx="17" fill="#ffffff" stroke="#c9d6f7" stroke-width="1.5"/>
+  <text x="1050" y="52" fill="#365ced" font-size="12" font-weight="650" letter-spacing="1.4" text-anchor="middle">kanban_* TOOLS</text>
+
+  <g class="card-1">
+    <rect class="card-bg" x="40" y="140" width="196" height="220" rx="16" fill="#ffffff" stroke="#c9d6f7" stroke-width="1.5"/>
+    <circle class="num-bg" cx="66" cy="170" r="12" fill="#e8eeff"/>
+    <text class="num" x="66" y="174" fill="#365ced" font-size="11" font-weight="700" text-anchor="middle">01</text>
+    <circle class="icon-bg" cx="82" cy="212" r="22" fill="#e8eeff"/>
+    <path d="M72 204h8l4 4h10v13H72z" fill="none" stroke="#365ced" stroke-width="2" stroke-linejoin="round"/>
+    <text x="60" y="266" fill="#172341" font-size="20" font-weight="650">工作区</text>
+    <text x="60" y="296" fill="#5b6b8c" font-size="12.5">确认项目与目录</text>
+  </g>
+
+  <g class="card-2">
+    <rect class="card-bg" x="271" y="140" width="196" height="220" rx="16" fill="#ffffff" stroke="#c9d6f7" stroke-width="1.5"/>
+    <circle class="num-bg" cx="297" cy="170" r="12" fill="#e8eeff"/>
+    <text class="num" x="297" y="174" fill="#365ced" font-size="11" font-weight="700" text-anchor="middle">02</text>
+    <circle class="icon-bg" cx="313" cy="212" r="22" fill="#e8eeff"/>
+    <path d="M305 201h11l5 5v17h-16z M309 210h9 M309 215h9 M309 220h5" fill="none" stroke="#365ced" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="291" y="266" fill="#172341" font-size="20" font-weight="650">需求与设计</text>
+    <text x="291" y="296" fill="#5b6b8c" font-size="12.5">规格 · 方案</text>
+    <text x="291" y="317" fill="#5b6b8c" font-size="12.5">与验收口径</text>
+  </g>
+
+  <g class="card-3">
+    <rect class="card-bg" x="502" y="140" width="196" height="220" rx="16" fill="#ffffff" stroke="#c9d6f7" stroke-width="1.5"/>
+    <circle class="num-bg" cx="528" cy="170" r="12" fill="#e8eeff"/>
+    <text class="num" x="528" y="174" fill="#365ced" font-size="11" font-weight="700" text-anchor="middle">03</text>
+    <circle class="icon-bg" cx="544" cy="212" r="22" fill="#e8eeff"/>
+    <path d="M533 203h7v16h-7z M545 203h10v8h-10z M545 215h10v6h-10z" fill="none" stroke="#365ced" stroke-width="2" stroke-linejoin="round"/>
+    <text x="522" y="266" fill="#172341" font-size="20" font-weight="650">Agent 建卡</text>
+    <text x="522" y="296" fill="#5b6b8c" font-size="12.5">kanban_* 工具</text>
+    <text x="522" y="317" fill="#5b6b8c" font-size="12.5">生成任务与清单</text>
+  </g>
+
+  <g class="card-4">
+    <rect class="card-bg" x="733" y="140" width="196" height="220" rx="16" fill="#ffffff" stroke="#c9d6f7" stroke-width="1.5"/>
+    <circle class="num-bg" cx="759" cy="170" r="12" fill="#e8eeff"/>
+    <text class="num" x="759" y="174" fill="#365ced" font-size="11" font-weight="700" text-anchor="middle">04</text>
+    <circle class="icon-bg" cx="775" cy="212" r="22" fill="#e8eeff"/>
+    <path d="M769 201l12 11l-12 11z" fill="none" stroke="#365ced" stroke-width="2" stroke-linejoin="round"/>
+    <text x="753" y="266" fill="#172341" font-size="20" font-weight="650">串行 / 并行</text>
+    <text x="753" y="296" fill="#5b6b8c" font-size="12.5">批量执行组</text>
+    <text x="753" y="317" fill="#5b6b8c" font-size="12.5">自动串行 / 并行</text>
+  </g>
+
+  <g class="card-5">
+    <rect class="card-bg" x="964" y="140" width="196" height="220" rx="16" fill="#ffffff" stroke="#c9d6f7" stroke-width="1.5"/>
+    <circle class="num-bg" cx="990" cy="170" r="12" fill="#e8eeff"/>
+    <text class="num" x="990" y="174" fill="#365ced" font-size="11" font-weight="700" text-anchor="middle">05</text>
+    <circle class="icon-bg" cx="1006" cy="212" r="22" fill="#e8eeff"/>
+    <path d="M997 213l6 6l12-14" fill="none" stroke="#118263" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="984" y="266" fill="#172341" font-size="20" font-weight="650">人工验收</text>
+    <text x="984" y="296" fill="#5b6b8c" font-size="12.5">核对清单与报告</text>
+    <text x="984" y="317" fill="#5b6b8c" font-size="12.5">通过 done 或退回</text>
+  </g>
+
+  <!-- main arrows -->
+  <path d="M240 250H267" stroke="#9fb3ef" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+  <path class="flow" d="M240 250H264" stroke="#365ced" stroke-width="2.5" fill="none"/>
+  <path d="M471 250H498" stroke="#9fb3ef" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+  <path class="flow" d="M471 250H495" stroke="#365ced" stroke-width="2.5" fill="none"/>
+  <path d="M702 250H729" stroke="#9fb3ef" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+  <path class="flow" d="M702 250H726" stroke="#365ced" stroke-width="2.5" fill="none"/>
+  <path d="M933 250H960" stroke="#9fb3ef" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+  <path class="flow" d="M933 250H957" stroke="#365ced" stroke-width="2.5" fill="none"/>
+
+  <!-- send-back loop -->
+  <path d="M1040 360C1040 420 852 420 852 365" stroke="#e3bd78" stroke-width="2.5" fill="none" marker-end="url(#arrowAmber)"/>
+  <path class="flow" d="M1040 360C1040 420 852 420 852 368" stroke="#b7791f" stroke-width="2.5" fill="none"/>
+  <text x="946" y="440" fill="#9a6200" font-size="13" text-anchor="middle">退回重写</text>
+</svg>

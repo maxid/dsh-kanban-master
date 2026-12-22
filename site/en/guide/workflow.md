@@ -2,6 +2,8 @@
 
 Kanban Master works best as an execution and acceptance board for work that has already been planned: confirm a workspace, finish requirements and design, let an agent generate tasks and acceptance criteria with the plugin tools, then choose serial or parallel execution and review each result yourself.
 
+<img src="/diagrams/workflow.en.svg" alt="Workflow: confirm a workspace, finish requirements and design, let an agent create cards, run serially or in parallel, then review and accept or send back" width="1200" height="480">
+
 ## 1. Add and confirm the workspace
 
 1. Create or open a project workspace in DSH, make sure the plugin is enabled, and refresh the board.

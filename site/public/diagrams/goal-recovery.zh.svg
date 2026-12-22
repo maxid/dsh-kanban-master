@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" role="img" aria-labelledby="title desc">
+  <title id="title">目标型会话与中断自动重启</title>
+  <desc id="desc">任务启动时创建 Goal 会话，Harness 持续推动目标完成；意外中断时在最多 3 次预算内自动重启原目标，预算耗尽或手动停止后转为等待人工。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#8ca3e6"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#365ced"/>
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#b7791f"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+    .flow { stroke-dasharray: 5 7; animation: flow 1.2s linear infinite; }
+    @keyframes flow { to { stroke-dashoffset: -24; } }
+    .focus { animation: focus 2.8s ease-in-out infinite; }
+    @keyframes focus { 0%, 100% { stroke: #365ced; } 50% { stroke: #8ea6ff; } }
+    .dot { animation: retry 3.6s ease-in-out infinite; }
+    .dot2 { animation-delay: .5s; }
+    .dot3 { animation-delay: 1s; }
+    @keyframes retry { 0%, 60%, 100% { fill: #c7d4fa; } 15%, 45% { fill: #365ced; } }
+    @media (prefers-reduced-motion: reduce) {
+      .flow, .focus, .dot { animation: none !important; }
+    }
+  </style>
+  <rect width="1200" height="520" rx="24" fill="#f1f5ff"/>
+
+  <text x="48" y="44" fill="#365ced" font-size="13" font-weight="700" letter-spacing="1.6">CORE FEATURE</text>
+  <text x="48" y="82" fill="#172341" font-size="30" font-weight="650">目标型会话 · 中断自动重启</text>
+  <text x="48" y="110" fill="#445678" font-size="15">启动任务即创建 Goal，由 Harness 推动完成；意外中断后在预算内自动重启原目标。</text>
+  <rect x="922" y="30" width="230" height="34" rx="17" fill="#ffffff" stroke="#c9d6f7" stroke-width="1.5"/>
+  <text x="1037" y="52" fill="#365ced" font-size="12" font-weight="650" letter-spacing="1.4" text-anchor="middle">GOAL · AUTO RECOVERY</text>
+
+  <!-- main flow -->
+  <g>
+    <rect x="48" y="142" width="170" height="108" rx="16" fill="#ffffff" stroke="#c9d6f7" stroke-width="1.5"/>
+    <text x="68" y="168" fill="#365ced" font-size="12" font-weight="700" letter-spacing="1">01</text>
+    <text x="68" y="198" fill="#172341" font-size="22" font-weight="650">任务启动</text>
+    <text x="68" y="224" fill="#5b6b8c" font-size="14">开始一次执行</text>
+  </g>
+  <g>
+    <rect x="252" y="142" width="230" height="108" rx="16" fill="#ffffff" stroke="#c9d6f7" stroke-width="1.5"/>
+    <text x="272" y="168" fill="#365ced" font-size="12" font-weight="700" letter-spacing="1">02</text>
+    <text x="272" y="198" fill="#172341" font-size="22" font-weight="650">创建 Goal 会话</text>
+    <text x="272" y="224" fill="#5b6b8c" font-size="14">独立 DSH 会话</text>
+  </g>
+  <g>
+    <rect class="focus" x="516" y="142" width="340" height="108" rx="16" fill="#ffffff" stroke="#365ced" stroke-width="2"/>
+    <text x="536" y="168" fill="#365ced" font-size="12" font-weight="700" letter-spacing="1">03</text>
+    <text x="536" y="198" fill="#172341" font-size="22" font-weight="650">Harness 推动目标</text>
+    <text x="536" y="224" fill="#5b6b8c" font-size="14">持续规划 → 执行 → 校验</text>
+  </g>
+  <g>
+    <rect x="890" y="142" width="262" height="108" rx="16" fill="#ffffff" stroke="#a9d9c6" stroke-width="1.5"/>
+    <text x="910" y="168" fill="#118263" font-size="12" font-weight="700" letter-spacing="1">04</text>
+    <text x="910" y="198" fill="#172341" font-size="22" font-weight="650">目标完成</text>
+    <text x="910" y="224" fill="#5b6b8c" font-size="14">进入「待验收」</text>
+    <circle cx="1120" cy="175" r="13" fill="#d9f2e8"/>
+    <path d="M1114 175l4 4 8-9" fill="none" stroke="#118263" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- main arrows -->
+  <path d="M222 196H248" stroke="#9fb3ef" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+  <path class="flow" d="M222 196H245" stroke="#365ced" stroke-width="2.5" fill="none"/>
+  <path d="M486 196H512" stroke="#9fb3ef" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+  <path class="flow" d="M486 196H509" stroke="#365ced" stroke-width="2.5" fill="none"/>
+  <path d="M860 196H886" stroke="#9fb3ef" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+  <path class="flow" d="M860 196H883" stroke="#365ced" stroke-width="2.5" fill="none"/>
+
+  <!-- interruption branch -->
+  <g>
+    <rect x="68" y="344" width="310" height="112" rx="16" fill="#ffffff" stroke="#a9bdf5" stroke-width="1.5"/>
+    <text x="88" y="370" fill="#365ced" font-size="11" font-weight="700" letter-spacing="1.2">AUTO RESTART</text>
+    <text x="88" y="399" fill="#172341" font-size="22" font-weight="650">自动重启原目标</text>
+    <text x="88" y="427" fill="#5b6b8c" font-size="14">默认最多 3 次 · 沿用原会话</text>
+    <circle class="dot" cx="314" cy="391" r="5" fill="#c7d4fa"/>
+    <circle class="dot dot2" cx="334" cy="391" r="5" fill="#c7d4fa"/>
+    <circle class="dot dot3" cx="354" cy="391" r="5" fill="#c7d4fa"/>
+  </g>
+  <g>
+    <rect x="512" y="344" width="278" height="112" rx="16" fill="#ffffff" stroke="#e7b2ae" stroke-width="1.5"/>
+    <text x="532" y="370" fill="#c2413b" font-size="11" font-weight="700" letter-spacing="1.2">INTERRUPTED</text>
+    <text x="532" y="399" fill="#172341" font-size="22" font-weight="650">检测到意外中断</text>
+    <text x="532" y="424" fill="#5b6b8c" font-size="14">网络 · 限流 · 宿主重启</text>
+    <text x="532" y="444" fill="#5b6b8c" font-size="14">或会话意外断开</text>
+  </g>
+  <g>
+    <rect x="848" y="344" width="304" height="112" rx="16" fill="#ffffff" stroke="#e8c98f" stroke-width="1.5"/>
+    <text x="868" y="370" fill="#9a6200" font-size="11" font-weight="700" letter-spacing="1.2">WAITING FOR HUMAN</text>
+    <text x="868" y="399" fill="#172341" font-size="22" font-weight="650">转为等待人工</text>
+    <text x="868" y="424" fill="#5b6b8c" font-size="14">预算耗尽 / 暂停或阻塞</text>
+    <text x="868" y="444" fill="#5b6b8c" font-size="14">手动停止不自动续跑</text>
+  </g>
+
+  <!-- branch arrows -->
+  <path d="M651 250V339" stroke="#9fb3ef" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+  <path class="flow" d="M651 250V336" stroke="#365ced" stroke-width="2.5" fill="none"/>
+  <text x="664" y="300" fill="#5b6b8c" font-size="13">中断</text>
+
+  <path d="M512 400H383" stroke="#9fb3ef" stroke-width="2.5" fill="none" marker-end="url(#arrowBlue)"/>
+  <path class="flow" d="M512 400H386" stroke="#365ced" stroke-width="2.5" fill="none"/>
+  <text x="447" y="390" fill="#365ced" font-size="13" text-anchor="middle">预算内</text>
+
+  <path d="M790 400H843" stroke="#9fb3ef" stroke-width="2.5" fill="none" marker-end="url(#arrowAmber)"/>
+  <path class="flow" d="M790 400H840" stroke="#b7791f" stroke-width="2.5" fill="none"/>
+  <text x="819" y="388" fill="#9a6200" font-size="12" text-anchor="middle">超预算</text>
+
+  <path d="M223 344V306Q223 284 245 284H345Q367 284 367 262V255" stroke="#9fb3ef" stroke-width="2.5" fill="none" marker-end="url(#arrowBlue)"/>
+  <path class="flow" d="M223 344V306Q223 284 245 284H345Q367 284 367 262V258" stroke="#365ced" stroke-width="2.5" fill="none"/>
+  <text x="300" y="272" fill="#365ced" font-size="13" text-anchor="middle">重新激活原 Goal</text>
+
+  <path d="M1000 344V312Q1000 290 978 290H842Q820 290 820 268V255" stroke="#9fb3ef" stroke-width="2.5" fill="none" marker-end="url(#arrowAmber)"/>
+  <path class="flow" d="M1000 344V312Q1000 290 978 290H842Q820 290 820 268V258" stroke="#b7791f" stroke-width="2.5" fill="none"/>
+  <text x="908" y="279" fill="#9a6200" font-size="13" text-anchor="middle">手动重试</text>
+</svg>
