@@ -30,6 +30,8 @@
 
 - [MIGRATION-GUIDE.md](./MIGRATION-GUIDE.md)：从旧插件 `dsh-super-kanban` / `dsh-taskboard` 迁移的操作步骤。
 - [MIGRATION.md](./MIGRATION.md)：双账本 → 统一 v3 账本的迁移器设计、dry-run / apply / rollback 与演练结果。
+- [SQLITE-UPGRADE.md](./SQLITE-UPGRADE.md)：v0.1.0 JSON → v0.2.0 SQLite 自动迁移、备份格式、兼容窗口与回滚/导出命令。
+- [SQLITE-BENCH.md](./SQLITE-BENCH.md)：1k / 10k / 100k 任务 SQLite 账本基准与验收记录。
 
 ## 设计与决策
 

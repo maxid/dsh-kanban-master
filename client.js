@@ -1842,7 +1842,7 @@ window.__ModuleLoader__.load({
       const recent = backups.slice().reverse().slice(0, 10);
       return h("section", { "data-section": "backups", "aria-label": "备份与恢复" },
         h("h3", null, `备份与恢复（${backups.length}）`),
-        h("p", null, "每次账本变更前都会自动生成备份；恢复会把账本回滚到该备份并重新递增 revision。"),
+        h("p", null, "系统会定期自动生成备份（导入、恢复前也会强制备份）；恢复会把账本回滚到该备份并重新递增 revision。"),
         recent.length === 0 ? h("p", null, "还没有可用备份。") : h("ul", { className: "km-list" }, recent.map((file) => h("li", { key: file, className: "km-row" },
           h("span", { className: "km-inline" }, String(file).split("/").pop()),
           h("button", { type: "button", className: "km-btn", "data-action": "backup-restore", disabled: working || busy, onClick: () => void restore(file) }, "恢复")))),

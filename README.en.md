@@ -61,7 +61,8 @@ Make sure the plugin is enabled, refresh the page, and open **Kanban** from the 
 npm install
 npm run build
 npm test
-npm run bench:ledger   # 1,000-task ledger benchmark
+npm run bench:ledger          # 1,000-task JSON compatibility benchmark
+npm run bench:ledger:sqlite   # 1k / 10k / 100k-task SQLite benchmark
 ```
 
 - `src/`: TypeScript source; host entry is `src/index.ts`.

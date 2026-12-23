@@ -55,6 +55,7 @@
     "check": "npm run build && npm test",
     "migrate:dry-run": "node scripts/migrate-dry-run.mjs",
     "bench:ledger": "node scripts/bench-ledger.mjs",
+    "bench:ledger:sqlite": "node scripts/bench-ledger-sqlite.mjs",
     "migrate:v3": "node scripts/migrate-v3.mjs",
     "migrate:rollback-sqlite": "node scripts/rollback-sqlite.mjs",
     "rehearsal": "node scripts/migration-rehearsal.mjs",

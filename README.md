@@ -61,7 +61,8 @@ github:maxid/dsh-kanban-master
 npm install
 npm run build
 npm test
-npm run bench:ledger   # 1,000 任务账本基准
+npm run bench:ledger          # 1,000 任务 JSON 兼容基准
+npm run bench:ledger:sqlite   # 1k / 10k / 100k 任务 SQLite 基准
 ```
 
 - `src/`：TypeScript 源码；host 入口为 `src/index.ts`。

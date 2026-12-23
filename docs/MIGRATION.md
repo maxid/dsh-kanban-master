@@ -8,7 +8,7 @@
 | --- | --- |
 | SK 源账本（只读） | `$DSH_HOME/storages/super-kanban/state.json` |
 | TB 源账本（只读） | `$DSH_HOME/dsh-taskboard.json` |
-| 迁移后的统一账本 | `$DSH_HOME/dsh-kanban-master.json` |
+| 迁移后的统一账本（v0.1.0） | `$DSH_HOME/dsh-kanban-master.json`（v0.2.0 首次启动会自动迁移到 `$DSH_HOME/dsh-kanban-master.sqlite`，见 [SQLITE-UPGRADE.md](./SQLITE-UPGRADE.md)） |
 | 备份 | `$DSH_HOME/storages/dsh-kanban-master/migration/backups/super-kanban-state.backup.json`、`.../dsh-taskboard.backup.json` |
 | 清单/日志 | `$DSH_HOME/storages/dsh-kanban-master/migration/manifest.json` |
 

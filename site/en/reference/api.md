@@ -9,9 +9,10 @@ Use the same-origin API from a DSH owner session. List Todo cards with `GET /kan
 | `GET /kanban-master/api/health` | `{ok:true,revision}` |
 | `GET /kanban-master/api/state` | ledger, revision and `dependencyBlocks` (unmet prerequisites per task, separate from the manual `task.blocked` flag) |
 | `GET /kanban-master/api/workspaces` | available host workspaces |
-| `GET /kanban-master/api/tasks` | optional `status`/`workspaceId` filters |
+| `GET /kanban-master/api/tasks` | optional `status`/`workspaceId` filters; with `limit` (1..500)/`cursor` returns paged `{tasks,total,nextCursor}`, otherwise the legacy full `{tasks}` response |
 | `GET /kanban-master/api/tasks/:id` | one task |
-| `GET /kanban-master/api/events` | SSE: `hello`/`snapshot`/`change`, `id: revision`, supports `Last-Event-ID`/`?since=` |
+| `GET /kanban-master/api/changes?since=<revision>` | incremental changes: `{resync,tasks,deleted,dependencyBlocks}`; fall back to `/state` when `resync:true` |
+| `GET /kanban-master/api/events` | SSE: `hello`/`snapshot`/`change`, `id: revision`, supports `Last-Event-ID`/`?since=`; after `change`, call `/changes?since=` with the old revision for an incremental patch |
 | `POST /kanban-master/api/command` | `{op,payload}` → `{ok,data,revision}` |
 
 ## Command example
@@ -34,4 +35,4 @@ Compatibility endpoints `/super-kanban/api/state` and `/dsh-taskboard/state` are
 - `GET /kanban-master/api/export?format=json` downloads the Kanban Master ledger. Use `format=csv` for an export-only task summary.
 - `POST /kanban-master/api/import/preview` accepts `{input, mode}`. Supply a Kanban Master JSON export or native v3 ledger backup and choose `merge` or `replace`. Check `preview.ok` and `preview.removedCount`. HTTP 200 alone does not indicate a valid file.
 - `POST /kanban-master/api/import/apply` revalidates the same request body before writing. Unsupported formats return 400.
-- Send `backup.list` to `/kanban-master/api/command` to list backups. Use `backup.restore` with `{file}` to [restore the entire ledger](../guide/backups).
+- Send `backup.list` to `/kanban-master/api/command` to list backups (legacy `.bak.json` and SQLite `.bak.sqlite`). Use `backup.restore` with `{file}` to [restore the entire ledger](../guide/backups).

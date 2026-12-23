@@ -1,6 +1,6 @@
 # Reference
 
-The board and agents share one task ledger but have different permissions. Use the host interfaces instead of editing live JSON files.
+The board and agents share one task ledger but have different permissions. Use the host interfaces instead of editing live ledger databases or files.
 
 ## Choose an interface
 

@@ -4,7 +4,10 @@ Base: `http://<DSH host>/kanban-master/api`。响应为 JSON（除 `/events`）�
 成功为 `{ "ok": true, ... }`，失败为 `{ "ok": false, "error": "<code>", "message": "..." }`。
 
 账本版本 `schemaVersion: 3`。`revision` 是整本账本的单调提交计数；每个 Task 的 `version` 是
-`ifVersion` 用的独立计数，两者不能混用。服务端所有写都在单一串行 `LedgerStore.mutate` 中执行。
+`ifVersion` 用的独立计数，两者不能混用。服务端所有写都在单一串行 `LedgerStore` 写入队列中执行。
+当前生产存储为 SQLite（`$DSH_HOME/dsh-kanban-master.sqlite`，WAL 模式）；旧 v3 JSON 账本
+`$DSH_HOME/dsh-kanban-master.json` 在首次启动时自动迁移并保留字节备份，详见
+[SQLITE-UPGRADE.md](./SQLITE-UPGRADE.md)。
 
 ## 1. 鉴权与注册
 
@@ -28,11 +31,14 @@ Base: `http://<DSH host>/kanban-master/api`。响应为 JSON（除 `/events`）�
 | --- | --- | --- |
 | `GET /health` | — | `{ok, revision}` |
 | `GET /state` | 可选 `?maintenance=summary`（保留忽略） | `{ok, revision, ledger, workspaces, workspacesKnown}`；`ledger` 为完整 Task Ledger v3（`schemaVersion`, `revision`, `tasks`, …）；`workspaces` 为宿主工作区 `{id,title?,path?}`，`workspacesKnown` 表示宿主是否提供工作区注册表 |
-| `GET /tasks` | 可选 `?status=<status>&workspaceId=<id>`，精确过滤 | `{ok, revision, tasks: TaskV3[]}` |
+| `GET /tasks` | 可选 `?status=<status>&workspaceId=<id>` 精确过滤；可选 `?limit=<1..500>` / `?cursor=<base64url>` 分页 | 无分页参数：`{ok, revision, tasks: TaskV3[]}`（兼容旧响应）。带 `limit` 或 `cursor`：`{ok, revision, tasks: TaskV3[], total, nextCursor}`；`limit` 默认 50，`nextCursor` 在最后一页为 `null` |
 | `GET /tasks/:id` | id 需 URL 编码 | `{ok, revision, task: TaskV3}` |
+| `GET /changes` | `since=<revision>`（必填，非负整数） | `{ok, revision, resync, tasks, deleted, dependencyBlocks?}`：返回净变化的任务 upsert、物理删除 id，以及门禁阻塞列表；`resync:true` 表示 since 与当前 revision 间存在不可增量内容（如 settings / 顶层层变更）或历史不可用，调用方应回退 `GET /state` |
 | `GET /events` | 可选 `?since=<revision>` 或 `Last-Event-ID` 头 | `text/event-stream`，见 §4 |
 
-`/tasks` 的未知 `status` 返回 `400 invalid-input`；不存在的任务返回 `404 not-found`。
+`/tasks` 的未知 `status`、非法 `limit`/`cursor` 返回 `400 invalid-input`；`/changes` 缺少或非法
+`since` 返回 `400 invalid-input`；不存在的任务返回 `404 not-found`。`/changes` 对软删除任务
+（`task.delete` 设置 `trashedAt`）作为任务 upsert 返回；仅物理移除出现在 `deleted`。
 
 ## 3. 命令端点
 
@@ -76,8 +82,8 @@ Base: `http://<DSH host>/kanban-master/api`。响应为 JSON（除 `/events`）�
 | `execution.start` | `id`, `ifVersion?`, `promoteBacklog?` | 执行任务；待规划卡需要 `promoteBacklog: true` 和 `ifVersion`，转待办与入队为同一事务。已有执行会话时优先复用；任务指定的 `subagent` 改变时改为新建会话。依赖未满足→409 `dependency_blocked`；引擎未装配→501 `not-configured`。模型优先级：任务 → 统一设置 → DSH 默认模型。普通 `task.move` 只改状态；开启自动调度的工作区会在提交后检查进行中任务 |
 | `git.merge` | `id` | 把已准备的 worktree/镜像分支按仓库合并回主工作区（--no-ff；脏树/冲突逐仓返回，不改写） |
 | `git.cleanup` | `id` | 清理已准备的 worktree/镜像（脏 worktree 拒绝）；成功后清 task.branch/branches/repos |
-| `backup.list` | — | 返回 `backupDir` 与按时间排序的 `.bak.json` 备份路径 |
-| `backup.restore` | `file`（必须在 backupDir 内的 .bak.json） | 用备份恢复账本并递增 revision；非法路径→400 |
+| `backup.list` | — | 返回 `backupDir` 与按路径排序的 `.bak.json` + `.bak.sqlite` 备份路径 |
+| `backup.restore` | `file`（必须在 backupDir 内的 `.bak.json` 或 `.bak.sqlite`） | 用备份恢复账本并递增 revision；拒绝存在 queued/running 执行的任务；恢复后暂停未结束执行组并中断旧执行记录；非法路径→400 |
 | `execution.stop` / `execution.retry` / `execution.resume` | `executionId` | 停止 / 重试失败、中断或取消的执行 / 按检查点续跑。重试和续跑均新增执行记录并优先复用上次执行会话 |
 
 ### 错误码
@@ -111,8 +117,10 @@ Base: `http://<DSH host>/kanban-master/api`。响应为 JSON（除 `/events`）�
   3. 若 cursor 已等于当前 revision：只有 `hello`，不重复 snapshot/change（幂等重连）。
 - 之后每次账本提交：`event: change` data `{revision}`，id 为新 revision；只发送递增 revision，
   不会重发同 revision 的事件。
-- cursor 来自 `?since=<非负整数>`，否则 `Last-Event-ID` 头。客户端收到 `snapshot` 或
-  `change` 后应 `GET /state` 取最新账本；事件本身不含全量 tasks。未知/畸形 cursor 按缺省处理。
+- cursor 来自 `?since=<非负整数>`，否则 `Last-Event-ID` 头。客户端收到 `snapshot`（或旧 cursor 触发
+  重连快照）后应 `GET /state` 取完整账本；收到 `change` 可带当前 revision 调
+  `GET /changes?since=<旧 revision>` 增量 patch 变化任务（`resync:true`、请求失败或事件缺口时回退
+  `GET /state`）。事件本身不含全量 tasks；旧客户端继续在 `change` 后 `GET /state` 仍保持兼容。
 - 断线重连带原 cursor：同 revision 不重复事件；旧 cursor 得到一次最新 snapshot；新 cursor
   （大于当前）按缺省得到 snapshot 并 `resync:true`。客户端可随时重新 `GET /state` 自愈。
 
@@ -130,7 +138,11 @@ Base: `http://<DSH host>/kanban-master/api`。响应为 JSON（除 `/events`）�
 
 ## 6. 兼容与实现限制（当前）
 
-- 统一账本路径 `$DSH_HOME/dsh-kanban-master.json`；重写/迁移见 `docs/MIGRATION.md`。
-- 未提供查询分页：`/tasks` 返回全部匹配任务（1000 任务基准见 `docs/archive/design/m2-ledger-bench.md`）。
-- `GET /state` 返回整本账本（含 settings/scans 等），可能较大；SSE 事件只通知 revision。
+- SQLite 账本路径 `$DSH_HOME/dsh-kanban-master.sqlite`（伴随 `-wal`/`-shm`）；旧 v3 JSON 路径
+  `$DSH_HOME/dsh-kanban-master.json` 仅在首次启动自动迁移时读取。自动迁移、备份与回滚见
+  `docs/SQLITE-UPGRADE.md`；旧插件源账本迁移见 `docs/MIGRATION.md`。
+- `/tasks` 无分页参数时仍返回全部匹配任务（兼容旧调用方）；大任务量调用方应使用 `limit`/`cursor` 分页或增量 `/changes`。
+- `GET /state` 保留完整账本响应（含 settings/scans 等）作为兼容与自愈入口；SSE 客户端默认使用增量 `/changes`。
+- SQLite 备份为 `.bak.sqlite`（默认自动备份最小间隔 5 分钟，保留最近 8 份；导入和恢复前强制生成）；
+  旧 `.bak.json` 仍可列出和恢复。账本恢复和导入都会拒绝覆盖活动执行，并在恢复后暂停未结束执行组。
 - `taskCenter` 服务默认对同一进程的其他 Cordis 插件可见；跨进程/HTTP 均须走 owner 鉴权。

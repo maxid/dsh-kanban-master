@@ -4,7 +4,7 @@ For a single deleted card, open **Maintenance → Recycle bin** and click **Rest
 
 ## Restore a whole board
 
-Kanban Master backs up the ledger before overwriting it. **Maintenance → Backup and restore** shows the ten most recent backups, newest first. Save a separate [JSON export](./transfer) for long-term storage.
+Starting in v0.2.0, the ledger is stored in `$DSH_HOME/dsh-kanban-master.sqlite`; on first start a v0.1.0 JSON ledger is migrated automatically with a byte-for-byte backup kept. The SQLite ledger takes automatic snapshots periodically (at most once every five minutes by default) and forces a backup before imports and restores. **Maintenance → Backup and restore** shows recent backups (8 kept by default), newest first. Save a separate [JSON export](./transfer) for long-term storage.
 
 1. Stop queued and running tasks and export the current board to keep a copy.
 2. Use the revision and timestamp in the filename to find a backup from before the unwanted change.

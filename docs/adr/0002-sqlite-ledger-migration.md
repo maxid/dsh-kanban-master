@@ -1,8 +1,8 @@
 # ADR-0002: 账本存储从单文件 JSON 迁移到 SQLite
 
-- 状态：Proposed（计划随下一版本 v0.2.0 实施）
+- 状态：Accepted — 已在 v0.2.0 开发分支实现，待 v0.2.0 发布
 - 日期：2026-12-23
-- 目标版本：v0.2.0（当前 v0.1.0 仍使用单文件 JSON 台账）
+- 目标版本：v0.2.0（v0.1.0 仍使用单文件 JSON 台账）
 - 相关文档：[CONTRACT.md](../CONTRACT.md) · [MIGRATION-GUIDE.md](../MIGRATION-GUIDE.md)
 
 ## 背景
@@ -57,9 +57,18 @@ v0.1.0 的全部看板业务数据（任务、评论、执行记录、设置等�
 - **按工作区拆成多个 JSON 文件**：能降低单文件体积，但跨工作区依赖、全局排序、导入导出和一致性更复杂，仍然没有索引和事务查询。拒绝作为最终方案。
 - **PostgreSQL**：多实例并发和远程访问更强，但需要独立服务与运维，不适合当前单机 DSH 插件的安装模型。除非未来出现多用户/多宿主服务端需求，否则不选。
 
+## 实现与验收状态（2026-12-23）
+
+- 自动迁移与回滚：`src/host/sqlite-migration.ts`、`scripts/rollback-sqlite.mjs`；迁移写临时 SQLite、单事务提交、读回 `deepEqual` 校验、原子 rename、字节备份与 `.migrated.json` 标记，冲突时拒绝覆盖。回滚校验 JSON 后移除 SQLite/`-wal`/`-shm` 和标记。
+- 存储与接口：`src/host/sqlite-format.ts`、`src/host/sqlite-ledger-store.ts`、`src/host/cow-draft.ts`、`src/host/ledger-open.ts`；生产入口已切换到 `openLedgerStore`，同时保留 JSON `LedgerStore` 作为兼容实现。
+- 增量读取：`/tasks?limit=&cursor=`、`/changes?since=` 与客户端 SSE 增量 patch 已实现；旧 `/state`、`/tasks` 兼容响应和 `/events` 契约保留。
+- 备份恢复：SQLite `.bak.sqlite` 周期快照（默认 5 分钟、最近 8 份，导入/恢复前强制备份）与旧 `.bak.json` 列表/恢复兼容。
+- 测试：迁移、幂等/冲突、回滚、恢复、导入导出、分页、增量 API 与 Chrome SSE 增量刷新回归均纳入 `npm test`；基准见 `docs/SQLITE-BENCH.md`。
+- 仍待后续完成：`tasks.payload` 目前仍保存完整 Task v3 JSON（核心查询字段已建列和索引），评论/执行历史拆表与保留策略尚未实现；Node 内置 `node:sqlite` 仍会输出一次 ExperimentalWarning。
+
 ## 后果
 
-- v0.2.0 发布前必须提供 JSON → SQLite 自动迁移、SQLite → JSON 回滚工具和兼容性测试；这些是本 ADR 的硬性验收项。
+- v0.2.0 发布前必须提供 JSON → SQLite 自动迁移、SQLite → JSON 回滚工具和兼容性测试；这些是本 ADR 的硬性验收项（已实现，待发布验收）。
 - SQLite 仍是单写者模式，但单次任务更新只写变化行；并发调度仍由现有串行队列保护。
 - 任务历史拆表后需要定义保留/归档策略，避免执行记录无限增长拖垮详情查询。
-- 文档中的账本路径、备份格式、导出/导入说明和升级/降级步骤需要随 v0.2.0 同步更新。
+- 文档中的账本路径、备份格式、导出/导入说明和升级/降级步骤需要随 v0.2.0 同步更新（见 `docs/SQLITE-UPGRADE.md`、`docs/CONTRACT.md`）。

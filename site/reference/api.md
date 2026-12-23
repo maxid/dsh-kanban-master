@@ -9,9 +9,10 @@
 | `GET /kanban-master/api/health` | `{ok:true,revision}` |
 | `GET /kanban-master/api/state` | 账本、版本及 `dependencyBlocks`（按任务列出的未满足前置条件，与 `task.blocked` 手动标记分开） |
 | `GET /kanban-master/api/workspaces` | 宿主工作区列表 |
-| `GET /kanban-master/api/tasks` | 可按 `status`/`workspaceId` 过滤 |
+| `GET /kanban-master/api/tasks` | 可按 `status`/`workspaceId` 过滤；带 `limit`（1..500）/`cursor` 时返回分页响应 `{tasks,total,nextCursor}`，否则保持旧的全量 `{tasks}` 响应 |
 | `GET /kanban-master/api/tasks/:id` | 单个任务 |
-| `GET /kanban-master/api/events` | SSE：`hello`/`snapshot`/`change`，`id: revision`，支持 `Last-Event-ID`/`?since=` |
+| `GET /kanban-master/api/changes?since=<revision>` | 增量变更：`{resync,tasks,deleted,dependencyBlocks}`；`resync:true` 时回退读取 `/state` |
+| `GET /kanban-master/api/events` | SSE：`hello`/`snapshot`/`change`，`id: revision`，支持 `Last-Event-ID`/`?since=`；`change` 后可带旧 revision 调用 `/changes?since=` 增量更新 |
 | `POST /kanban-master/api/command` | `{op,payload}` → `{ok,data,revision}` |
 
 ## 命令示例
@@ -34,4 +35,4 @@
 - `GET /kanban-master/api/export?format=json` 下载 Kanban Master 台账。`format=csv` 只用于导出任务摘要。
 - `POST /kanban-master/api/import/preview` 接收 `{input, mode}`。`input` 是本插件导出的 JSON 或 v3 台账备份，`mode` 为 `merge` 或 `replace`。检查 `preview.ok` 和 `preview.removedCount`，不能仅凭 HTTP 200 判断文件有效。
 - `POST /kanban-master/api/import/apply` 使用同一请求体，重新校验后写入。不支持的格式返回 400。
-- 通过 `/kanban-master/api/command` 调用 `backup.list` 获取备份列表，`backup.restore` 使用 `{file}` [恢复整个台账](../guide/backups)。
+- 通过 `/kanban-master/api/command` 调用 `backup.list` 获取备份列表（兼容 `.bak.json` 与 SQLite `.bak.sqlite`），`backup.restore` 使用 `{file}` [恢复整个台账](../guide/backups)。
