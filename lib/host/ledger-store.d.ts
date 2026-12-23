@@ -12,6 +12,31 @@ export interface LedgerMutation<T> {
     result: T;
     revision: number;
 }
+export interface LedgerChange {
+    revision: number;
+    reason: string;
+    changedAt: number;
+    upserted: string[];
+    deleted: string[];
+    ledgerChanged: boolean;
+}
+export declare function ledgerMetaFingerprint(ledger: TaskLedgerV3): string;
+/** Shared storage contract implemented by the JSON and SQLite ledger stores. */
+export interface LedgerStoreLike {
+    readonly filePath: string;
+    readonly backupDir: string;
+    load(): Promise<TaskLedgerV3>;
+    readonly snapshot: TaskLedgerV3;
+    subscribe(listener: LedgerListener): () => void;
+    /** Optional indexed task lookup for incremental HTTP responses. */
+    getTask?(taskId: string): TaskV3 | undefined;
+    mutate<T>(reason: string, mutator: (draft: TaskLedgerV3) => T | Promise<T>): Promise<LedgerMutation<T>>;
+    mutateTask<T>(taskId: string, ifVersion: number, reason: string, mutator: (task: TaskV3, ledger: TaskLedgerV3) => T | Promise<T>): Promise<LedgerMutation<T>>;
+    listBackups(): Promise<string[]>;
+    restoreBackup(backupFile: string): Promise<TaskLedgerV3>;
+    changesSince(since: number): LedgerChange[];
+    close?(): void;
+}
 export declare class LedgerVersionConflictError extends Error {
     readonly code = "revision-conflict";
     readonly taskId: string;
@@ -39,6 +64,7 @@ export declare class LedgerStore {
     subscribe(listener: LedgerListener): () => void;
     /** Run one mutation in the single serialized write lane. */
     mutate<T>(reason: string, mutator: (draft: TaskLedgerV3) => T | Promise<T>): Promise<LedgerMutation<T>>;
+    changesSince(since: number): LedgerChange[];
     /**
      * Mutate one task under `ifVersion`. A missing task or a stale version rejects
      * before any write; callers can map `revision-conflict` to HTTP 409.

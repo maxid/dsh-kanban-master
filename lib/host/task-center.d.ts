@@ -4,7 +4,8 @@ import type { ObservationRunner } from "./observation.js";
 import type { ExecutionEngine } from "./execution.js";
 import { type SchedulerService } from "./scheduler.js";
 import type { GitIsolationCoordinator } from "./git-execution.js";
-import { LedgerStore } from "./ledger-store.js";
+import { blockedByDependency } from "../shared/gates.js";
+import { type LedgerStoreLike } from "./ledger-store.js";
 export type ActorKind = TaskActor["kind"];
 export declare class TaskCenterError extends Error {
     readonly code: string;
@@ -17,7 +18,7 @@ export interface DispatchResult<T = unknown> {
 }
 export declare class TaskCenterService {
     #private;
-    readonly store: LedgerStore;
+    readonly store: LedgerStoreLike;
     observationRunner?: ObservationRunner;
     executionEngine?: ExecutionEngine;
     scheduler?: SchedulerService;
@@ -37,7 +38,7 @@ export declare class TaskCenterService {
         path?: string;
     };
     constructor(options: {
-        store: LedgerStore;
+        store: LedgerStoreLike;
         now?: () => number;
     });
     /** Load the ledger once; concurrent callers share the same promise. */
@@ -55,6 +56,24 @@ export declare class TaskCenterService {
         status?: string;
         workspaceId?: string;
     }): Promise<DispatchResult<TaskV3[]>>;
+    /** Cursor-paginated task listing for large ledgers and external callers. */
+    listTasksPage(query?: {
+        status?: string | undefined;
+        workspaceId?: string | undefined;
+        limit?: string | number | undefined;
+        cursor?: string | undefined;
+    }): Promise<DispatchResult<{
+        items: TaskV3[];
+        total: number;
+        nextCursor: string | null;
+    }>>;
+    /** Net incremental task changes since a ledger revision, or resync when unavailable/unsafe. */
+    deltaSince(since: number): Promise<DispatchResult<{
+        resync: boolean;
+        tasks: TaskV3[];
+        deleted: string[];
+        dependencyBlocks?: ReturnType<typeof blockedByDependency>;
+    }>>;
     getTask(id: string): Promise<DispatchResult<TaskV3>>;
     close(): Promise<void>;
     get closed(): boolean;

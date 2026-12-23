@@ -1,5 +1,5 @@
 import type { TaskLedgerV3 } from "../shared/ledger-v3.js";
-import type { LedgerStore } from "./ledger-store.js";
+import type { LedgerStoreLike } from "./ledger-store.js";
 export declare const EXPORT_FORMAT = "dsh-kanban-master/export@1";
 export declare const MAX_ATTACHMENT_BYTES: number;
 export interface ExportEnvelope {
@@ -59,5 +59,5 @@ export declare function parseImport(input: string | unknown): ParsedImport;
 export declare function parseWorkspaceMap(value: unknown): Record<string, string> | undefined;
 export declare function previewImport(current: TaskLedgerV3, input: string | unknown, mode: "merge" | "replace", workspaceMap?: unknown): ImportPreview;
 /** Apply previewed import through LedgerStore's serial write lane. Invalid input throws before any write. */
-export declare function applyImport(store: LedgerStore, input: string | unknown, mode: "merge" | "replace", workspaceMap?: unknown): Promise<ImportResult>;
+export declare function applyImport(store: LedgerStoreLike, input: string | unknown, mode: "merge" | "replace", workspaceMap?: unknown): Promise<ImportResult>;
 export declare function exportCsv(ledger: TaskLedgerV3): string;
