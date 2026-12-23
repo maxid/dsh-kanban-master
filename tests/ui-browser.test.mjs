@@ -649,6 +649,18 @@ test("Chrome: task cards show bright state chips for in-progress, waiting, block
     }];
     task.version += 1;
   });
+  const retryWait = (await fixture.service.dispatch("task.create", {
+    title: "Eta automatic retry wait", workspaceId: "ws-ui", status: "todo",
+  })).data;
+  await fixture.service.store.mutateTask(retryWait.id, retryWait.version, "seed retry wait", (task) => {
+    task.status = "in_progress";
+    task.executions = [{
+      id: "e-ui-retry-wait", outcome: "failed", attempt: 1, progress: true,
+      errorMessage: "HTTP 503 service unavailable",
+      errorCategory: "transient", retryAction: "retry", nextRetryAt: Date.now() + 30_000,
+    }];
+    task.version += 1;
+  });
   const browser = await launch(t);
   if (browser === null) return;
   t.after(() => browser.close());
@@ -662,17 +674,27 @@ test("Chrome: task cards show bright state chips for in-progress, waiting, block
     reviewWaiting: page.locator('.km-card[data-task-id="t-ui-review"] [data-state-chip="waiting"]'),
     blocked: page.locator('.km-card[data-task-id="t-ui-backlog"] [data-state-chip="blocked"]'),
     queued: page.locator('.km-card[data-task-id="t-ui-todo"] [data-state-chip="queued"]'),
-    network: page.locator(`.km-card[data-task-id="${network.id}"] [data-state-chip="network"]`),
+    network: page.locator(`.km-card[data-task-id="${network.id}"] [data-state-chip="waiting"][data-wait-reason="network"]`),
+    retryWait: page.locator(`.km-card[data-task-id="${retryWait.id}"] [data-state-chip="waiting"][data-wait-reason="retry"]`),
   };
   for (const [key, locator] of Object.entries(chips)) await locator.waitFor();
   assert.equal((await chips.running.innerText()).trim(), "进行中");
   assert.equal((await chips.waiting.innerText()).trim(), "待人工");
+  assert.equal(await chips.waiting.getAttribute("data-wait-reason"), "human");
   assert.equal((await chips.reviewWaiting.innerText()).trim(), "待人工");
   assert.equal((await chips.blocked.innerText()).trim(), "阻塞中");
   assert.equal((await chips.queued.innerText()).trim(), "排队中");
-  assert.equal((await chips.network.innerText()).trim(), "等待网络");
+  assert.equal((await chips.network.innerText()).trim(), "等待中");
+  assert.equal((await chips.retryWait.innerText()).trim(), "等待中");
+  assert.match(await chips.network.getAttribute("title"), /等待网络恢复/);
+  assert.match(await chips.retryWait.getAttribute("title"), /等待自动重试/);
+  assert.equal(await chips.network.locator("svg.km-chip-icon").count(), 1);
+  assert.equal(await chips.retryWait.locator("svg.km-chip-icon").count(), 1);
+  const iconMarkup = (locator) => locator.locator("svg.km-chip-icon").evaluate((el) => el.innerHTML);
+  assert.notEqual(await iconMarkup(chips.network), await iconMarkup(chips.retryWait), "each wait reason has its own icon");
   assert.equal(await page.locator('.km-card[data-task-id="t-ui-todo"] [data-state-chip="running"]').count(), 0, "queued cards show only the queued state chip");
   assert.equal(await page.locator(`.km-card[data-task-id="${network.id}"] [data-state-chip="running"]`).count(), 0, "network-waiting cards are not shown as running");
+  assert.equal(await page.locator(`.km-card[data-task-id="${retryWait.id}"] [data-state-chip="running"]`).count(), 0, "automatic-retry waiting cards are not shown as running");
   const styles = await page.evaluate(() => {
     const read = (selector) => {
       const el = document.querySelector(selector);

@@ -2,7 +2,7 @@
 
 `src/host/retry-policy.ts`：
 - `classifyError(input)` → transient（429/timeout/5xx/stream interrupted/空响应）、network（DNS/连接不可达，含 `getaddrinfo` / `ENOTFOUND` / `ECONNREFUSED` 等）、context（上下文溢出/max-tokens/maxGoalRounds/step limit）、infrastructure、config_permission、user_cancel、no_progress、unknown。
-- network 错误单独累计 `retryState.networkRetries`，不复用瞬态重试的 3 次上限：退避同样按 30s→2m→10m 并封顶 10m 循环，不升级为 `waitingForHuman`；等待期间任务卡片显示「等待网络」，同工作区的其他自动进度任务保持排队，当前任务重试成功后才继续。`resetRetryBudget` 同时清零 `networkRetries`。
+- network 错误单独累计 `retryState.networkRetries`，不复用瞬态重试的 3 次上限：退避同样按 30s→2m→10m 并封顶 10m 循环，不升级为 `waitingForHuman`；等待期间任务卡片显示统一状态「等待中」，用 `data-wait-reason` 与图标区分原因（`network` 地球图标，其余自动重试 `retry` 时钟图标，`title`/`aria-label` 给出详情），同工作区的其他自动进度任务保持排队，当前任务重试成功后才继续。`resetRetryBudget` 同时清零 `networkRetries`。
 - `readRetryBudgets(task)`：`transientRetries`、`networkRetries`、`continuationRound`、`noProgressStreak`；由 `task.executions` 初始推导 + 持久化的 `task.retryState`（重开 service 仍读回）。
 - `planRetry(task, error, {policy?, now?, random?})`：默认 maxTransientRetries=3、backoff [30s,120s,600s] ±20% 抖动（随机 0.5 取中心）、maxAutoContinuations=5、noProgressLimit=3；transient→`retry_transient` + nextRetryAt；context→`continue`；达到上限 → `wait_human` + waitingReason + suggestion；config_permission→直接 wait_human；user_cancel→stop 且不 waitingForHuman；unknown→wait_human。
 - `applyRetryDecision(taskDraft, decision, now, error?)`：写 `execution.errorCategory/lastError/nextRetryAt`、`retryState` 计数、history（retry_scheduled/continuation_planned/retry_exhausted/retry_stopped）与系统评论。`wait_human` 写 `waitingForHuman` + `waitingReason`。
@@ -48,5 +48,5 @@
 
 - DNS/连接类失败（如 `NETWORK: ... getaddrinfo ENOTFOUND opencode.ai`）归为 `network`，按网络退避反复等待恢复；不再落入 `unknown → wait_human`，因此不会释放串行泳道导致后续任务连环失败。
 - 存在待恢复网络失败或网络重试正在执行时，工作区内新的自动进度任务保持排队；网络重试自身（`retryFrom`）允许继续，成功后自动恢复后续任务。
-- 串行模式下「清理待人工」会重置预算并把旧网络失败重新排队：只有泳道首任务执行，其余保持 `queued`（卡片显示「排队中」）；`failed/canceled/interrupted` 的最新执行不再显示为「进行中」，网络退回等待时显示「等待网络」。
+- 串行模式下「清理待人工」会重置预算并把旧网络失败重新排队：只有泳道首任务执行，其余保持 `queued`（卡片显示「排队中」）；`failed/canceled/interrupted` 的最新执行不再显示为「进行中」，自动退避等待统一显示「等待中」并以原因图标区分。
 - 覆盖：`tests/retry-policy.test.mjs`、`tests/group-runner.test.mjs`、`tests/clear-waiting.test.mjs`、`tests/engine-retry.test.mjs`、`tests/ui-browser.test.mjs`。

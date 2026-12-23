@@ -113,6 +113,7 @@ window.__ModuleLoader__.load({
     .km-quick-reject { display:flex; gap:6px; margin-top:8px; align-items:center; }
     .km-quick-note { flex:1; min-width:0; font-size:12px; padding:4px 8px; border-radius:999px; }
     .km-chip { display:inline-flex; align-items:center; border:1px solid transparent; padding:1px 7px; border-radius:999px; white-space:nowrap; background:var(--km-inset); color:var(--km-muted); }
+    .km-chip-icon { flex:none; margin-right:4px; }
     .km-chip.km-red { color:var(--km-red); background:color-mix(in srgb,var(--km-red) 12%,transparent); }
     .km-chip.km-teal { color:var(--km-teal); background:color-mix(in srgb,var(--km-teal) 12%,transparent); }
     .km-chip.km-gold { color:var(--km-gold); background:color-mix(in srgb,var(--km-gold) 13%,transparent); }
@@ -643,6 +644,30 @@ window.__ModuleLoader__.load({
     function blockReason(task) {
       return [task.blocked && tr("手动阻塞"), task.waitingOn?.length && `${tr("等待前置")}：${task.waitingOn.map((row) => row.title).join("、")}`].filter(Boolean).join(" · ");
     }
+    /** Automatic backoff waits share one visible state; the reason selects the icon and tooltip. */
+    function autoWaitInfo(task) {
+      if (task.status !== "in_progress" || task.blocked || task.waitingForHuman) return null;
+      const last = task.executions?.at(-1);
+      if (!last || last.outcome !== "failed") return null;
+      if (typeof last.nextRetryAt !== "number" && !last.retryAction) return null;
+      const error = String(last.errorMessage || "").trim();
+      if (last.errorCategory === "network") {
+        return { reason: "network", title: error ? `等待中 · 等待网络恢复：${error}` : "等待中 · 等待网络恢复" };
+      }
+      const category = last.errorCategory ? `（${last.errorCategory}）` : "";
+      return { reason: "retry", title: `等待中 · 等待自动重试${category}${error ? `：${error}` : ""}` };
+    }
+    function WaitReasonIcon({ reason }) {
+      const props = { className: "km-chip-icon", width: 11, height: 11, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true, focusable: false };
+      if (reason === "network") {
+        return h("svg", props,
+          h("circle", { cx: 8, cy: 8, r: 6 }),
+          h("path", { d: "M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12" }));
+      }
+      return h("svg", props,
+        h("circle", { cx: 8, cy: 8, r: 6 }),
+        h("path", { d: "M8 4.5V8l2.5 1.5" }));
+    }
     function TaskCard({ task, onOpen, onDragStart, onOpenSession, onAccept, onReject, onUnblock, busy }) {
       const status = task.status;
       const [rejectOpen, setRejectOpen] = useState(false);
@@ -656,14 +681,12 @@ window.__ModuleLoader__.load({
       const reason = blocked ? blockReason(task) : "";
       const lastRun = task.executions?.at(-1);
       const blockedChip = blocked ? h("span", { className: "km-chip km-state-blocked", key: "blocked", "data-state-chip": "blocked", title: reason }, "阻塞中") : null;
-      const waitingChip = task.waitingForHuman && status !== "done" ? h("span", { className: "km-chip km-state-waiting", key: "wait", "data-state-chip": "waiting", title: task.waitingReason || "等待人工处理" }, "待人工") : null;
+      const waitingChip = task.waitingForHuman && status !== "done" ? h("span", { className: "km-chip km-state-waiting", key: "wait", "data-state-chip": "waiting", "data-wait-reason": "human", title: task.waitingReason || "等待人工处理" }, "待人工") : null;
       const checklistChip = checklist.length > 0 && (status === "backlog" || status === "todo" || status === "in_progress") ? h("span", { className: "km-chip km-teal", key: "check" }, `☑ ${checked}/${checklist.length}`) : null;
       const sessionLabel = task.claimedBy || task.executions?.at(-1)?.sessionId ? "执行" : "来源";
       const sessionChip = sessionId ? h("button", { type: "button", className: "km-chip km-session-link", key: "session-link", title: `打开${sessionLabel}会话 ${sessionId}`, "aria-label": `打开任务关联会话 ${displayId(sessionId)}`, onClick: (event) => { event.stopPropagation(); if (onOpenSession) onOpenSession(sessionId); } }, `${sessionLabel}: ${displayId(sessionId)}`) : null;
-      const networkPending = lastRun?.outcome === "failed" && lastRun?.errorCategory === "network"
-        && (typeof lastRun?.nextRetryAt === "number" || !!lastRun?.retryAction);
-      const networkChip = networkPending && status === "in_progress" && !blocked && !task.waitingForHuman
-        ? h("span", { key: "network", className: "km-chip km-state-waiting", "data-state-chip": "network", title: lastRun?.errorMessage ? `等待网络恢复：${lastRun.errorMessage}` : "等待网络恢复" }, "等待网络") : null;
+      const waitInfo = autoWaitInfo(task);
+      const autoWaitChip = waitInfo ? h("span", { key: "wait-auto", className: "km-chip km-state-waiting", "data-state-chip": "waiting", "data-wait-reason": waitInfo.reason, title: waitInfo.title, "aria-label": waitInfo.title }, h(WaitReasonIcon, { reason: waitInfo.reason }), "等待中") : null;
       const queuedChip = lastRun?.outcome === "queued" ? h("span", { key: "queued", className: "km-chip km-teal km-state-queued", "data-state-chip": "queued" }, "排队中") : null;
       const runningChip = status === "in_progress" && !blocked && !task.waitingForHuman && lastRun?.outcome !== "queued"
         && !["failed", "canceled", "interrupted"].includes(String(lastRun?.outcome))
@@ -675,7 +698,7 @@ window.__ModuleLoader__.load({
           priorityChip,
           blockedChip,
           waitingChip,
-          networkChip,
+          autoWaitChip,
           queuedChip,
           status === "done" ? h("span", { className: "km-chip km-ok", key: "done" }, "已完成") : null,
           task.model && task.model.model ? h("span", { className: "km-chip", key: "model", title: `模型 ${task.model.provider || ""}/${task.model.model}` }, `${task.model.model}${task.model.reasoningEffort ? `(${task.model.reasoningEffort})` : ""}`) : null,
@@ -683,7 +706,7 @@ window.__ModuleLoader__.load({
           sessionChip,
           timeNode,
         ].filter(Boolean)
-        : [priorityChip, blockedChip, waitingChip, networkChip, queuedChip, runningChip, checklistChip, sessionChip, timeNode].filter(Boolean);
+        : [priorityChip, blockedChip, waitingChip, autoWaitChip, queuedChip, runningChip, checklistChip, sessionChip, timeNode].filter(Boolean);
       const submitReject = () => {
         const reason = rejectNote.trim();
         if (!reason || !onReject) return;
