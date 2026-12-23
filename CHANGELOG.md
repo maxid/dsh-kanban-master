@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- 修复网络/DNS 故障导致串行自动执行连环失败：将 `getaddrinfo` / `ENOTFOUND` / `ECONNREFUSED` 等连接错误归类为 `network`，按 30s→2m→10m 退避持续等待网络恢复且不升级为待人工；等待及网络重试期间同工作区后续自动任务保持排队，成功后继续。
+- 修复串行模式「清理待人工」后失败卡片全部显示「进行中」：旧网络失败会被重新分类并按泳道顺序入队，仅首任务执行、其余卡片显示「排队中」；等待网络恢复的任务显示「等待网络」，失败/取消/中断的最新执行不再误显示「进行中」。
+
 ## [0.2.0] - 2026-12-23
 
 - 存储升级：生产账本切换为 SQLite（`$DSH_HOME/dsh-kanban-master.sqlite`，WAL、单写者串行队列、任务行增量写入与看板索引）；首次启动自动把 v0.1.0 的 v3 JSON 台账迁移到 SQLite，迁移前写逐字节 `.pre-sqlite.bak.json` 备份、临时库读回校验、幂等 sha 检查与冲突保护，旧 JSON 保持原样并写 `.migrated.json` 标记。

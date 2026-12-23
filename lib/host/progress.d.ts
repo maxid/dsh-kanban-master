@@ -6,6 +6,9 @@ export declare const MAX_PROGRESS_RECOVERIES = 3;
 export declare function progressPolicy(ledger: TaskLedgerV3, workspaceId: string): GroupPolicy | undefined;
 /** A failed run waiting for (or being handed off to) its scheduled retry still owns the workspace slot. */
 export declare function hasPendingRetry(task: TaskV3): boolean;
+/** Network connectivity failures pause automatic progress in the workspace until a retry can run. */
+export declare function hasPendingNetworkRetry(task: TaskV3): boolean;
+export declare function workspaceWaitingForNetwork(ledger: TaskLedgerV3, workspaceId: string): boolean;
 /** A completed, failed or explicitly stopped card is not an invitation to run it again. */
 export declare function progressCandidate(ledger: TaskLedgerV3, task: TaskV3): boolean;
 export declare function progressCandidates(ledger: TaskLedgerV3, workspaceId?: string, sortBy?: TaskSortBy): TaskV3[];

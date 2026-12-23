@@ -22,6 +22,22 @@ export function hasPendingRetry(task: TaskV3): boolean {
     || (last?.outcome === "queued" && (!!last?.retryFrom || Number(last?.continuationRound) > 0));
 }
 
+/** Network connectivity failures pause automatic progress in the workspace until a retry can run. */
+export function hasPendingNetworkRetry(task: TaskV3): boolean {
+  if (task.status !== "in_progress" || task.trashedAt !== undefined || task.waitingForHuman) return false;
+  const last = task.executions.at(-1);
+  if (!last) return false;
+  if (last.outcome === "failed") return hasPendingRetry(task) && last.errorCategory === "network";
+  if ((last.outcome === "queued" || last.outcome === "running") && typeof last.retryFrom === "string") {
+    return task.executions.find((run) => run.id === last.retryFrom)?.errorCategory === "network";
+  }
+  return false;
+}
+
+export function workspaceWaitingForNetwork(ledger: TaskLedgerV3, workspaceId: string): boolean {
+  return ledger.tasks.some((row) => row.workspaceId === workspaceId && hasPendingNetworkRetry(row));
+}
+
 /** A completed, failed or explicitly stopped card is not an invitation to run it again. */
 export function progressCandidate(ledger: TaskLedgerV3, task: TaskV3): boolean {
   if (task.status !== "in_progress" || task.trashedAt !== undefined || task.blocked || task.claimedBy
@@ -102,6 +118,9 @@ export function progressSlotAvailable(ledger: TaskLedgerV3, task: TaskV3, occupi
   const policy = progressPolicy(ledger, task.workspaceId);
   if (!policy) return false;
   if (policy === "serial" && serialLaneBlocker(ledger, task)) return false;
+  const last = task.executions.at(-1);
+  const scheduledRetry = last?.outcome === "queued" && typeof last?.retryFrom === "string";
+  if (workspaceWaitingForNetwork(ledger, task.workspaceId) && !scheduledRetry) return false;
   return !occupied.some((other) => {
     if (other.workspaceId !== task.workspaceId) return false;
     if (policy === "serial") return true;

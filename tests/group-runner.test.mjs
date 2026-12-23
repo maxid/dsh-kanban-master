@@ -126,6 +126,82 @@ test("progress serial waits for a pending retry before starting the next task", 
   runs[2].finish({ ok: true });
 });
 
+test("progress serial keeps later tasks queued through repeated network failures until connectivity recovers", async (t) => {
+  const timers = [];
+  const { service, engine, start, runs, task, add, until } = await setup(t, {
+    retryPolicy: {}, now: () => 1_000_000,
+    scheduleTimer: (fn, delay) => { timers.push({ fn, delay }); return () => {}; },
+  });
+  const a = await add("A"), b = await add("B");
+  start();
+  await service.dispatch("task.move", { id: a, ifVersion: task(a).version, to: "in_progress" });
+  await setPolicy(service, "serial");
+  await until(() => task(a).executions[0]?.outcome === "running");
+  await service.dispatch("execution.start", { id: b, ifVersion: task(b).version });
+  await until(() => task(b).executions[0]?.outcome === "queued");
+  const dns = "NETWORK: dsh-opencode-go/deepseek-v4.1-flash: getaddrinfo ENOTFOUND opencode.ai";
+  const delays = [];
+  for (let i = 0; i < 4; i += 1) {
+    assert.equal(runs.length, i + 1);
+    runs[i].finish({ ok: false, error: dns });
+    await until(() => task(a).executions.at(-1)?.errorCategory === "network"
+      && typeof task(a).executions.at(-1)?.nextRetryAt === "number");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const currentA = task(a);
+    assert.equal(currentA.waitingForHuman, false, "network waits never escalate to human");
+    assert.equal(currentA.executions.at(-1).retryAction, "retry");
+    assert.equal(currentA.executions.length, i + 1);
+    assert.equal(task(b).executions.length, 1);
+    assert.equal(task(b).executions[0].outcome, "queued", "later serial task stays queued during network backoff");
+    assert.equal(runs.length, i + 1, "no other task starts during network backoff");
+    assert.equal(timers.length, 1);
+    delays.push(timers[0].delay);
+    timers.shift().fn();
+    if (i < 3) {
+      await until(() => runs.length === i + 2);
+      await until(() => task(a).executions.at(-1)?.outcome === "running");
+    }
+  }
+  assert.deepEqual(delays, [30_000, 120_000, 600_000, 600_000]);
+  await until(() => runs.length === 5);
+  runs[4].finish({ ok: true });
+  await until(() => runs.length === 6);
+  assert.equal(runs[5].taskId, b);
+  runs[5].finish({ ok: true });
+  await engine.waitForIdle();
+});
+
+test("progress parallel holds new workspace work during network backoff and network retry", async (t) => {
+  const timers = [];
+  const { service, engine, start, runs, task, add, until } = await setup(t, {
+    retryPolicy: {}, scheduleTimer: (fn, delay) => { timers.push({ fn, delay }); return () => {}; },
+  });
+  const a = await add("A", { isolation: "worktree" }), b = await add("B", { isolation: "worktree" });
+  start();
+  await service.dispatch("task.move", { id: a, ifVersion: task(a).version, to: "in_progress" });
+  await setPolicy(service, "parallel");
+  await until(() => task(a).executions[0]?.outcome === "running");
+  runs[0].finish({ ok: false, error: "NETWORK: dsh-opencode-go/deepseek-v4.1-flash: getaddrinfo ENOTFOUND opencode.ai" });
+  await until(() => task(a).executions[0]?.errorCategory === "network" && typeof task(a).executions[0]?.nextRetryAt === "number");
+  await service.dispatch("execution.start", { id: b, ifVersion: task(b).version });
+  await until(() => task(b).executions[0]?.outcome === "queued");
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(runs.length, 1, "new parallel work waits while the workspace has a pending network retry");
+  assert.equal(task(b).executions[0].outcome, "queued");
+  assert.equal(timers.length, 1);
+  timers.shift().fn();
+  await until(() => runs.length === 2);
+  assert.equal(runs[1].taskId, a);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(runs.length, 2, "new parallel work still waits while the network retry is running");
+  assert.equal(task(b).executions[0].outcome, "queued");
+  runs[1].finish({ ok: true });
+  await until(() => runs.length === 3);
+  assert.equal(runs[2].taskId, b);
+  runs[2].finish({ ok: true });
+  await engine.waitForIdle();
+});
+
 test("progress serial treats a disarmed goal as retryable and keeps the next task waiting", async (t) => {
   const timers = [];
   const { service, engine, start, runs, task, add, until } = await setup(t, {

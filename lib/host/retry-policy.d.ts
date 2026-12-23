@@ -1,5 +1,5 @@
 import type { TaskV3 } from "../shared/task-v3.js";
-export type ErrorCategory = "transient" | "context" | "infrastructure" | "config_permission" | "user_cancel" | "no_progress" | "unknown";
+export type ErrorCategory = "transient" | "network" | "context" | "infrastructure" | "config_permission" | "user_cancel" | "no_progress" | "unknown";
 export interface RetryPolicy {
     maxTransientRetries: number;
     backoffMs: number[];
@@ -10,6 +10,7 @@ export interface RetryPolicy {
 export declare const DEFAULT_RETRY_POLICY: RetryPolicy;
 export interface RetryBudgets {
     transientRetries: number;
+    networkRetries: number;
     continuationRound: number;
     noProgressStreak: number;
 }

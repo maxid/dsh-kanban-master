@@ -69,6 +69,35 @@ test("context/round limits continue up to maxAutoContinuations (5) then wait_hum
   assert.equal(planRetry(np, "no progress", { now: 1 }).action, "wait_human");
 });
 
+test("network connectivity failures wait for recovery with capped backoff and never escalate to human", () => {
+  const dns = "NETWORK: dsh-opencode-go/deepseek-v4.1-flash: getaddrinfo ENOTFOUND opencode.ai";
+  assert.equal(classifyError(dns), "network");
+  assert.equal(classifyError("connect ECONNREFUSED 127.0.0.1:443"), "network");
+  assert.equal(classifyError("getaddrinfo EAI_AGAIN api.example.com"), "network");
+  assert.equal(classifyError("network is unreachable: ENETUNREACH"), "network");
+  assert.equal(classifyError("NETWORK: provider: ECONNRESET: socket disconnected"), "transient", "socket resets stay bounded transient retries");
+  const t = task({ executions: [{ id: "e-net", outcome: "failed", attempt: 1, progress: true }] });
+  const delays = [];
+  for (let i = 0; i < 6; i += 1) {
+    const decision = planRetry(t, dns, { now: 1000 + i, ...noJitter });
+    assert.equal(decision.action, "retry_transient");
+    assert.equal(decision.category, "network");
+    assert.equal(decision.waitingForHuman, undefined);
+    delays.push(decision.delayMs);
+    applyRetryDecision(t, decision, 1000 + i, dns);
+    assert.equal(t.waitingForHuman, false);
+  }
+  assert.deepEqual(delays, [30_000, 120_000, 600_000, 600_000, 600_000, 600_000]);
+  const budgets = readRetryBudgets(t);
+  assert.equal(budgets.networkRetries, 6);
+  assert.equal(budgets.transientRetries, 0);
+  assert.equal(t.history.filter((entry) => entry.kind === "retry_scheduled").length, 6);
+  assert.equal(t.executions[0].errorCategory, "network");
+  assert.equal(typeof t.executions[0].nextRetryAt, "number");
+  resetRetryBudget(t, 2000);
+  assert.equal(readRetryBudgets(t).networkRetries, 0);
+});
+
 test("config/permission errors and user cancel never auto-retry; budget persists across a fresh service", async (t) => {
   const config = planRetry(task(), "permission denied 403", {}); assert.equal(config.action, "wait_human"); assert.equal(config.waitingForHuman, true);
   const canceled = planRetry(task(), "user cancelled", {}); assert.deepEqual([canceled.action, canceled.waitingForHuman], ["stop", false]);

@@ -637,6 +637,18 @@ test("Chrome: task cards show bright state chips for in-progress, waiting, block
     todo.status = "in_progress";
     todo.executions = [{ id: "e-queued", outcome: "queued", attempt: 1, progress: true, queuedAt: Date.now() }];
   });
+  const network = (await fixture.service.dispatch("task.create", {
+    title: "Epsilon network wait", workspaceId: "ws-ui", status: "todo",
+  })).data;
+  await fixture.service.store.mutateTask(network.id, network.version, "seed network wait", (task) => {
+    task.status = "in_progress";
+    task.executions = [{
+      id: "e-ui-network", outcome: "failed", attempt: 1, progress: true,
+      errorMessage: "NETWORK: dsh-opencode-go/deepseek-v4.1-flash: getaddrinfo ENOTFOUND opencode.ai",
+      errorCategory: "network", retryAction: "retry", nextRetryAt: Date.now() + 30_000,
+    }];
+    task.version += 1;
+  });
   const browser = await launch(t);
   if (browser === null) return;
   t.after(() => browser.close());
@@ -650,6 +662,7 @@ test("Chrome: task cards show bright state chips for in-progress, waiting, block
     reviewWaiting: page.locator('.km-card[data-task-id="t-ui-review"] [data-state-chip="waiting"]'),
     blocked: page.locator('.km-card[data-task-id="t-ui-backlog"] [data-state-chip="blocked"]'),
     queued: page.locator('.km-card[data-task-id="t-ui-todo"] [data-state-chip="queued"]'),
+    network: page.locator(`.km-card[data-task-id="${network.id}"] [data-state-chip="network"]`),
   };
   for (const [key, locator] of Object.entries(chips)) await locator.waitFor();
   assert.equal((await chips.running.innerText()).trim(), "进行中");
@@ -657,7 +670,9 @@ test("Chrome: task cards show bright state chips for in-progress, waiting, block
   assert.equal((await chips.reviewWaiting.innerText()).trim(), "待人工");
   assert.equal((await chips.blocked.innerText()).trim(), "阻塞中");
   assert.equal((await chips.queued.innerText()).trim(), "排队中");
+  assert.equal((await chips.network.innerText()).trim(), "等待网络");
   assert.equal(await page.locator('.km-card[data-task-id="t-ui-todo"] [data-state-chip="running"]').count(), 0, "queued cards show only the queued state chip");
+  assert.equal(await page.locator(`.km-card[data-task-id="${network.id}"] [data-state-chip="running"]`).count(), 0, "network-waiting cards are not shown as running");
   const styles = await page.evaluate(() => {
     const read = (selector) => {
       const el = document.querySelector(selector);

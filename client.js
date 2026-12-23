@@ -660,8 +660,13 @@ window.__ModuleLoader__.load({
       const checklistChip = checklist.length > 0 && (status === "backlog" || status === "todo" || status === "in_progress") ? h("span", { className: "km-chip km-teal", key: "check" }, `☑ ${checked}/${checklist.length}`) : null;
       const sessionLabel = task.claimedBy || task.executions?.at(-1)?.sessionId ? "执行" : "来源";
       const sessionChip = sessionId ? h("button", { type: "button", className: "km-chip km-session-link", key: "session-link", title: `打开${sessionLabel}会话 ${sessionId}`, "aria-label": `打开任务关联会话 ${displayId(sessionId)}`, onClick: (event) => { event.stopPropagation(); if (onOpenSession) onOpenSession(sessionId); } }, `${sessionLabel}: ${displayId(sessionId)}`) : null;
+      const networkPending = lastRun?.outcome === "failed" && lastRun?.errorCategory === "network"
+        && (typeof lastRun?.nextRetryAt === "number" || !!lastRun?.retryAction);
+      const networkChip = networkPending && status === "in_progress" && !blocked && !task.waitingForHuman
+        ? h("span", { key: "network", className: "km-chip km-state-waiting", "data-state-chip": "network", title: lastRun?.errorMessage ? `等待网络恢复：${lastRun.errorMessage}` : "等待网络恢复" }, "等待网络") : null;
       const queuedChip = lastRun?.outcome === "queued" ? h("span", { key: "queued", className: "km-chip km-teal km-state-queued", "data-state-chip": "queued" }, "排队中") : null;
       const runningChip = status === "in_progress" && !blocked && !task.waitingForHuman && lastRun?.outcome !== "queued"
+        && !["failed", "canceled", "interrupted"].includes(String(lastRun?.outcome))
         ? h("span", { key: "running", className: "km-chip km-state-running", "data-state-chip": "running" }, "进行中") : null;
       const timeNode = h("span", { className: "km-card-time", key: "time", title: `更新时间 ${fmtTime(task.updatedAt)}` }, fmtShortTime(task.updatedAt));
       const reviewMode = status === "in_review" || status === "done";
@@ -670,6 +675,7 @@ window.__ModuleLoader__.load({
           priorityChip,
           blockedChip,
           waitingChip,
+          networkChip,
           queuedChip,
           status === "done" ? h("span", { className: "km-chip km-ok", key: "done" }, "已完成") : null,
           task.model && task.model.model ? h("span", { className: "km-chip", key: "model", title: `模型 ${task.model.provider || ""}/${task.model.model}` }, `${task.model.model}${task.model.reasoningEffort ? `(${task.model.reasoningEffort})` : ""}`) : null,
@@ -677,7 +683,7 @@ window.__ModuleLoader__.load({
           sessionChip,
           timeNode,
         ].filter(Boolean)
-        : [priorityChip, blockedChip, waitingChip, queuedChip, runningChip, checklistChip, sessionChip, timeNode].filter(Boolean);
+        : [priorityChip, blockedChip, waitingChip, networkChip, queuedChip, runningChip, checklistChip, sessionChip, timeNode].filter(Boolean);
       const submitReject = () => {
         const reason = rejectNote.trim();
         if (!reason || !onReject) return;

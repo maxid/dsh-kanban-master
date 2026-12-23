@@ -173,6 +173,72 @@ test("task.clear_waiting resets retry budgets and re-arms automatic retry for a 
   engine.dispose();
 });
 
+test("task.clear_waiting requeues serial network failures one at a time in lane order", async (t) => {
+  const { service, create, now } = await setup(t);
+  const dns = "NETWORK: dsh-opencode-go/deepseek-v4.1-flash: getaddrinfo ENOTFOUND opencode.ai";
+  const seedFailed = (id) => ({
+    retryState: { transientRetries: 3, networkRetries: 4, continuationRound: 2, noProgressStreak: 1 },
+    executions: [{ id, outcome: "failed", attempt: 1, progress: true, errorMessage: dns, errorCategory: "unknown", endedAt: now() }],
+  });
+  const a = await create("A network", "ws-net", { status: "in_progress", ...seedFailed("e-net-a") });
+  const b = await create("B network", "ws-net", { status: "in_progress", ...seedFailed("e-net-b") });
+  const c = await create("C network", "ws-net", { status: "in_progress", ...seedFailed("e-net-c") });
+  await service.store.mutate("policy", (draft) => {
+    draft.settings = { ...(draft.settings ?? {}), progressSort: "title", progressPolicies: { "ws-net": "serial" } };
+  });
+  const requests = [], timers = [];
+  const engine = new ExecutionEngine({
+    service,
+    backend: {
+      async start(request) {
+        requests.push(request);
+        const deferred = Promise.withResolvers();
+        return { sessionId: `sess-${requests.length}`, completion: deferred.promise };
+      },
+    },
+    retryPolicy: DEFAULT_RETRY_POLICY,
+    now,
+    scheduleTimer: (fn, delay) => { timers.push({ fn, delay }); return () => {}; },
+  });
+  service.executionEngine = engine;
+
+  const out = await service.dispatch("task.clear_waiting", { workspaceId: "ws-net" });
+  assert.equal(out.data.cleared, 3);
+  assert.equal(out.data.retried, 3);
+  for (const [id, executionId] of [[a.id, "e-net-a"], [b.id, "e-net-b"], [c.id, "e-net-c"]]) {
+    const row = service.snapshot().tasks.find((candidate) => candidate.id === id);
+    assert.equal(row.waitingForHuman, false);
+    const last = row.executions.at(-1);
+    assert.equal(last.id, executionId);
+    assert.equal(last.errorCategory, "network");
+    assert.equal(last.retryAction, "retry");
+    assert.equal(typeof last.nextRetryAt, "number");
+    assert.equal(row.retryState.transientRetries, 0);
+    assert.equal(row.retryState.networkRetries, 1);
+    assert.equal(row.retryState.continuationRound, 0);
+    assert.equal(row.retryState.noProgressStreak, 0);
+  }
+  assert.equal(timers.length, 3);
+  assert.ok(timers.every((timer) => timer.delay === 0));
+  for (const timer of timers) timer.fn();
+  for (let i = 0; i < 600; i += 1) {
+    const rows = service.snapshot().tasks.filter((row) => row.workspaceId === "ws-net");
+    if (rows.every((row) => row.executions.length === 2)
+      && rows.find((row) => row.id === a.id).executions.at(-1).outcome === "running") break;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const rows = Object.fromEntries(service.snapshot().tasks
+    .filter((row) => row.workspaceId === "ws-net").map((row) => [row.id, row]));
+  assert.equal(rows[a.id].executions.length, 2);
+  assert.equal(rows[a.id].executions.at(-1).outcome, "running");
+  assert.equal(rows[b.id].executions.at(-1).outcome, "queued");
+  assert.equal(rows[c.id].executions.at(-1).outcome, "queued");
+  assert.equal(requests.length, 1, "only the lane head starts while network recovery is pending");
+  assert.equal(requests[0].task.id, a.id);
+  engine.dispose();
+});
+
 test("task.clear_waiting is user-only and rejects malformed workspace ids", async (t) => {
   const { service } = await setup(t);
   await assert.rejects(

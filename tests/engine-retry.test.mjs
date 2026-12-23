@@ -272,6 +272,51 @@ test("recoverRetryableFailures re-plans an old unknown transient failure and ret
   assert.equal(service.snapshot().tasks[0].executions.at(-1).outcome, "succeeded");
 });
 
+test("recoverRetryableFailures reclassifies old DNS holds as network waits and retries without human escalation", async (t) => {
+  const service = await setup(t);
+  const task = await newTask(service, "old DNS failure");
+  const dns = "NETWORK: dsh-opencode-go/deepseek-v4.1-flash: getaddrinfo ENOTFOUND opencode.ai";
+  await service.store.mutate("seed old DNS hold", (draft) => {
+    const row = draft.tasks[0];
+    row.status = "in_progress";
+    row.waitingForHuman = true;
+    row.waitingReason = "无法自动分类的错误";
+    row.retryState = { transientRetries: 0, continuationRound: 0, noProgressStreak: 0 };
+    row.executions = [{
+      id: "e-old-dns", outcome: "failed", attempt: 1, progress: true,
+      errorMessage: dns, errorCategory: "unknown", endedAt: 900,
+    }];
+    row.history = [{ kind: "retry_exhausted", by: "system", at: 901, note: "unknown: old classifier" }];
+    draft.settings = { ...(draft.settings ?? {}), progressPolicies: { inbox: "serial" } };
+  });
+  const bk = backend(), timers = [];
+  const engine = new ExecutionEngine({
+    service, backend: bk, retryPolicy: DEFAULT_RETRY_POLICY, now: () => 1000,
+    scheduleTimer: (fn, delay) => { timers.push({ fn, delay }); return () => {}; },
+  });
+  service.executionEngine = engine;
+
+  assert.equal(await engine.recoverRetryableFailures(), 1);
+  const row = service.snapshot().tasks[0];
+  const last = row.executions[0];
+  assert.equal(row.waitingForHuman, false);
+  assert.equal(last.errorCategory, "network");
+  assert.equal(last.retryAction, "retry");
+  assert.equal(last.nextRetryAt, 1000);
+  assert.equal(row.retryState.networkRetries, 1);
+  assert.equal(row.retryState.transientRetries, 0);
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].delay, 0);
+  assert.equal(await engine.recoverRetryableFailures(), 0, "a scheduled network retry is not recovered twice");
+
+  timers.shift().fn();
+  await until(() => bk.requests.length === 1);
+  assert.equal(bk.requests[0].task.id, task.id);
+  bk.handles[0].resolve({ ok: true });
+  await engine.waitForIdle();
+  assert.equal(service.snapshot().tasks[0].status, "in_review");
+});
+
 test("recoverRetryableFailures leaves explicit stops and non-retryable holds alone, but recovers old system holds and session cancellations", async (t) => {
   const service = await setup(t);
   const stopped = await newTask(service, "explicitly stopped");
