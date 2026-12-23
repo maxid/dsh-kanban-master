@@ -44,7 +44,7 @@
 
 仍未做：CRON/time of nextRetryAt 等持久化定时跨进程在真实 host 的完整演练；到点 retry 的 conflict 重新排程；checkpoint/lease 等之前缺口。
 
-## 网络故障等待与串行清理（v0.2.0 后修复）
+## 网络故障等待与串行清理（v0.2.1）
 
 - DNS/连接类失败（如 `NETWORK: ... getaddrinfo ENOTFOUND opencode.ai`）归为 `network`，按网络退避反复等待恢复；不再落入 `unknown → wait_human`，因此不会释放串行泳道导致后续任务连环失败。
 - 存在待恢复网络失败或网络重试正在执行时，工作区内新的自动进度任务保持排队；网络重试自身（`retryFrom`）允许继续，成功后自动恢复后续任务。
