@@ -17,6 +17,7 @@ test("error classifier maps transient/context/infrastructure/config/user/no-prog
   assert.equal(classifyError("stream interrupted"), "transient");
   assert.equal(classifyError("AMBIGUOUS_DELIVERY: WebSocket delivery uncertain. Check this turn before retrying."), "transient");
   assert.equal(classifyError("WebSocket delivery uncertain. Check this turn before retrying."), "transient");
+  assert.equal(classifyError("goal disarmed before completion"), "transient");
   assert.equal(classifyError("context_length_exceeded"), "context");
   assert.equal(classifyError("max-tokens stop"), "context");
   assert.equal(classifyError("maxGoalRounds exhausted"), "context");

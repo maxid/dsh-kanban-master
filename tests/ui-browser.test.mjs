@@ -541,6 +541,95 @@ test("Chrome: waiting-for-human failed task offers continue/reset-budget and cal
   assert.ok(task.history.some((entry) => entry.kind === "retry_budget_reset"));
 });
 
+test("Chrome: one-click clear waiting resets budgets and asks the engine to recover auto retries", async (t) => {
+  const fixture = await startFixture(t, [
+    { id: "ws-ui", title: "UI Workspace", path: "/Users/demo/ui" },
+    { id: "ws-other", title: "Other Workspace", path: "/Users/demo/other" },
+  ]);
+  const other = (await fixture.service.dispatch("task.create", { title: "Other waiting", workspaceId: "ws-other", status: "todo" })).data;
+  await fixture.service.store.mutateTask(other.id, other.version, "seed other waiting", (task) => {
+    task.waitingForHuman = true; task.waitingReason = "other waiting"; task.version += 1;
+  });
+  const calls = [];
+  fixture.service.executionEngine = {
+    wakeQueue() { calls.push("wake"); },
+    async recoverRetryableFailures(options) { calls.push(`recover:${options.taskIds.length}`); return 1; },
+    async retry(executionId) { calls.push(`retry:${executionId}`); return { executionId: "e-new", state: "queued" }; },
+    async startTask() { calls.push("start"); return {}; },
+  };
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  const waitState = async (predicate, message) => {
+    for (let i = 0; i < 250; i += 1) { if (predicate(fixture.service.snapshot())) return; await new Promise((resolve) => setTimeout(resolve, 20)); }
+    throw new Error(message);
+  };
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  const bar = page.locator('[data-section="workspace-group-actions"]');
+  await bar.waitFor();
+  await bar.getByLabel("执行组工作区").selectOption("ws-ui");
+  const button = bar.locator('[data-action="clear-waiting"]');
+  await button.waitFor();
+  assert.match(await button.innerText(), /2/);
+  await button.click();
+  await waitState((ledger) => {
+    const review = ledger.tasks.find((task) => task.id === "t-ui-review");
+    const retry = ledger.tasks.find((task) => task.id === "t-ui-retry");
+    return review.waitingForHuman === false && retry.waitingForHuman === false;
+  }, "waiting flags were not cleared in the selected workspace");
+  await page.waitForFunction(() => /已清理 2 个/.test(document.querySelector(".km-toast")?.textContent || ""));
+  await page.waitForFunction(() => /重新排队自动重试/.test(document.querySelector(".km-toast")?.textContent || ""));
+  const ledger = fixture.service.snapshot();
+  assert.equal(ledger.tasks.find((task) => task.id === other.id).waitingForHuman, true);
+  assert.equal(ledger.tasks.find((task) => task.id === "t-ui-review").version, 2);
+  const retry = ledger.tasks.find((task) => task.id === "t-ui-retry");
+  assert.equal(retry.version, 2);
+  assert.equal(retry.retryState.transientRetries, 0, "clearing the hold resets retry budgets");
+  assert.ok(retry.history.some((entry) => entry.kind === "retry_budget_reset"));
+  assert.deepEqual(calls, ["recover:2", "wake"], "clearing asks the engine to recover retries without direct retry/start calls");
+});
+
+test("Chrome: task detail requeues a stopped auto-serial card into the automatic queue", async (t) => {
+  const fixture = await startFixture(t);
+  const retried = [];
+  fixture.service.executionEngine = {
+    async retry(executionId) { retried.push(executionId); return { executionId: "e-requeued", state: "queued" }; },
+  };
+  await fixture.service.store.mutate("auto serial stopped card", (draft) => {
+    draft.settings = { ...(draft.settings ?? {}), progressPolicies: { "ws-ui": "serial" } };
+    const task = draft.tasks.find((candidate) => candidate.id === "t-ui-retry");
+    task.waitingForHuman = false; delete task.waitingReason;
+    task.retryState = { transientRetries: 3, continuationRound: 2, noProgressStreak: 1 };
+    task.executions = [{ id: "e-ui-stopped", outcome: "canceled", attempt: 1, progress: true, endedAt: Date.now() }];
+  });
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  const waitState = async (predicate, message) => {
+    for (let i = 0; i < 250; i += 1) { if (predicate(fixture.service.snapshot())) return; await new Promise((resolve) => setTimeout(resolve, 20)); }
+    throw new Error(message);
+  };
+  await page.goto(fixture.base + "/?task=t-ui-retry", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-drawer").waitFor();
+  const button = page.locator('[data-action="requeue-auto"]');
+  await button.waitFor();
+  assert.equal(await page.locator('[data-action="execution-retry"]').count(), 0);
+  await button.click();
+  await waitState((ledger) => {
+    const task = ledger.tasks.find((candidate) => candidate.id === "t-ui-retry");
+    return task.version === 2 && task.retryState?.transientRetries === 0;
+  }, "stopped card was not reset for automatic retry");
+  await page.waitForFunction(() => /重新加入自动执行队列/.test(document.querySelector(".km-toast")?.textContent || ""));
+  assert.deepEqual(retried, ["e-ui-stopped"]);
+  const task = fixture.service.snapshot().tasks.find((candidate) => candidate.id === "t-ui-retry");
+  assert.equal(task.waitingForHuman, false);
+  assert.ok(task.history.some((entry) => entry.kind === "retry_budget_reset"));
+});
+
 test("Chrome: maintenance view exposes a strict settings panel that persists via settings.update", async (t) => {
   const fixture = await startFixture(t);
   const browser = await launch(t);

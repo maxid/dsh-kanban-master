@@ -1084,7 +1084,7 @@ window.__ModuleLoader__.load({
         visible.length > limit ? h("button", { type: "button", className: "km-btn", onClick: () => setLimit(limit + 48) }, "加载更多产出") : null);
     }
 
-    function DetailDrawer({ task, tasks, busy, onClose, onMove, onChecklist, onComment, onAccept, onReject, onExecution, onRelease, onRetryContinue, onOpenSession, onGitAction, onEdit, onTrash }) {
+    function DetailDrawer({ task, tasks, busy, autoPolicy, onClose, onMove, onChecklist, onComment, onAccept, onReject, onExecution, onRelease, onRetryContinue, onRequeueAuto, onOpenSession, onGitAction, onEdit, onTrash }) {
       const [note, setNote] = useState("");
       const [sending, setSending] = useState(false);
       const [confirmUnchecked, setConfirmUnchecked] = useState(false);
@@ -1184,14 +1184,17 @@ window.__ModuleLoader__.load({
               const canStart = !isBlocked(task) && !task.claimedBy && !active && (["backlog", "todo"].includes(task.status) || (task.status === "in_progress" && !latest));
               const canStop = active !== undefined;
               const failed = task.status !== "backlog" && !active && !isBlocked(task) && !task.claimedBy && ["failed", "interrupted", "canceled"].includes(latest?.outcome);
-              const canContinue = failed && task.waitingForHuman;
-              const canRetry = failed && !canContinue;
+              const autoQueue = autoPolicy === "serial" || autoPolicy === "parallel";
+              const canRequeueAuto = failed && autoQueue && task.status === "in_progress";
+              const canContinue = failed && task.waitingForHuman && !canRequeueAuto;
+              const canRetry = failed && !task.waitingForHuman && !canRequeueAuto;
               const canResume = task.status !== "backlog" && !isBlocked(task) && !active && latest?.outcome === "succeeded" && (!task.claimedBy || task.claimedBy === latest.sessionId);
               const canRelease = !active && task.status === "in_progress" && !!task.claimedBy;
-              if (!canStart && !canStop && !canContinue && !canRetry && !canResume && !canRelease) return null;
+              if (!canStart && !canStop && !canRequeueAuto && !canContinue && !canRetry && !canResume && !canRelease) return null;
               return h("span", { className: "km-actions", "data-section": "execution-actions" },
                 canStart && !failed ? h("button", { type: "button", className: "km-btn km-btn-primary km-action-primary", "data-action": "execution-start", title: reusesSession ? "在已有任务会话中继续执行" : "在独立的新会话中执行此任务", disabled: busy, onClick: () => onExecution(task, "start") }, tr("立即执行")) : null,
                 canStop ? h("button", { type: "button", className: "km-btn", "data-action": "execution-stop", disabled: busy, onClick: () => onExecution(task, "stop", active.id) }, "停止") : null,
+                canRequeueAuto ? h("button", { type: "button", className: "km-btn km-btn-primary km-action-primary", "data-action": "requeue-auto", title: "清除等待标记、重置重试预算，并重新加入自动执行队列", disabled: busy, onClick: () => onRequeueAuto && onRequeueAuto(task) }, "重新加入自动执行") : null,
                 canContinue ? h("button", { type: "button", className: "km-btn km-btn-primary km-action-primary", "data-action": "retry-continue", disabled: busy, onClick: () => onRetryContinue(task) }, "继续并重置预算") : null,
                 canRetry ? h("button", { type: "button", className: "km-btn km-btn-primary km-action-primary", "data-action": "execution-retry", disabled: busy, onClick: () => onExecution(task, "retry", latest.id) }, "重试") : null,
                 canResume ? h("button", { type: "button", className: "km-btn km-btn-primary km-action-primary", "data-action": "execution-resume", disabled: busy, onClick: () => onExecution(task, "resume", latest.id) }, "续跑") : null,
@@ -2030,6 +2033,7 @@ window.__ModuleLoader__.load({
       const staleRuntime = state.ledger && !(state.executionRuntime?.protocol >= 2);
       const reloadHint = "DSH 仍在使用旧版执行服务，请完全退出并重新打开 DSH，再刷新看板。";
       const progressPolicy = state.ledger?.settings?.progressPolicies?.[effectiveGroupWorkspaceId] || "manual";
+      const clearWaitingCount = tasks.filter((task) => task.trashedAt == null && task.workspaceId === effectiveGroupWorkspaceId && (task.waitingForHuman === true || task.waitingReason != null)).length;
       const previewGroup = async (policy, progress = false) => {
         if (busy) return;
         if (staleRuntime) { setToast(reloadHint); return; }
@@ -2170,11 +2174,14 @@ window.__ModuleLoader__.load({
           const reusesSession = action === "start" && Boolean(latestRun && (latestRun.sessionId || latestRun.resumeSessionId) && ["failed", "interrupted", "canceled", "succeeded"].includes(latestRun.outcome));
           const { data } = await command(`execution.${action}`, payload);
           if (action === "stop" && !data.stopped) throw new Error("该执行已经结束。");
+          const serialWorkspace = state.ledger?.settings?.progressPolicies?.[task.workspaceId] === "serial";
           setToast(blocker
             ? `已加入执行队列，正在等待同工作区任务「${blocker.title || blocker.id}」结束后${reusesSession ? "在原任务会话中继续运行" : "运行"}。`
-            : reusesSession
-              ? "已加入执行队列，将在原任务会话中继续运行。"
-              : { start: "已加入执行队列，将在新会话中运行。", stop: "已停止执行。", retry: "已重试执行。", resume: "已请求续跑。" }[action] || "执行操作已提交。");
+            : action === "stop" && serialWorkspace
+              ? "已停止执行；同工作区后续任务会继续按泳道顺序执行，当前卡片重新加入自动执行后按排序参与队列。"
+              : reusesSession
+                ? "已加入执行队列，将在原任务会话中继续运行。"
+                : { start: "已加入执行队列，将在新会话中运行。", stop: "已停止执行。", retry: "已重试执行。", resume: "已请求续跑。" }[action] || "执行操作已提交。");
           await load(true);
         } catch (error) { setToast(`执行操作未完成：${error instanceof Error ? error.message : String(error)}`); }
         finally { setBusy(false); }
@@ -2191,6 +2198,36 @@ window.__ModuleLoader__.load({
             : "已重置重试/续跑预算并请求继续执行。");
           await load(true);
         } catch (error) { setToast(`继续执行未完成：${error instanceof Error ? error.message : String(error)}`); }
+        finally { setBusy(false); }
+      };
+      const clearWaiting = async () => {
+        if (busy) return;
+        const workspaceId = effectiveGroupWorkspaceId;
+        if (!workspaceId) { setToast("请先选择要清理的工作区。"); return; }
+        setBusy(true);
+        try {
+          const { data } = await command("task.clear_waiting", { workspaceId });
+          const cleared = Number(data?.cleared || 0);
+          const retried = Number(data?.retried || 0);
+          setToast(cleared > 0
+            ? `已清理 ${cleared} 个任务的人工等待标记${retried > 0 ? `，其中 ${retried} 个已重新排队自动重试` : ""}；重试预算已重置。`
+            : "当前工作区没有等待人工的任务。");
+          await load(true);
+        } catch (error) { setToast(`清理等待状态失败：${error instanceof Error ? error.message : String(error)}`); }
+        finally { setBusy(false); }
+      };
+      const requeueAuto = async (task) => {
+        if (busy) return;
+        if (staleRuntime) { setToast(reloadHint); return; }
+        setBusy(true);
+        try {
+          const blocker = activeSerialBlocker(task);
+          await command("task.retry_continue", { id: task.id, ifVersion: task.version, sortBy });
+          setToast(blocker
+            ? `已重新加入自动执行队列，正在等待同工作区任务「${blocker.title || blocker.id}」结束后执行。`
+            : "已重新加入自动执行队列，将按当前泳道顺序自动执行。");
+          await load(true);
+        } catch (error) { setToast(`重新加入自动执行失败：${error instanceof Error ? error.message : String(error)}`); }
         finally { setBusy(false); }
       };
       const gitAction = async (task, action) => {
@@ -2328,6 +2365,7 @@ window.__ModuleLoader__.load({
             h("span", { className: "km-batch" }, "批量待办",
               h("button", { type: "button", className: "km-btn", disabled: busy || !effectiveGroupWorkspaceId, "data-action": "group-serial", onClick: () => void previewGroup("serial") }, "串行执行"),
               h("button", { type: "button", className: "km-btn", disabled: busy || !effectiveGroupWorkspaceId, "data-action": "group-parallel", onClick: () => void previewGroup("parallel") }, "并行执行")),
+            h("button", { type: "button", className: "km-btn", "data-action": "clear-waiting", disabled: busy || !effectiveGroupWorkspaceId || clearWaitingCount === 0, title: "清除所选工作区的待人工标记、重置重试预算，并自动重试可恢复的自动执行任务。", onClick: () => void clearWaiting() }, clearWaitingCount > 0 ? `清理待人工 (${clearWaitingCount})` : "清理待人工"),
             staleRuntime ? h("span", { role: "alert" }, reloadHint) : null);
         const renderLane = (status) => {
             const blockedLane = status === "blocked";
@@ -2522,14 +2560,14 @@ window.__ModuleLoader__.load({
           h("nav", { className: "km-tabs", role: "tablist", "aria-label": "任务视图" }, columns),
           h(Toolbar, { view, query, setQuery, blockedOnly, setBlockedOnly, sortBy, setSortBy, workspaceFilter, setWorkspaceFilter, workspaces })),
         body,
-        focusTask ? h(DetailDrawer, { task: focusTask, tasks, busy, onClose: closeDetail, onMove: moveTask, onChecklist: toggleChecklist, onComment: addComment, onAccept: acceptTask, onReject: rejectTask, onExecution: executionAction, onRelease: releaseClaim, onRetryContinue: retryContinue, onOpenSession: jumpToSession, onGitAction: gitAction, onEdit: setEditTask, onTrash: trashAction }) : null,
+        focusTask ? h(DetailDrawer, { task: focusTask, tasks, busy, autoPolicy: state.ledger?.settings?.progressPolicies?.[focusTask.workspaceId] || "manual", onClose: closeDetail, onMove: moveTask, onChecklist: toggleChecklist, onComment: addComment, onAccept: acceptTask, onReject: rejectTask, onExecution: executionAction, onRelease: releaseClaim, onRetryContinue: retryContinue, onRequeueAuto: requeueAuto, onOpenSession: jumpToSession, onGitAction: gitAction, onEdit: setEditTask, onTrash: trashAction }) : null,
         editTask ? h(EditTaskDialog, { task: editTask, tasks, busy, onClose: () => setEditTask(null), onSave: updateTask }) : null,
         createStatus !== null ? h(NewTaskDialog, { workspaces, tasks, defaults: state.ledger?.settings?.unified, initialWorkspace: workspaceFilter, initialStatus: createStatus, initialDueDate: createDueDate, busy, onClose: () => { setCreateStatus(null); setCreateDueDate(""); }, onCreate: createTask }) : null,
         preview ? h("div", { className: "km-scrim km-modal-scrim" },
           h("section", { className: "km-modal", role: "dialog", "aria-modal": "true", "aria-label": preview.progress ? "核对自动执行" : "核对执行组", onKeyDown: (event) => { if (event.key === "Escape" && !busy) setPreview(null); } },
             h("h2", null, `${preview.title}（${preview.rows.length}）`),
             h("p", null, preview.progress
-              ? `此工作区会持续执行下列任务及以后移入「进行中」的任务，消耗模型额度。${preview.policy === "parallel" ? `最多并发 ${state.ledger?.settings?.unified?.maxConcurrent ?? 3} 个，同目录写入会排队；可使用独立 worktree。` : "按当前泳道排序依次执行，前一个任务结束后启动下一个。"}会话中断最多自动恢复 3 次。跳过阻塞、待人工、定时及已认领任务。切回手动可暂停队列。`
+              ? `此工作区会持续执行下列任务及以后移入「进行中」的任务，消耗模型额度。${preview.policy === "parallel" ? `最多并发 ${state.ledger?.settings?.unified?.maxConcurrent ?? 3} 个，同目录写入会排队；可使用独立 worktree。` : "按当前泳道排序依次执行，前一个任务结束后才启动下一个；前面的任务终止或等待人工不影响后续任务继续串行执行，终止任务重新加入后按当前排序参与队列。"}会话中断最多自动恢复 3 次。跳过阻塞、待人工、定时及已认领任务。切回手动可暂停队列。`
               : "确认后将启动 DSH 会话并使用模型额度。按当前泳道排序并兼顾依赖，跳过定时、已认领和阻塞任务。同工作区未隔离任务不会并发写入。"),
             h("ol", null, preview.rows.map((row) => h("li", { key: row.id }, `${row.title} · ${permissionText(row.permission)} · ${row.isolation === "worktree" ? "Git worktree" : "不隔离"}${row.subagent ? ` · ${subagentText(row.subagent)} 子智能体` : ""}`))),
             h("div", { className: "km-actions" },

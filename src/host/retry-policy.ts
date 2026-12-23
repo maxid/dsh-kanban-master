@@ -25,7 +25,7 @@ export function classifyError(input: unknown): ErrorCategory {
   if (/no[ -]?progress|no progress|无进展|same error|repeated.*error|identical.*(?:error|failure)/i.test(text)) return "no_progress";
   if (/context (?:length|window|overflow)|context_length_exceeded|context.*exceed|max[ -]?tokens|maxGoalRounds|goal round|step limit|too many steps|上下文|轮次/i.test(text)) return "context";
   if (/host restart|host crashed|worker lost|storage (?:write|failure)|\bENOSPC\b|\bEIO\b|host shut down/i.test(text)) return "infrastructure";
-  if (/429|rate[ -]?limit|too many requests|timeout|timed out|ETIMEDOUT|\b5\d\d\b|connection reset|ECONNRESET|stream.*(?:interrupted|closed)|empty response|tool.*timeout|overloaded|503|AMBIGUOUS_DELIVERY|websocket delivery uncertain|delivery uncertain.*retry|瞬态/i.test(text)) return "transient";
+  if (/429|rate[ -]?limit|too many requests|timeout|timed out|ETIMEDOUT|\b5\d\d\b|connection reset|ECONNRESET|stream.*(?:interrupted|closed)|empty response|tool.*timeout|overloaded|503|AMBIGUOUS_DELIVERY|websocket delivery uncertain|delivery uncertain.*retry|goal disarmed(?: before completion)?|瞬态/i.test(text)) return "transient";
   return "unknown";
 }
 

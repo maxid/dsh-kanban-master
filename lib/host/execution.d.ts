@@ -94,6 +94,15 @@ export declare class ExecutionEngine {
         state: "queued" | "running";
     }>;
     adopt(executionId: string, taskId: string, sessionId: string, fromSeq?: number, taskTitle?: string): void;
+    /**
+     * Re-plan failed auto-progress runs that have no scheduled retry. This
+     * recovers failures classified as unknown by an older classifier after a
+     * restart, and re-arms tasks whose human hold was explicitly cleared.
+     */
+    recoverRetryableFailures(options?: {
+        taskIds?: string[];
+        immediate?: boolean;
+    }): Promise<number>;
     /** Re-arm pending nextRetryAt timers after a host restart. Returns number of timers scheduled. */
     schedulePendingRetries(): number;
     /** Cancel a queued or running execution; a user stop never auto-retries. */

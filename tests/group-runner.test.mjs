@@ -126,6 +126,157 @@ test("progress serial waits for a pending retry before starting the next task", 
   runs[2].finish({ ok: true });
 });
 
+test("progress serial treats a disarmed goal as retryable and keeps the next task waiting", async (t) => {
+  const timers = [];
+  const { service, engine, start, runs, task, add, until } = await setup(t, {
+    retryPolicy: {}, scheduleTimer: (callback) => { timers.push(callback); return () => {}; },
+  });
+  const a = await add("A"), b = await add("B");
+  start();
+  await service.dispatch("task.move", { id: a, ifVersion: task(a).version, to: "in_progress" });
+  await setPolicy(service, "serial");
+  await until(() => task(a).executions[0]?.outcome === "running");
+  await service.dispatch("execution.start", { id: b, ifVersion: task(b).version });
+  await until(() => task(b).executions[0]?.outcome === "queued");
+  const previousSession = task(a).executions[0].sessionId;
+  runs[0].finish({ ok: false, error: "goal disarmed before completion" });
+  await until(() => typeof task(a).executions[0]?.nextRetryAt === "number");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(task(a).executions[0].errorCategory, "transient");
+  assert.equal(task(a).waitingForHuman, false);
+  assert.equal(task(b).executions[0].outcome, "queued");
+  assert.equal(runs.length, 1, "the next serial task must wait while the disarmed goal retries");
+  timers.shift()();
+  await until(() => runs.length === 2);
+  assert.equal(runs[1].taskId, a);
+  assert.equal(runs[1].resumeSessionId, previousSession);
+  runs[1].finish({ ok: true });
+  await until(() => runs.length === 3);
+  assert.equal(runs[2].taskId, b);
+  runs[2].finish({ ok: true });
+  await engine.waitForIdle();
+});
+
+test("terminated serial work does not block later tasks and a restored earlier task runs next in lane order", async (t) => {
+  const { service, engine, start, runs, task, add, until } = await setup(t);
+  const a = await add("A"), b = await add("B"), c = await add("C");
+  await service.store.mutate("lane sort", (draft) => { draft.settings = { ...draft.settings, progressSort: "title" }; });
+  start();
+  await service.dispatch("task.move", { id: a, ifVersion: task(a).version, to: "in_progress" });
+  await setPolicy(service, "serial");
+  await until(() => task(a).executions[0]?.outcome === "running");
+  await service.dispatch("execution.start", { id: b, ifVersion: task(b).version, sortBy: "title" });
+  await service.dispatch("execution.start", { id: c, ifVersion: task(c).version, sortBy: "title" });
+  await until(() => task(b).executions[0]?.outcome === "queued" && task(c).executions[0]?.outcome === "queued");
+  const stopped = await service.dispatch("execution.stop", { executionId: runs[0].executionId });
+  assert.deepEqual(stopped.data, { stopped: true });
+  await until(() => runs.length === 2);
+  assert.equal(task(a).executions[0].outcome, "canceled");
+  assert.equal(runs[1].taskId, b, "stopping A must let the next queued task B start");
+  assert.equal(task(c).executions[0].outcome, "queued");
+  await service.dispatch("task.retry_continue", { id: a, ifVersion: task(a).version, sortBy: "title" });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(runs.length, 2, "the restored earlier task waits for the currently running task");
+  assert.equal(task(a).executions.at(-1).outcome, "queued");
+  runs[1].finish({ ok: true });
+  await until(() => runs.length === 3);
+  assert.equal(runs[2].taskId, a, "the restored earlier task runs before later queued C");
+  runs[2].finish({ ok: true });
+  await until(() => runs.length === 4);
+  assert.equal(runs[3].taskId, c);
+  runs[3].finish({ ok: true });
+  await engine.waitForIdle();
+});
+
+test("a human-held serial card does not block later queued work", async (t) => {
+  const { service, engine, start, runs, task, add, until } = await setup(t, { retryPolicy: {} });
+  const a = await add("A"), b = await add("B");
+  start();
+  await service.dispatch("task.move", { id: a, ifVersion: task(a).version, to: "in_progress" });
+  await setPolicy(service, "serial");
+  await until(() => task(a).executions[0]?.outcome === "running");
+  await service.dispatch("execution.start", { id: b, ifVersion: task(b).version });
+  await until(() => task(b).executions[0]?.outcome === "queued");
+  runs[0].finish({ ok: false, error: "permission denied" });
+  await until(() => task(a).waitingForHuman === true);
+  await until(() => runs.length === 2);
+  assert.equal(task(b).executions[0].outcome, "running");
+  assert.equal(runs[1].taskId, b, "the queued task must continue after the earlier card becomes human-held");
+  runs[1].finish({ ok: true });
+  await engine.waitForIdle();
+});
+
+test("requeuing an earlier held serial task puts it next without deadlocking later work", async (t) => {
+  const { service, engine, start, runs, task, add, until } = await setup(t, { retryPolicy: {} });
+  const a = await add("A"), b = await add("B");
+  start();
+  await service.dispatch("task.move", { id: a, ifVersion: task(a).version, to: "in_progress" });
+  await setPolicy(service, "serial");
+  await until(() => task(a).executions[0]?.outcome === "running");
+  await service.dispatch("execution.start", { id: b, ifVersion: task(b).version });
+  await until(() => task(b).executions[0]?.outcome === "queued");
+  await service.store.mutate("continuation fixture", (draft) => {
+    draft.tasks.find((row) => row.id === b).executions[0].continuationRound = 1;
+  });
+  runs[0].finish({ ok: false, error: "permission denied" });
+  await until(() => task(a).waitingForHuman === true);
+  await until(() => runs.length === 2);
+  assert.equal(runs[1].taskId, b);
+  await service.dispatch("task.retry_continue", { id: a, ifVersion: task(a).version });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(runs.length, 2);
+  assert.equal(task(a).executions.at(-1).outcome, "queued");
+  runs[1].finish({ ok: true });
+  await until(() => runs.length === 3);
+  assert.equal(runs[2].taskId, a);
+  runs[2].finish({ ok: true });
+  await engine.waitForIdle();
+});
+
+test("a succeeded progress card whose status is locked does not block later serial work", async (t) => {
+  const { service, engine, start, runs, task, add, until } = await setup(t);
+  const a = await add("A"), b = await add("B");
+  await service.store.mutate("succeeded fixture", (draft) => {
+    draft.settings = { ...draft.settings, progressSort: "title" };
+    const rowA = draft.tasks.find((row) => row.id === a);
+    rowA.status = "in_progress";
+    rowA.lockedFields = ["status"];
+    rowA.executions.push({ id: "done", outcome: "succeeded", attempt: 1, progress: true, queuedAt: 1, startedAt: 2, endedAt: 3 });
+    const rowB = draft.tasks.find((row) => row.id === b);
+    rowB.status = "in_progress";
+    rowB.executions.push({ id: "queued-b", outcome: "queued", attempt: 1, progress: true, queuedAt: 4 });
+  });
+  const preview = (await service.dispatch("progress.preview", { workspaceId: "ws" })).data;
+  assert.deepEqual(preview.map((row) => row.id), [b]);
+  await service.dispatch("progress.update", { workspaceId: "ws", policy: "serial", confirmed: preview });
+  start();
+  await engine.reconcile();
+  await until(() => runs.length === 1);
+  assert.equal(runs[0].taskId, b);
+  runs[0].finish({ ok: true });
+  await engine.waitForIdle();
+  assert.equal(service.snapshot().tasks.find((row) => row.id === a).executions.at(-1).outcome, "succeeded");
+});
+
+test("a user-cancelled serial run does not block later queued work", async (t) => {
+  const { service, engine, start, runs, task, add, until } = await setup(t, { retryPolicy: {} });
+  const a = await add("A"), b = await add("B");
+  start();
+  await service.dispatch("task.move", { id: a, ifVersion: task(a).version, to: "in_progress" });
+  await setPolicy(service, "serial");
+  await until(() => task(a).executions[0]?.outcome === "running");
+  await service.dispatch("execution.start", { id: b, ifVersion: task(b).version });
+  await until(() => task(b).executions[0]?.outcome === "queued");
+  runs[0].finish({ ok: false, error: "user cancelled" });
+  await until(() => task(a).executions[0]?.outcome === "failed");
+  await until(() => runs.length === 2);
+  assert.equal(task(a).executions[0].errorCategory, "user_cancel");
+  assert.equal(runs[1].taskId, b, "the queued task must continue after the earlier card is cancelled");
+  assert.equal(task(b).executions[0].outcome, "running");
+  runs[1].finish({ ok: true });
+  await engine.waitForIdle();
+});
+
 test("progress parallel: global limit, same-directory writes serialize, isolated work fills free slots", async (t) => {
   const { service, engine, start, runs, task, add, until } = await setup(t, { maxConcurrent: 2 });
   const a = await add("A"), b = await add("B"), c = await add("C", { isolation: "worktree" }), d = await add("D", { isolation: "worktree" });

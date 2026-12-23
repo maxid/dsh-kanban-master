@@ -273,6 +273,8 @@ export function apply(ctx: HostContext): void {
         if (service.executionEngine !== engine) return;
         await engine.reconcile();
         if (service.executionEngine !== engine) return;
+        await engine.recoverRetryableFailures();
+        if (service.executionEngine !== engine) return;
         engine.schedulePendingRetries();
         stopGroups = startGroupRunner(service, engine);
         // A quick restart can precede lease expiry or the desktop's own restoration decision.

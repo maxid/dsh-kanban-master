@@ -10,6 +10,8 @@ export declare function hasPendingRetry(task: TaskV3): boolean;
 export declare function progressCandidate(ledger: TaskLedgerV3, task: TaskV3): boolean;
 export declare function progressCandidates(ledger: TaskLedgerV3, workspaceId?: string, sortBy?: TaskSortBy): TaskV3[];
 export declare function progressPreview(ledger: TaskLedgerV3, workspaceId: string, sortBy?: TaskSortBy): TaskV3[];
+/** Serial dispatch may never overtake an earlier active/pending card in the same lane. */
+export declare function serialLaneBlocker(ledger: TaskLedgerV3, task: TaskV3): TaskV3 | undefined;
 /** Never clear a human hold, even on a machine restart. */
 export declare function markInterruption(ledger: TaskLedgerV3, task: TaskV3, defer?: boolean): void;
 /** Count starting sessions too: the backend may not yet have published its session ID. */

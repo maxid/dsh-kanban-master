@@ -227,3 +227,108 @@ test("context max-tokens schedules a resume continue round; pending nextRetryAt 
   assert.ok(engine2.schedulePendingRetries() >= 1);
   assert.equal(engine2.schedulePendingRetries(), 0, "already-armed execution is not scheduled twice");
 });
+
+test("recoverRetryableFailures re-plans an old unknown transient failure and retries it immediately", async (t) => {
+  const service = await setup(t);
+  const task = await newTask(service, "old ambiguous failure");
+  await service.store.mutate("seed old failure", (draft) => {
+    const row = draft.tasks[0];
+    row.status = "in_progress";
+    row.waitingForHuman = false;
+    row.retryState = { transientRetries: 0, continuationRound: 0, noProgressStreak: 0 };
+    row.executions = [{
+      id: "e-old", outcome: "failed", attempt: 1, progress: true,
+      errorMessage: "AMBIGUOUS_DELIVERY: dsh-opencode-go/deepseek-v4.1-flash: WebSocket delivery uncertain.",
+      errorCategory: "unknown", endedAt: 900,
+    }];
+    draft.settings = { ...(draft.settings ?? {}), progressPolicies: { inbox: "serial" } };
+  });
+  const bk = backend(), timers = [];
+  const engine = new ExecutionEngine({
+    service, backend: bk, retryPolicy: DEFAULT_RETRY_POLICY, now: () => 1000,
+    scheduleTimer: (fn, delay) => { timers.push({ fn, delay }); return () => {}; },
+  });
+  service.executionEngine = engine;
+
+  assert.equal(await engine.recoverRetryableFailures(), 1);
+  const row = service.snapshot().tasks[0];
+  const last = row.executions[0];
+  assert.equal(row.waitingForHuman, false);
+  assert.equal(last.errorCategory, "transient");
+  assert.equal(last.retryAction, "retry");
+  assert.equal(last.nextRetryAt, 1000);
+  assert.equal(row.retryState.transientRetries, 1);
+  assert.ok(row.history.some((entry) => entry.kind === "retry_scheduled"));
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].delay, 0);
+  assert.equal(await engine.recoverRetryableFailures(), 0, "a scheduled retry is not recovered twice");
+
+  timers.shift().fn();
+  await until(() => bk.requests.length === 1);
+  assert.equal(bk.requests[0].task.id, task.id);
+  bk.handles[0].resolve({ ok: true });
+  await engine.waitForIdle();
+  assert.equal(service.snapshot().tasks[0].status, "in_review");
+  assert.equal(service.snapshot().tasks[0].executions.at(-1).outcome, "succeeded");
+});
+
+test("recoverRetryableFailures leaves explicit stops and non-retryable holds alone, but recovers old system holds and session cancellations", async (t) => {
+  const service = await setup(t);
+  const stopped = await newTask(service, "explicitly stopped");
+  const sessionCanceled = await newTask(service, "session cancelled");
+  const held = await newTask(service, "config hold");
+  const oldHold = await newTask(service, "old system hold");
+  await service.store.mutate("seed recover cases", (draft) => {
+    const row = (id) => draft.tasks.find((candidate) => candidate.id === id);
+    Object.assign(row(stopped.id), {
+      status: "in_progress", waitingForHuman: false,
+      executions: [{ id: "e-stop", outcome: "canceled", attempt: 1, progress: true, errorMessage: "user cancelled", errorCategory: "user_cancel", endedAt: 800 }],
+    });
+    Object.assign(row(sessionCanceled.id), {
+      status: "in_progress", waitingForHuman: false,
+      retryState: { transientRetries: 0, continuationRound: 0, noProgressStreak: 0 },
+      executions: [{ id: "e-session-stop", outcome: "failed", attempt: 1, progress: true, errorMessage: "user cancelled", errorCategory: "user_cancel", endedAt: 820 }],
+    });
+    Object.assign(row(held.id), {
+      status: "in_progress", waitingForHuman: true, waitingReason: "permission denied 403",
+      executions: [{ id: "e-held", outcome: "failed", attempt: 1, progress: true, errorMessage: "permission denied 403", errorCategory: "config_permission", endedAt: 850 }],
+    });
+    Object.assign(row(oldHold.id), {
+      status: "in_progress", waitingForHuman: true, waitingReason: "无法自动分类的错误",
+      retryState: { transientRetries: 0, continuationRound: 0, noProgressStreak: 0 },
+      executions: [{
+        id: "e-old-hold", outcome: "failed", attempt: 1, progress: true,
+        errorMessage: "goal disarmed before completion", errorCategory: "unknown", endedAt: 900,
+      }],
+      history: [{ kind: "retry_exhausted", by: "system", at: 901, note: "unknown: old classifier" }],
+    });
+    draft.settings = { ...(draft.settings ?? {}), progressPolicies: { inbox: "serial" } };
+  });
+  const timers = [];
+  const engine = new ExecutionEngine({
+    service, backend: backend(), retryPolicy: DEFAULT_RETRY_POLICY, now: () => 1000,
+    scheduleTimer: (fn, delay) => { timers.push({ fn, delay }); return () => {}; },
+  });
+  service.executionEngine = engine;
+
+  assert.equal(await engine.recoverRetryableFailures(), 2);
+  const snapshot = service.snapshot();
+  const afterStopped = snapshot.tasks.find((row) => row.id === stopped.id);
+  assert.equal(afterStopped.executions[0].outcome, "canceled");
+  assert.equal(afterStopped.waitingForHuman, false);
+  const afterSessionCanceled = snapshot.tasks.find((row) => row.id === sessionCanceled.id);
+  assert.equal(afterSessionCanceled.executions[0].retryAction, "retry");
+  assert.equal(afterSessionCanceled.executions[0].errorCategory, "user_cancel");
+  assert.equal(afterSessionCanceled.retryState.transientRetries, 1);
+  const afterHeld = snapshot.tasks.find((row) => row.id === held.id);
+  assert.equal(afterHeld.waitingForHuman, true);
+  assert.equal(afterHeld.executions[0].errorCategory, "config_permission");
+  const afterOldHold = snapshot.tasks.find((row) => row.id === oldHold.id);
+  assert.equal(afterOldHold.waitingForHuman, false);
+  assert.equal(afterOldHold.executions[0].errorCategory, "transient");
+  assert.equal(afterOldHold.executions[0].retryAction, "retry");
+  assert.equal(afterOldHold.retryState.transientRetries, 1);
+  assert.equal(timers.length, 2);
+  assert.ok(timers.every((timer) => timer.delay === 0));
+  engine.dispose();
+});

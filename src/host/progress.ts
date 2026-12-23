@@ -1,7 +1,7 @@
 import type { TaskLedgerV3 } from "../shared/ledger-v3.js";
 import type { TaskV3 } from "../shared/task-v3.js";
 import { gateBlock } from "../shared/gates.js";
-import { compareTaskLaneOrder, readTaskSort, type TaskSortBy } from "../shared/task-order.js";
+import { compareTaskLaneOrder, readTaskSort, sortTasksForLane, type TaskSortBy } from "../shared/task-order.js";
 import { readExecutionGroups, type GroupPolicy } from "./execution-group.js";
 
 export const MAX_PROGRESS_RECOVERIES = 3;
@@ -59,6 +59,33 @@ export function progressPreview(ledger: TaskLedgerV3, workspaceId: string, sortB
     .sort((a, b) => compareTaskLaneOrder(a, b, order));
 }
 
+/** A serial card holds the lane only while it is active or awaiting its own retry. */
+function blocksSerialLane(ledger: TaskLedgerV3, row: TaskV3): boolean {
+  if (row.waitingForHuman) return false;
+  const last = row.executions.at(-1);
+  if (!last) return progressCandidate(ledger, row);
+  if (last.outcome === "succeeded" || last.outcome === "canceled") return false;
+  if (last.outcome === "failed") return hasPendingRetry(row);
+  if (last.outcome === "interrupted") return typeof last.nextRetryAt === "number" || progressCandidate(ledger, row);
+  if (last.outcome === "queued" || last.outcome === "running") {
+    return last.progress === true || row.executions.some((run) => run.progress === true) || hasPendingRetry(row);
+  }
+  return false;
+}
+
+/** Serial dispatch may never overtake an earlier active/pending card in the same lane. */
+export function serialLaneBlocker(ledger: TaskLedgerV3, task: TaskV3): TaskV3 | undefined {
+  if (progressPolicy(ledger, task.workspaceId) !== "serial") return undefined;
+  const lane = sortTasksForLane(
+    ledger.tasks.filter((row) => row.workspaceId === task.workspaceId
+      && row.status === "in_progress" && row.trashedAt === undefined),
+    readTaskSort(ledger),
+  );
+  const index = lane.findIndex((row) => row.id === task.id);
+  if (index <= 0) return undefined;
+  return lane.slice(0, index).find((row) => row.id !== task.id && blocksSerialLane(ledger, row));
+}
+
 /** Never clear a human hold, even on a machine restart. */
 export function markInterruption(ledger: TaskLedgerV3, task: TaskV3, defer = false): void {
   if (task.waitingForHuman || task.lockedFields.includes("waitingForHuman")) return;
@@ -74,6 +101,7 @@ export function markInterruption(ledger: TaskLedgerV3, task: TaskV3, defer = fal
 export function progressSlotAvailable(ledger: TaskLedgerV3, task: TaskV3, occupied: TaskV3[]): boolean {
   const policy = progressPolicy(ledger, task.workspaceId);
   if (!policy) return false;
+  if (policy === "serial" && serialLaneBlocker(ledger, task)) return false;
   return !occupied.some((other) => {
     if (other.workspaceId !== task.workspaceId) return false;
     if (policy === "serial") return true;

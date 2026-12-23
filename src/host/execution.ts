@@ -18,7 +18,7 @@ import { eligibleForGroup } from "./group-selection.js";
 import { markInterruption, progressCandidate, progressPolicy, progressSlotAvailable, hasPendingRetry } from "./progress.js";
 import { TaskCenterError, type TaskCenterService } from "./task-center.js";
 import { assertTaskVersion } from "./ledger-store.js";
-import { DEFAULT_RETRY_POLICY, applyRetryDecision, classifyError, planRetry, type RetryPolicy } from "./retry-policy.js";
+import { DEFAULT_RETRY_POLICY, applyRetryDecision, classifyError, planRetry, readRetryBudgets, type RetryPolicy } from "./retry-policy.js";
 import type { RunSupervisor } from "./run-supervisor.js";
 import { planResume } from "./checkpoint.js";
 import { applyPeriodicCompletion } from "./scheduler.js";
@@ -331,10 +331,14 @@ export class ExecutionEngine {
       const snapshot = this.service.snapshot();
       const byId = new Map(snapshot.tasks.map((task) => [task.id, task]));
       this.#orderQueueForSerialLanes(snapshot, byId);
-      const occupied = snapshot.tasks.filter((task) =>
-        (task.status === "in_progress" && !task.trashedAt && !!task.claimedBy) || hasPendingRetry(task)
-        || task.executions.some((run) =>
-          run.outcome === "running" || this.owns(String(run.id)) || (run.outcome === "queued" && !!run.lease)));
+      const queuedLocally = new Set(this.#queue.map((item) => item.executionId));
+      const occupied = snapshot.tasks.filter((task) => {
+        const last = task.executions.at(-1);
+        return (task.status === "in_progress" && !task.trashedAt && !!task.claimedBy)
+          || (hasPendingRetry(task) && !(last?.outcome === "queued" && queuedLocally.has(String(last.id))))
+          || task.executions.some((run) =>
+            run.outcome === "running" || this.owns(String(run.id)) || (run.outcome === "queued" && !!run.lease));
+      });
       const foreign = occupied.filter((task) => task.executions.some((run) =>
         run.outcome === "running" && !this.owns(String(run.id)))).length;
       // A busy workspace must not block the queue for unrelated workspaces.
@@ -670,6 +674,73 @@ export class ExecutionEngine {
     };
     const cancel = this.#scheduleTimer(fire, Math.max(0, delayMs));
     this.#pendingRetryTimers.set(executionId, typeof cancel === "function" ? cancel : () => {});
+  }
+
+  /**
+   * Re-plan failed auto-progress runs that have no scheduled retry. This
+   * recovers failures classified as unknown by an older classifier after a
+   * restart, and re-arms tasks whose human hold was explicitly cleared.
+   */
+  async recoverRetryableFailures(options: { taskIds?: string[]; immediate?: boolean } = {}): Promise<number> {
+    const retryPolicy = this.#retryPolicy;
+    if (this.#disposed || retryPolicy === undefined) return 0;
+    await this.service.ready();
+    const scope = options.taskIds === undefined ? undefined : new Set(options.taskIds);
+    const immediate = options.immediate !== false;
+    const now = this.#now();
+    const isRecoverable = (ledger: any, task: TaskV3): boolean => {
+      if (scope !== undefined && !scope.has(task.id)) return false;
+      if (task.trashedAt !== undefined || task.status !== "in_progress" || task.blocked || task.claimedBy) return false;
+      if (task.lockedFields.includes("status")) return false;
+      if (!progressPolicy(ledger, task.workspaceId)) return false;
+      const last = task.executions.at(-1) as Record<string, any> | undefined;
+      if (!last || last.progress !== true || last.outcome !== "failed" || typeof last.nextRetryAt === "number") return false;
+      if (task.executions.some((run) => run.outcome === "queued" || run.outcome === "running")) return false;
+      if (last.groupId) {
+        const group = readExecutionGroups(ledger).find((row) => row.id === last.groupId);
+        if (!group || group.paused || group.cancelledAt !== undefined || group.finishedAt !== undefined) return false;
+      }
+      if (task.waitingForHuman) {
+        const lastEntry = [...(task.history ?? [])].reverse()
+          .find((entry) => entry && Number(entry.at ?? 0) >= Number(last.endedAt ?? 0));
+        if (!lastEntry || lastEntry.kind !== "retry_exhausted" || lastEntry.by !== "system") return false;
+      }
+      return true;
+    };
+    const snapshot = this.service.snapshot();
+    if (!snapshot.tasks.some((task) => isRecoverable(snapshot, task))) return 0;
+    const scheduled: Array<{ executionId: string; action: "retry" | "resume"; delayMs: number }> = [];
+    await this.service.store.mutate("execution.retry_recover", (draft: any) => {
+      for (const task of draft.tasks as TaskV3[]) {
+        if (!isRecoverable(draft, task)) continue;
+        const last = task.executions.at(-1) as Record<string, any>;
+        const errorText = String(last.errorMessage ?? last.lastError ?? "");
+        const planned = planRetry(task, errorText, { policy: retryPolicy, now });
+        let baseDecision;
+        if (planned.action === "retry_transient" || planned.action === "continue") {
+          baseDecision = planned;
+        } else if (planned.category === "user_cancel" && last.progress === true) {
+          // A failed progress run reported as session-cancelled is not an explicit board Stop.
+          // Requeue it within the same bounded budget so the serial lane cannot stall forever.
+          if (readRetryBudgets(task).transientRetries >= retryPolicy.maxTransientRetries) continue;
+          baseDecision = { category: planned.category, action: "retry_transient" as const, delayMs: 0, nextRetryAt: now };
+        } else {
+          continue;
+        }
+        const decision = immediate ? { ...baseDecision, delayMs: 0, nextRetryAt: now } : baseDecision;
+        applyRetryDecision(task, decision, now, errorText);
+        last.nextRetryAt = decision.nextRetryAt ?? now;
+        last.retryAction = decision.action === "continue" ? "resume" : "retry";
+        task.updatedAt = now;
+        scheduled.push({
+          executionId: String(last.id), action: last.retryAction as "retry" | "resume",
+          delayMs: Math.max(0, Number(last.nextRetryAt) - now),
+        });
+      }
+      return scheduled.length;
+    });
+    for (const item of scheduled) this.#scheduleAutoContinuation(item.executionId, item.action, item.delayMs);
+    return scheduled.length;
   }
 
   /** Re-arm pending nextRetryAt timers after a host restart. Returns number of timers scheduled. */

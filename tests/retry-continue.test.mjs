@@ -45,6 +45,26 @@ test("task.retry_continue calls engine.retry on the previous failed execution af
   assert.equal(out.data.waitingForHuman, false);
 });
 
+test("task.retry_continue requeues a stopped/canceled card with a reset budget", async (t) => {
+  const { service, id } = await setup(t);
+  const calls = [];
+  service.executionEngine = { async retry(executionId) { calls.push(executionId); return { executionId: "e-requeued", state: "queued" }; } };
+  await service.store.mutate("mark stopped", (draft) => {
+    const task = draft.tasks.find((candidate) => candidate.id === id);
+    task.waitingForHuman = false; delete task.waitingReason;
+    task.retryState = { transientRetries: 3, continuationRound: 2, noProgressStreak: 1 };
+    task.executions = [{ id: "e-canceled", outcome: "canceled", attempt: 1 }];
+  });
+  const out = await service.dispatch("task.retry_continue", { id, ifVersion: 2 });
+  assert.deepEqual(calls, ["e-canceled"]);
+  assert.equal(out.data.resumed, true);
+  assert.equal(out.data.waitingForHuman, false);
+  assert.equal(out.data.retryState.transientRetries, 0);
+  assert.equal(out.data.retryState.continuationRound, 0);
+  assert.equal(out.data.retryState.noProgressStreak, 0);
+  assert.ok(out.data.history.some((entry) => entry.kind === "retry_budget_reset"));
+});
+
 test("task.retry_continue is only allowed when the last execution is failed/interrupted/canceled", async (t) => {
   const { service, id } = await setup(t);
   await service.store.mutate("make running", (draft) => { draft.tasks.find((task) => task.id === id).executions[0].outcome = "running"; });
