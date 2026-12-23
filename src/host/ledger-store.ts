@@ -40,6 +40,24 @@ export interface LedgerMutation<T> {
   revision: number;
 }
 
+/** Shared storage contract implemented by the JSON and SQLite ledger stores. */
+export interface LedgerStoreLike {
+  readonly filePath: string;
+  readonly backupDir: string;
+  load(): Promise<TaskLedgerV3>;
+  readonly snapshot: TaskLedgerV3;
+  subscribe(listener: LedgerListener): () => void;
+  mutate<T>(reason: string, mutator: (draft: TaskLedgerV3) => T | Promise<T>): Promise<LedgerMutation<T>>;
+  mutateTask<T>(
+    taskId: string,
+    ifVersion: number,
+    reason: string,
+    mutator: (task: TaskV3, ledger: TaskLedgerV3) => T | Promise<T>,
+  ): Promise<LedgerMutation<T>>;
+  listBackups(): Promise<string[]>;
+  restoreBackup(backupFile: string): Promise<TaskLedgerV3>;
+}
+
 export class LedgerVersionConflictError extends Error {
   readonly code = "revision-conflict";
   readonly taskId: string;
