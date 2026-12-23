@@ -15,6 +15,8 @@ import {
   type TaskV3,
 } from "./task-v3.js";
 
+import { clonePlain } from "../host/cow-draft.js";
+
 export type ActorKind = TaskActor["kind"];
 
 export type TaskDomainErrorCode =
@@ -181,7 +183,7 @@ export function applyAgentProposal(
   options: { actor?: ActorKind; now?: number } = {},
 ): AgentProposalResult {
   const actor = options.actor ?? "agent";
-  const next = structuredClone(task);
+  const next = clonePlain(task);
   const skippedLocked: string[] = [];
   const immutable = new Set(["id", "schemaVersion", "version", "createdAt", "lockedFields"]);
   let downgradedDone = false;
@@ -191,7 +193,7 @@ export function applyAgentProposal(
     if (immutable.has(field)) continue;
     if (isFieldLocked(task, field)) { skippedLocked.push(field); continue; }
     if (field === "status") { statusPatch = value; continue; }
-    (next as unknown as Record<string, unknown>)[field] = structuredClone(value);
+    (next as unknown as Record<string, unknown>)[field] = clonePlain(value);
     applied = true;
   }
   if (statusPatch !== undefined) {
@@ -221,10 +223,10 @@ export function applyAgentProposal(
 
 /** Reapply locked fields after a scan/settlement produced a candidate object. */
 export function preserveLockedFields(before: TaskV3, candidate: TaskV3): TaskV3 {
-  const next = structuredClone(candidate);
+  const next = clonePlain(candidate);
   for (const field of before.lockedFields) {
     if (field === "id" || field === "schemaVersion" || field === "lockedFields") continue;
-    if (field in before) (next as unknown as Record<string, unknown>)[field] = structuredClone((before as unknown as Record<string, unknown>)[field]);
+    if (field in before) (next as unknown as Record<string, unknown>)[field] = clonePlain((before as unknown as Record<string, unknown>)[field]);
   }
   return next;
 }

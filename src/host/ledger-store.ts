@@ -56,6 +56,7 @@ export interface LedgerStoreLike {
   ): Promise<LedgerMutation<T>>;
   listBackups(): Promise<string[]>;
   restoreBackup(backupFile: string): Promise<TaskLedgerV3>;
+  close?(): void;
 }
 
 export class LedgerVersionConflictError extends Error {

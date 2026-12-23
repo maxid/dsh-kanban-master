@@ -26,10 +26,11 @@ import {
   validateBlockedBy,
 } from "../shared/task-domain.js";
 import {
-  LedgerStore,
   LedgerTaskNotFoundError,
   LedgerVersionConflictError,
+  type LedgerStoreLike,
 } from "./ledger-store.js";
+import { clonePlain } from "./cow-draft.js";
 
 export type ActorKind = TaskActor["kind"];
 
@@ -124,7 +125,7 @@ function validateExecutionFields(input: Record<string, unknown>): void {
 }
 
 export class TaskCenterService {
-  readonly store: LedgerStore;
+  readonly store: LedgerStoreLike;
   readonly #now: () => number;
   #init: Promise<void> | undefined;
   #closed = false;
@@ -136,7 +137,7 @@ export class TaskCenterService {
   /** Host workspace registry creator; absent when the host cannot create workspaces. */
   workspaceCreator?: (input: { path: string; title?: string }) => Promise<{ id: string; title?: string; path?: string }> | { id: string; title?: string; path?: string };
 
-  constructor(options: { store: LedgerStore; now?: () => number }) {
+  constructor(options: { store: LedgerStoreLike; now?: () => number }) {
     this.store = options.store;
     this.#now = options.now ?? (() => Date.now());
   }
@@ -334,7 +335,7 @@ export class TaskCenterService {
       if (draft.tasks.some((candidate) => candidate.id === id)) invalid("generated task id collided; retry");
       draft.tasks.push(task);
       if (Array.isArray(payload.blockedBy)) task.blockedBy = validateBlockedBy(draft, id, payload.blockedBy as string[]);
-      return structuredClone(task);
+      return clonePlain(task);
     });
     return { data: out.result, revision: out.revision };
   }
@@ -382,7 +383,7 @@ export class TaskCenterService {
       task.updatedAt = this.#now();
       task.version += 1;
       task.updatedBy = actorKind === "user" ? { kind: "user" } : { kind: "agent", sessionId: payload.sessionId as string | undefined };
-      return structuredClone(task);
+      return clonePlain(task);
     });
     return { data: out.result, revision: out.revision };
   }
@@ -398,7 +399,7 @@ export class TaskCenterService {
       transitionTask(task, to as TaskStatus, actorKind, this.#now());
       if (to !== "in_progress") { delete task.claimedBy; delete task.claimedAt; }
       task.updatedBy = actorKind === "user" ? { kind: "user" } : { kind: "agent", sessionId: payload.sessionId as string | undefined };
-      return structuredClone(task);
+      return clonePlain(task);
     });
     return { data: out.result, revision: out.revision };
   }
@@ -415,7 +416,7 @@ export class TaskCenterService {
       if (!gate.allowed) throw new TaskCenterError(gate.code ?? "conflict", gate.reason ?? "blocked", 409);
       claimTask(task, { workspaceId, sessionId, now: this.#now() });
       task.updatedBy = { kind: "agent", sessionId };
-      return structuredClone(task);
+      return clonePlain(task);
     });
     return { data: out.result, revision: out.revision };
   }
@@ -439,7 +440,7 @@ export class TaskCenterService {
       task.updatedAt = this.#now();
       if (wantsVersionBump(payload)) task.version += 1;
       task.updatedBy = author;
-      return structuredClone(task);
+      return clonePlain(task);
     });
     return { data: out.result, revision: out.revision };
   }
@@ -478,7 +479,7 @@ export class TaskCenterService {
       if (wantsVersionBump(payload)) task.version += 1;
       task.updatedAt = this.#now();
       task.updatedBy = actorKind === "user" ? { kind: "user" } : { kind: "agent", sessionId: payload.sessionId as string | undefined };
-      return structuredClone(task);
+      return clonePlain(task);
     });
     return { data: out.result, revision: out.revision };
   }
@@ -508,7 +509,7 @@ export class TaskCenterService {
         note: reportExecution ? `accepted with report ${String(reportExecution.id)}` : "accepted without report",
       }];
       task.updatedBy = { kind: "user" };
-      return structuredClone(task);
+      return clonePlain(task);
     });
     return { data: out.result, revision: out.revision };
   }
@@ -527,7 +528,7 @@ export class TaskCenterService {
       task.review = { ...(task.review ?? {}), lastRejectionReason: reason, rejectedAt: this.#now(), rejectedBy: "user" };
       task.history = [...(task.history ?? []), { kind: "rejected", by: "user", at: this.#now(), note: reason }];
       task.updatedBy = { kind: "user" };
-      return structuredClone(task);
+      return clonePlain(task);
     });
     return { data: out.result, revision: out.revision };
   }
@@ -633,7 +634,7 @@ export class TaskCenterService {
       transitionTask(task, "todo", "user", this.#now());
       delete task.claimedBy; delete task.claimedAt;
       task.updatedBy = { kind: "user" };
-      return structuredClone(task);
+      return clonePlain(task);
     });
     return { data: out.result, revision: out.revision };
   }
@@ -740,7 +741,7 @@ export class TaskCenterService {
         group.startedAt = now;
         group.confirmedWork = Object.fromEntries(rows.map((task) => [task.id, workFingerprint(task)]));
         draft.settings = { ...draft.settings, executionGroups: [...readExecutionGroups(draft), group] };
-        return structuredClone(group);
+        return clonePlain(group);
       });
       return { data: out.result, revision: out.revision };
     }
@@ -772,7 +773,7 @@ export class TaskCenterService {
       const groups = readExecutionGroups(draft);
       groups.push(group);
       draft.settings = { ...(draft.settings ?? {}), executionGroups: groups };
-      return structuredClone(group);
+      return clonePlain(group);
     });
     return { data: out.result, revision: out.revision };
   }
@@ -793,7 +794,7 @@ export class TaskCenterService {
       }
       const next = updateGroup(groups, id, patch as any, this.#now());
       draft.settings = { ...(draft.settings ?? {}), executionGroups: next };
-      return structuredClone(next.find((group) => group.id === id)!);
+      return clonePlain(next.find((group) => group.id === id)!);
     });
     return { data: out.result, revision: out.revision };
   }
@@ -805,7 +806,7 @@ export class TaskCenterService {
       if (!groups.some((group) => group.id === id)) throw new TaskCenterError("not-found", `group ${id} not found`, 404);
       const next = cancelGroup(groups, id, this.#now());
       draft.settings = { ...(draft.settings ?? {}), executionGroups: next };
-      return structuredClone(next.find((group) => group.id === id)!);
+      return clonePlain(next.find((group) => group.id === id)!);
     });
     return { data: out.result, revision: out.revision };
   }
@@ -949,7 +950,7 @@ export class TaskCenterService {
       task.updatedAt = this.#now();
       task.version += 1;
       task.updatedBy = { kind: "user" };
-      return structuredClone(task);
+      return clonePlain(task);
     });
     return { data: out.result, revision: out.revision };
   }
@@ -1024,7 +1025,7 @@ export class TaskCenterService {
       task.updatedBy = { kind: "user" };
       const settings = draft.settings as Record<string, unknown> | undefined;
       if (isRecord(settings)) clearDismissedWorkspace(settings, task.workspaceId);
-      return structuredClone(task);
+      return clonePlain(task);
     });
     return { data: out.result, revision: out.revision };
   }
@@ -1038,8 +1039,8 @@ export class TaskCenterService {
     const file = requireString(payload.file, "file");
     const backupDir = path.resolve(this.store.backupDir);
     const resolved = path.resolve(file);
-    if (!resolved.startsWith(backupDir + path.sep) || !resolved.endsWith(".bak.json")) {
-      invalid("backup file must be a .bak.json file inside the backup directory");
+    if (!resolved.startsWith(backupDir + path.sep) || !(resolved.endsWith(".bak.json") || resolved.endsWith(".bak.sqlite"))) {
+      invalid("backup file must be a .bak.json or .bak.sqlite file inside the backup directory");
     }
     try {
       const restored = await this.store.restoreBackup(resolved);
@@ -1070,6 +1071,7 @@ export class TaskCenterService {
 
   async close(): Promise<void> {
     this.#closed = true;
+    try { this.store.close?.(); } catch { /* ignore */ }
   }
 
   get closed(): boolean { return this.#closed; }

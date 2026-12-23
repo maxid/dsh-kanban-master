@@ -6,8 +6,7 @@
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-import { defaultLedgerPath } from "./host/ledger-store.js";
-import { LedgerStore } from "./host/ledger-store.js";
+import { openLedgerStore } from "./host/ledger-open.js";
 import { TaskCenterService } from "./host/task-center.js";
 import { createTaskCenterRoutes } from "./host/task-center-http.js";
 import type { OwnerAdmissionConnection } from "./host/owner-auth.js";
@@ -84,7 +83,7 @@ interface HostContext {
  */
 export function apply(ctx: HostContext): void {
   const dshHome = resolveDshHome();
-  const store = new LedgerStore({ filePath: defaultLedgerPath(dshHome) });
+  const store = openLedgerStore({ dshHome });
   const service = new TaskCenterService({ store });
   const readSettings = () => {
     try { return readUnifiedSettings(service.snapshot() as unknown as { settings?: Record<string, unknown> }); }

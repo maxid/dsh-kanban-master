@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { LEDGER_SCHEMA_VERSION, parseLedgerV3 } from "../shared/ledger-v3.js";
 import type { TaskLedgerV3 } from "../shared/ledger-v3.js";
-import type { LedgerStore } from "./ledger-store.js";
+import type { LedgerStoreLike } from "./ledger-store.js";
 import { pauseRestoredWork } from "./group-selection.js";
 import { readExecutionGroups } from "./execution-group.js";
 
@@ -137,7 +137,7 @@ export function previewImport(current: TaskLedgerV3, input: string | unknown, mo
 }
 
 /** Apply previewed import through LedgerStore's serial write lane. Invalid input throws before any write. */
-export async function applyImport(store: LedgerStore, input: string | unknown, mode: "merge" | "replace", workspaceMap?: unknown): Promise<ImportResult> {
+export async function applyImport(store: LedgerStoreLike, input: string | unknown, mode: "merge" | "replace", workspaceMap?: unknown): Promise<ImportResult> {
   const parsed = parseImport(input);
   if (!parsed.ok || !parsed.ledger) throw new Error(parsed.error ?? "invalid import");
   const before = previewImport(store.snapshot, input, mode, workspaceMap);

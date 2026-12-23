@@ -9,6 +9,7 @@
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
 import type { TaskV3 } from "../shared/task-v3.js";
@@ -16,6 +17,7 @@ import {
   LedgerFormatError,
   LEDGER_SCHEMA_VERSION,
   createEmptyLedgerV3,
+  parseLedgerV3,
   validateTaskV3Record,
   type TaskLedgerV3,
 } from "../shared/ledger-v3.js";
@@ -26,11 +28,15 @@ import {
   type LedgerStoreLike,
 } from "./ledger-store.js";
 import { createCowDraft } from "./cow-draft.js";
+import { pauseRestoredWork } from "./group-selection.js";
 import { migrateJsonLedgerToSqlite } from "./sqlite-migration.js";
+import { readLedgerFromDatabase, writeLedgerToDatabase } from "./sqlite-format.js";
 
 export interface SqliteLedgerStoreOptions extends LedgerStoreOptions {
   /** Optional legacy JSON ledger path used for automatic one-time migration. */
   jsonPath?: string;
+  /** Minimum interval between automatic SQLite backup snapshots (default 5 minutes). */
+  backupIntervalMs?: number;
 }
 
 interface ChangeSet {
@@ -96,11 +102,16 @@ function metaValue(rows: Map<string, string>, key: string): string | undefined {
   return rows.get(key);
 }
 
+function safeTimestamp(ms: number): string {
+  return new Date(ms).toISOString().replace(/[:.]/g, "-");
+}
+
 export class SqliteLedgerStore implements LedgerStoreLike {
   readonly filePath: string;
   readonly backupDir: string;
   readonly #now: () => number;
   readonly #maxBackups: number;
+  readonly #backupIntervalMs: number;
   readonly #jsonPath: string | undefined;
   #db: DatabaseSync | undefined;
   #state: TaskLedgerV3 | undefined;
@@ -108,6 +119,7 @@ export class SqliteLedgerStore implements LedgerStoreLike {
   #listeners = new Set<(ledger: TaskLedgerV3) => void>();
   #taskById = new Map<string, TaskV3>();
   #order: string[] = [];
+  #lastBackupAt: number | undefined;
 
   constructor(options: SqliteLedgerStoreOptions) {
     if (!options?.filePath) throw new Error("SqliteLedgerStore requires a filePath");
@@ -115,6 +127,7 @@ export class SqliteLedgerStore implements LedgerStoreLike {
     this.backupDir = options.backupDir ?? path.join(path.dirname(options.filePath), "backups");
     this.#now = options.now ?? (() => Date.now());
     this.#maxBackups = options.maxBackups ?? 8;
+    this.#backupIntervalMs = options.backupIntervalMs ?? 5 * 60_000;
     this.#jsonPath = options.jsonPath;
   }
 
@@ -268,7 +281,9 @@ export class SqliteLedgerStore implements LedgerStoreLike {
       || nextOrder.some((id, index) => id !== this.#order[index]);
     const changes: ChangeSet = { upserted: upsertedIds, deleted: deletedIds };
 
-    this.#persist({ next, upserted, deletedIds, nextOrder, orderChanged, changes, reason });
+    const now = this.#now();
+    this.#maybeBackup(before, reason, now);
+    this.#persist({ next, upserted, deletedIds, nextOrder, orderChanged, changes, reason, changedAt: now });
 
     this.#state = next;
     for (const id of deletedIds) this.#taskById.delete(id);
@@ -286,6 +301,7 @@ export class SqliteLedgerStore implements LedgerStoreLike {
     orderChanged: boolean;
     changes: ChangeSet;
     reason: string;
+    changedAt: number;
   }): void {
     const db = this.#db!;
     const doc = ledgerDoc(input.next);
@@ -333,7 +349,7 @@ export class SqliteLedgerStore implements LedgerStoreLike {
         INSERT INTO task_changes (revision, reason, changed_at, changed_ids)
         VALUES (?, ?, ?, ?)
       `);
-      change.run(input.next.revision, input.reason, this.#now(), JSON.stringify(input.changes));
+      change.run(input.next.revision, input.reason, input.changedAt, JSON.stringify(input.changes));
       db.exec("COMMIT");
     } catch (error) {
       try { db.exec("ROLLBACK"); } catch { /* transaction already closed */ }
@@ -355,6 +371,46 @@ export class SqliteLedgerStore implements LedgerStoreLike {
     });
   }
 
+  #maybeBackup(before: TaskLedgerV3, reason: string, now: number): void {
+    const forced = reason.startsWith("import.");
+    const hasData = before.tasks.length > 0
+      || (isRecord(before.settings) && Object.keys(before.settings).length > 0);
+    if (!forced) {
+      if (!hasData) {
+        if (this.#lastBackupAt === undefined) this.#lastBackupAt = now;
+        return;
+      }
+      if (this.#lastBackupAt !== undefined && now - this.#lastBackupAt < this.#backupIntervalMs) return;
+    }
+    this.#createBackup(before.revision, reason, now);
+    this.#lastBackupAt = now;
+  }
+
+  #createBackup(revision: number, reason: string, now: number): string {
+    const db = this.#db!;
+    fs.mkdirSync(this.backupDir, { recursive: true });
+    const safeReason = reason.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 40);
+    const finalPath = path.join(
+      this.backupDir,
+      `${path.basename(this.filePath)}.${String(revision).padStart(10, "0")}.${safeTimestamp(now)}.${safeReason}.bak.sqlite`,
+    );
+    const tmp = path.join(this.backupDir, `.${path.basename(finalPath)}.${process.pid}.${randomUUID()}.tmp`);
+    fs.rmSync(tmp, { force: true });
+    try {
+      const target = tmp.replaceAll("'", "''");
+      db.exec(`VACUUM INTO '${target}'`);
+      fs.renameSync(tmp, finalPath);
+    } catch (error) {
+      fs.rmSync(tmp, { force: true });
+      throw error;
+    }
+    const sqliteBackups = fs.readdirSync(this.backupDir).filter((name) => name.endsWith(".bak.sqlite")).sort();
+    for (const old of sqliteBackups.slice(0, Math.max(0, sqliteBackups.length - this.#maxBackups))) {
+      fs.rmSync(path.join(this.backupDir, old), { force: true });
+    }
+    return finalPath;
+  }
+
   async listBackups(): Promise<string[]> {
     try {
       const names = await fsp.readdir(this.backupDir);
@@ -368,8 +424,62 @@ export class SqliteLedgerStore implements LedgerStoreLike {
     }
   }
 
-  async restoreBackup(_backupFile: string): Promise<TaskLedgerV3> {
-    throw new Error("backup restore is not implemented yet for SqliteLedgerStore");
+  async restoreBackup(backupFile: string): Promise<TaskLedgerV3> {
+    const run = this.#queue.then(() => this.#restoreBackup(backupFile));
+    this.#queue = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  async #restoreBackup(backupFile: string): Promise<TaskLedgerV3> {
+    const before = await this.load();
+    if (before.tasks.some((task) => task.executions.some((run) => run.outcome === "queued" || run.outcome === "running"))) {
+      throw new LedgerFormatError("execution-active", "请先停止正在排队或执行的任务，再恢复备份");
+    }
+    let parsed: TaskLedgerV3;
+    if (backupFile.endsWith(".bak.sqlite")) {
+      let backupDb: DatabaseSync | undefined;
+      try {
+        backupDb = new DatabaseSync(backupFile, { readOnly: true });
+        const ledger = readLedgerFromDatabase(backupDb);
+        if (ledger === undefined) throw new LedgerFormatError("invalid-ledger", "backup ledger is empty");
+        parsed = ledger;
+      } catch (error) {
+        if (error instanceof LedgerFormatError) throw error;
+        if ((error as NodeJS.ErrnoException)?.code === "ENOENT") throw error;
+        throw new LedgerFormatError("invalid-ledger", `cannot read SQLite backup: ${String((error as Error)?.message ?? error)}`);
+      } finally {
+        try { backupDb?.close(); } catch { /* ignore */ }
+      }
+    } else if (backupFile.endsWith(".bak.json")) {
+      let text: string;
+      try {
+        text = await fsp.readFile(backupFile, "utf8");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException)?.code === "ENOENT") throw error;
+        throw error;
+      }
+      let value: unknown;
+      try {
+        value = JSON.parse(text);
+      } catch {
+        throw new LedgerFormatError("invalid-json", "backup is not valid JSON; ledger left untouched");
+      }
+      parsed = parseLedgerV3(value);
+    } else {
+      throw new LedgerFormatError("invalid-ledger", "backup must be a .bak.json or .bak.sqlite file");
+    }
+    const now = this.#now();
+    const restored = { ...structuredClone(parsed), revision: before.revision + 1 } as TaskLedgerV3;
+    if (restored.settings === undefined) restored.settings = {};
+    pauseRestoredWork(restored);
+    this.#createBackup(before.revision, "restore", now);
+    this.#lastBackupAt = now;
+    writeLedgerToDatabase(this.#db!, restored, { replace: true, reason: "backup.restore", changedAt: now });
+    this.#state = restored;
+    this.#taskById = new Map(restored.tasks.map((task) => [task.id, task]));
+    this.#order = restored.tasks.map((task) => task.id);
+    this.#emit(restored);
+    return restored;
   }
 
   /** Close the SQLite connection (primarily for tests and graceful shutdown). */
