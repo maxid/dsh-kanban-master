@@ -6,7 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-- 存储升级（v0.2.0）：生产账本切换为 SQLite（`$DSH_HOME/dsh-kanban-master.sqlite`，WAL、单写者串行队列、任务行增量写入与看板索引）；首次启动自动把 v0.1.0 的 v3 JSON 台账迁移到 SQLite，迁移前写逐字节 `.pre-sqlite.bak.json` 备份、临时库读回校验、幂等 sha 检查与冲突保护，旧 JSON 保持原样并写 `.migrated.json` 标记。
+## [0.2.0] - 2026-12-23
+
+- 存储升级：生产账本切换为 SQLite（`$DSH_HOME/dsh-kanban-master.sqlite`，WAL、单写者串行队列、任务行增量写入与看板索引）；首次启动自动把 v0.1.0 的 v3 JSON 台账迁移到 SQLite，迁移前写逐字节 `.pre-sqlite.bak.json` 备份、临时库读回校验、幂等 sha 检查与冲突保护，旧 JSON 保持原样并写 `.migrated.json` 标记。
 - 平滑降级：新增 `npm run migrate:rollback-sqlite -- --dsh-home "$DSH_HOME"`（或 `node scripts/rollback-sqlite.mjs`），把 SQLite 账本导出并校验为 v0.1.0 可读的 v3 JSON，备份现有 JSON 后删除 SQLite/`-wal`/`-shm`/标记；`--out` 仅导出不删库。导出/导入格式、`/command`、备份恢复与旧 `.bak.json` 保持兼容，详见 `docs/SQLITE-UPGRADE.md`。
 - SQLite 备份：默认最多每 5 分钟生成 `.bak.sqlite` 快照（保留最近 8 份），导入与恢复前强制备份；`backup.list`/`backup.restore` 同时兼容 `.bak.json` 与 `.bak.sqlite`，恢复仍拒绝活动执行并暂停未结束执行组。
 - 大任务量读取：新增 `GET /kanban-master/api/tasks?limit=&cursor=` 游标分页（默认 50，保留旧 `/tasks` 无分页响应）与 `GET /kanban-master/api/changes?since=<revision>` 净变化接口（任务 upsert、物理删除、依赖阻塞；settings/顶层层变更返回 `resync`）；浏览器 SSE `change` 改为增量 patch 变化任务，失效/缺口回退完整 `/state`，旧 `/state` 与 `/events` 契约保持不变。

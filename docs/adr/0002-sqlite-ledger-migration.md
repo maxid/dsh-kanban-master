@@ -1,6 +1,6 @@
 # ADR-0002: 账本存储从单文件 JSON 迁移到 SQLite
 
-- 状态：Accepted — 已在 v0.2.0 开发分支实现，待 v0.2.0 发布
+- 状态：Accepted — 已在 v0.2.0 实现
 - 日期：2026-12-23
 - 目标版本：v0.2.0（v0.1.0 仍使用单文件 JSON 台账）
 - 相关文档：[CONTRACT.md](../CONTRACT.md) · [MIGRATION-GUIDE.md](../MIGRATION-GUIDE.md)
