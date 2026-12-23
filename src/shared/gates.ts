@@ -116,12 +116,18 @@ export function waitingForHumanTasks(tasks: readonly TaskV3[]): TaskV3[] {
 export function blockedByDependency(tasks: readonly TaskV3[], settings: unknown): Array<{ taskId: string; waiting: DependencyState[] }> {
   const normalized = gateSettings(settings);
   if (!normalized.enabled) return [];
-  const byId = new Map(tasks.map((task) => [task.id, task]));
-  const out: Array<{ taskId: string; waiting: DependencyState[] }> = [];
+  const candidates: TaskV3[] = [];
   for (const task of tasks) {
-    if (!task.blockedBy?.length || task.trashedAt !== undefined || ["done", "canceled", "archived"].includes(task.status)) continue;
+    if (!task.blockedBy?.length || task.trashedAt !== undefined) continue;
+    if (task.status === "done" || task.status === "canceled" || task.status === "archived") continue;
     const gate = task.execution?.mode === "scheduled" ? "scheduled" : task.status === "in_review" ? "review" : "manual";
     if (!normalized.gates[gate]) continue;
+    candidates.push(task);
+  }
+  if (candidates.length === 0) return [];
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const out: Array<{ taskId: string; waiting: DependencyState[] }> = [];
+  for (const task of candidates) {
     const waiting = indexedDependencyState(byId, task, normalized.gateOn).filter((entry) => !entry.satisfied);
     if (waiting.length > 0) out.push({ taskId: task.id, waiting });
   }

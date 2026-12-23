@@ -1140,10 +1140,11 @@ export class TaskCenterService {
       for (const id of change.deleted) { deletes.add(id); upserts.delete(id); }
       for (const id of change.upserted) { upserts.add(id); deletes.delete(id); }
     }
-    const byId = new Map(ledger.tasks.map((task) => [task.id, task]));
+    const lookup = this.store.getTask?.bind(this.store);
+    const byId = lookup === undefined ? new Map(ledger.tasks.map((task) => [task.id, task])) : undefined;
     const tasks: TaskV3[] = [];
     for (const id of upserts) {
-      const task = byId.get(id);
+      const task = lookup !== undefined ? lookup(id) : byId!.get(id);
       if (task !== undefined) tasks.push(structuredClone(task));
       else deletes.add(id);
     }
@@ -1160,7 +1161,8 @@ export class TaskCenterService {
 
   async getTask(id: string): Promise<DispatchResult<TaskV3>> {
     const ledger = await this.ready();
-    const task = ledger.tasks.find((candidate) => candidate.id === id);
+    const lookup = this.store.getTask?.bind(this.store);
+    const task = lookup !== undefined ? lookup(id) : ledger.tasks.find((candidate) => candidate.id === id);
     if (task === undefined) taskNotFound(id);
     return { data: structuredClone(task), revision: ledger.revision };
   }

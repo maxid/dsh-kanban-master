@@ -125,3 +125,28 @@ test("cow draft accepts arbitrary mutation callbacks and clonePlain handles nest
   });
   assert.doesNotThrow(() => structuredClone(plain));
 });
+
+test("cow draft exposes direct and dirty keys for incremental persistence", () => {
+  const base = baseLedger();
+  const cow = createCowDraft(base);
+  cow.draft.tasks[0].title = "Changed";
+  assert.equal(cow.changes.directKeys(["tasks"]), undefined);
+  assert.deepEqual(cow.changes.dirtyKeys(["tasks"]).map(Number), [0]);
+  assert.deepEqual(cow.changes.directKeys(["tasks", 0]).map(String).sort(), ["title"]);
+  assert.equal(cow.materialize().tasks[0].title, "Changed");
+
+  const readOnly = createCowDraft(baseLedger());
+  assert.equal(readOnly.draft.tasks[1].title, "Task 2");
+  assert.equal(readOnly.materialize().tasks.length, 2);
+  assert.equal(readOnly.changes.directKeys(["tasks"]), undefined);
+  assert.deepEqual(readOnly.changes.dirtyKeys(["tasks"]), []);
+
+  const appended = createCowDraft(baseLedger());
+  appended.draft.tasks.push({ schemaVersion: 3, id: "t-3", title: "Task 3", version: 1, executions: [], comments: [] });
+  assert.ok(appended.changes.directKeys(["tasks"]).map(String).includes("length"));
+
+  const replaced = createCowDraft(baseLedger());
+  replaced.draft.tasks = [];
+  assert.ok(replaced.changes.directKeys([]).map(String).includes("tasks"));
+});
+

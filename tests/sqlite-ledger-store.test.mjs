@@ -212,6 +212,22 @@ test("SQLite store records change log entries and notifies subscribers", async (
   }
 });
 
+test("SQLite store exposes direct task lookup that follows reorder and deletion", async (t) => {
+  const f = await fixture(t);
+  await f.store.mutate("seed", (draft) => draft.tasks.push(makeTask(1), makeTask(2), makeTask(3)));
+  assert.equal(f.store.getTask("t-2")?.title, "Task 2");
+  await f.store.mutate("reorder", (draft) => {
+    draft.tasks.reverse();
+    draft.tasks.splice(1, 1);
+    draft.tasks.push(makeTask(4));
+  });
+  assert.equal(f.store.getTask("t-2"), undefined);
+  assert.equal(f.store.getTask("t-3")?.title, "Task 3");
+  await f.store.mutateTask("t-3", 1, "rename", (task) => { task.title = "Renamed"; task.version = 2; });
+  assert.equal(f.store.getTask("t-3")?.title, "Renamed");
+  assert.equal(f.store.getTask("missing"), undefined);
+});
+
 test("SQLite store uses WAL mode and indexed board columns", async (t) => {
   const f = await fixture(t);
   await f.store.load();

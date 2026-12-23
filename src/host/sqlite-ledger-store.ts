@@ -29,7 +29,7 @@ import {
   type LedgerStoreOptions,
   type LedgerStoreLike,
 } from "./ledger-store.js";
-import { createCowDraft } from "./cow-draft.js";
+import { createCowDraft, type CowDraftChanges } from "./cow-draft.js";
 import { pauseRestoredWork } from "./group-selection.js";
 import { migrateJsonLedgerToSqlite } from "./sqlite-migration.js";
 import {
@@ -93,6 +93,7 @@ export class SqliteLedgerStore implements LedgerStoreLike {
   #listeners = new Set<(ledger: TaskLedgerV3) => void>();
   #taskById = new Map<string, TaskV3>();
   #order: string[] = [];
+  #indexById = new Map<string, number>();
   #lastBackupAt: number | undefined;
 
   constructor(options: SqliteLedgerStoreOptions) {
@@ -123,6 +124,7 @@ export class SqliteLedgerStore implements LedgerStoreLike {
       this.#state = createEmptyLedgerV3();
       this.#taskById = new Map();
       this.#order = [];
+      this.#indexById = new Map();
       return this.#state;
     }
     const revision = Number(metaValue(meta, "revision"));
@@ -175,12 +177,17 @@ export class SqliteLedgerStore implements LedgerStoreLike {
     this.#state = ledger;
     this.#taskById = byId;
     this.#order = tasks.map((task) => task.id);
+    this.#indexById = new Map(this.#order.map((id, index) => [id, index]));
     return ledger;
   }
 
   get snapshot(): TaskLedgerV3 {
     if (this.#state === undefined) throw new Error("ledger not loaded; call load() first");
     return this.#state;
+  }
+
+  getTask(taskId: string): TaskV3 | undefined {
+    return this.#taskById.get(taskId);
   }
 
   subscribe(listener: (ledger: TaskLedgerV3) => void): () => void {
@@ -223,33 +230,61 @@ export class SqliteLedgerStore implements LedgerStoreLike {
 
   async #commit<T>(reason: string, mutator: (draft: TaskLedgerV3) => T | Promise<T>): Promise<{ result: T; revision: number }> {
     const before = await this.load();
-    const { draft, materialize } = createCowDraft(before);
+    const { draft, materialize, changes } = createCowDraft(before);
     const result = await mutator(draft);
-    const materialized = materialize();
+    return this.#commitMaterialized(before, materialize(), reason, result, changes);
+  }
+
+  #commitMaterialized<T>(
+    before: TaskLedgerV3,
+    materialized: TaskLedgerV3,
+    reason: string,
+    result: T,
+    cowChanges?: CowDraftChanges,
+  ): { result: T; revision: number } {
     const next = { ...materialized, revision: before.revision + 1 } as TaskLedgerV3;
     checkLedgerShape(next);
 
     const nextTasks = next.tasks;
-    const nextIds = new Set<string>();
-    const upserted: TaskV3[] = [];
-    const upsertedIds: string[] = [];
-    const nextOrder: string[] = [];
-    for (let index = 0; index < nextTasks.length; index += 1) {
-      const task = nextTasks[index];
-      const previous = isRecord(task) && typeof task.id === "string" ? this.#taskById.get(task.id) : undefined;
-      const unchanged = previous !== undefined && previous === task;
-      if (!unchanged) validateTaskV3Record(task, `tasks[${index}]`);
-      if (nextIds.has(task.id)) throw new LedgerFormatError("invalid-ledger", `duplicate task id: ${task.id}`);
-      nextIds.add(task.id);
-      nextOrder.push(task.id);
-      if (!unchanged) {
-        upserted.push(task);
-        upsertedIds.push(task.id);
+    let upserted: TaskV3[] = [];
+    let upsertedIds: string[] = [];
+    let deletedIds: string[] = [];
+    let nextOrder: string[];
+    let orderChanged: boolean;
+    let nextIndex: Map<string, number> | undefined;
+    if (nextTasks === before.tasks) {
+      // Settings/top-level-only mutation: no task was touched, so skip the
+      // full task scan and keep the existing order/index maps.
+      nextOrder = this.#order;
+      orderChanged = false;
+    } else if (this.#tryTaskPropertyDiff(before, nextTasks, cowChanges, (tasks, ids) => {
+      upserted = tasks;
+      upsertedIds = ids;
+    })) {
+      // Only task properties changed: reuse the existing order/index maps.
+      nextOrder = this.#order;
+      orderChanged = false;
+    } else {
+      const nextIds = new Set<string>();
+      nextOrder = new Array<string>(nextTasks.length);
+      for (let index = 0; index < nextTasks.length; index += 1) {
+        const task = nextTasks[index];
+        const previous = isRecord(task) && typeof task.id === "string" ? this.#taskById.get(task.id) : undefined;
+        const unchanged = previous !== undefined && previous === task;
+        if (!unchanged) validateTaskV3Record(task, `tasks[${index}]`);
+        if (nextIds.has(task.id)) throw new LedgerFormatError("invalid-ledger", `duplicate task id: ${task.id}`);
+        nextIds.add(task.id);
+        nextOrder[index] = task.id;
+        if (!unchanged) {
+          upserted.push(task);
+          upsertedIds.push(task.id);
+        }
       }
+      deletedIds = this.#order.filter((id) => !nextIds.has(id));
+      orderChanged = nextOrder.length !== this.#order.length
+        || nextOrder.some((id, index) => id !== this.#order[index]);
+      if (orderChanged) nextIndex = new Map(nextOrder.map((id, index) => [id, index]));
     }
-    const deletedIds = this.#order.filter((id) => !nextIds.has(id));
-    const orderChanged = nextOrder.length !== this.#order.length
-      || nextOrder.some((id, index) => id !== this.#order[index]);
     const ledgerChanged = ledgerMetaFingerprint(before) !== ledgerMetaFingerprint(next);
     const changes: ChangeSet = { upserted: upsertedIds, deleted: deletedIds, ledgerChanged };
 
@@ -261,8 +296,41 @@ export class SqliteLedgerStore implements LedgerStoreLike {
     for (const id of deletedIds) this.#taskById.delete(id);
     for (const task of upserted) this.#taskById.set(task.id, task);
     this.#order = nextOrder;
+    if (nextIndex !== undefined) this.#indexById = nextIndex;
     this.#emit(next);
     return { result, revision: next.revision };
+  }
+
+  #tryTaskPropertyDiff(
+    before: TaskLedgerV3,
+    nextTasks: TaskV3[],
+    cowChanges: CowDraftChanges | undefined,
+    setUpserts: (tasks: TaskV3[], ids: string[]) => void,
+  ): boolean {
+    if (cowChanges === undefined) return false;
+    const directRoot = cowChanges.directKeys([]);
+    if (directRoot?.some((key) => key === "tasks")) return false;
+    // Any direct array/index/length write means structural changes (push,
+    // splice, replacement); use the full diff path for those.
+    if (cowChanges.directKeys(["tasks"]) !== undefined) return false;
+    const dirtyKeys = cowChanges.dirtyKeys(["tasks"]);
+    const tasks: TaskV3[] = [];
+    const ids: string[] = [];
+    for (const rawKey of dirtyKeys) {
+      const index = typeof rawKey === "number" ? rawKey : Number(rawKey);
+      if (!Number.isInteger(index) || index < 0 || index >= nextTasks.length) return false;
+      const task = nextTasks[index];
+      const previous = before.tasks[index];
+      if (task === previous) continue;
+      if (!isRecord(task) || typeof task.id !== "string") return false;
+      // An id edit affects ordering/uniqueness; fall back to the full scan.
+      if (this.#order[index] !== task.id || (isRecord(previous) && previous.id !== task.id)) return false;
+      validateTaskV3Record(task, `tasks[${index}]`);
+      tasks.push(task);
+      ids.push(task.id);
+    }
+    setUpserts(tasks, ids);
+    return true;
   }
 
   #persist(input: {
@@ -341,12 +409,36 @@ export class SqliteLedgerStore implements LedgerStoreLike {
     reason: string,
     mutator: (task: TaskV3, ledger: TaskLedgerV3) => T | Promise<T>,
   ): Promise<{ result: T; revision: number }> {
-    return this.mutate(reason, async (draft) => {
-      const task = draft.tasks.find((candidate) => candidate.id === taskId) as TaskV3 | undefined;
-      if (task === undefined) throw new LedgerTaskNotFoundError(taskId);
-      assertTaskVersion(task, ifVersion);
-      return mutator(task, draft);
-    });
+    const run = this.#queue.then(() => this.#mutateTask(taskId, ifVersion, reason, mutator));
+    this.#queue = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  async #mutateTask<T>(
+    taskId: string,
+    ifVersion: number,
+    reason: string,
+    mutator: (task: TaskV3, ledger: TaskLedgerV3) => T | Promise<T>,
+  ): Promise<{ result: T; revision: number }> {
+    const before = await this.load();
+    const rawTask = this.#taskById.get(taskId);
+    if (rawTask === undefined) throw new LedgerTaskNotFoundError(taskId);
+    assertTaskVersion(rawTask, ifVersion);
+    const index = this.#indexById.get(taskId);
+    let task: TaskV3;
+    if (index === undefined || before.tasks[index] !== rawTask) {
+      // Defensive fallback; the index is rebuilt after every order change.
+      const { draft, materialize, changes } = createCowDraft(before);
+      const found = draft.tasks.find((candidate) => candidate.id === taskId) as TaskV3 | undefined;
+      if (found === undefined) throw new LedgerTaskNotFoundError(taskId);
+      assertTaskVersion(found, ifVersion);
+      const result = await mutator(found, draft);
+      return this.#commitMaterialized(before, materialize(), reason, result, changes);
+    }
+    const { draft, materialize, changes } = createCowDraft(before);
+    task = draft.tasks[index] as TaskV3;
+    const result = await mutator(task, draft);
+    return this.#commitMaterialized(before, materialize(), reason, result, changes);
   }
 
   #maybeBackup(before: TaskLedgerV3, reason: string, now: number): void {
@@ -476,6 +568,7 @@ export class SqliteLedgerStore implements LedgerStoreLike {
     this.#state = restored;
     this.#taskById = new Map(restored.tasks.map((task) => [task.id, task]));
     this.#order = restored.tasks.map((task) => task.id);
+    this.#indexById = new Map(this.#order.map((id, index) => [id, index]));
     this.#emit(restored);
     return restored;
   }

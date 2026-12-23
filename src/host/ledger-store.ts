@@ -87,6 +87,8 @@ export interface LedgerStoreLike {
   load(): Promise<TaskLedgerV3>;
   readonly snapshot: TaskLedgerV3;
   subscribe(listener: LedgerListener): () => void;
+  /** Optional indexed task lookup for incremental HTTP responses. */
+  getTask?(taskId: string): TaskV3 | undefined;
   mutate<T>(reason: string, mutator: (draft: TaskLedgerV3) => T | Promise<T>): Promise<LedgerMutation<T>>;
   mutateTask<T>(
     taskId: string,

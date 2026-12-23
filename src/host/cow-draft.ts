@@ -25,6 +25,8 @@ class DraftNode {
   readonly proxy: Record<PropertyKey, unknown>;
   parent: ParentLink | undefined;
   detached = false;
+  dirty = false;
+  readonly directKeys = new Set<PropertyKey>();
   readonly children = new Map<PropertyKey, DraftNode>();
 
   constructor(target: Record<PropertyKey, unknown>, parent?: ParentLink) {
@@ -84,7 +86,9 @@ class DraftNode {
   }
 
   private markChanged(): void {
-    if (this.detached || this.parent === undefined) return;
+    if (this.detached) return;
+    this.dirty = true;
+    if (this.parent === undefined) return;
     const parent = this.parent.node;
     if (parent.detached) return;
     const shadow = parent.materializeShallow();
@@ -92,9 +96,20 @@ class DraftNode {
     parent.markChanged();
   }
 
+  nodeAt(path: readonly PropertyKey[]): DraftNode | undefined {
+    let node: DraftNode = this;
+    for (const rawKey of path) {
+      const key = typeof rawKey === "number" ? String(rawKey) : rawKey;
+      const child = node.children.get(key);
+      if (child === undefined || child.detached) return undefined;
+      node = child;
+    }
+    return node;
+  }
+
   private childFor(property: PropertyKey, value: object): DraftNode {
     const existing = this.children.get(property);
-    if (existing !== undefined && !existing.detached && existing.target === value) return existing;
+    if (existing !== undefined && !existing.detached && (existing.target === value || existing.shadow === value)) return existing;
     if (existing !== undefined) {
       existing.detach();
       this.children.delete(property);
@@ -127,6 +142,7 @@ class DraftNode {
     } else {
       Reflect.set(shadow, property, next);
     }
+    this.directKeys.add(property);
     this.markChanged();
     return true;
   }
@@ -136,6 +152,7 @@ class DraftNode {
     const shadow = this.materializeShallow();
     this.detachChild(property);
     const removed = Reflect.deleteProperty(shadow, property);
+    if (removed) this.directKeys.add(property);
     this.markChanged();
     return removed;
   }
@@ -151,7 +168,10 @@ class DraftNode {
       ? { ...descriptor, value: unwrapValue(descriptor.value) }
       : descriptor;
     const result = Reflect.defineProperty(shadow, property, nextDescriptor);
-    if (result) this.markChanged();
+    if (result) {
+      this.directKeys.add(property);
+      this.markChanged();
+    }
     return result;
   }
 }
@@ -197,20 +217,46 @@ function unwrapValue(value: unknown, seen?: WeakMap<object, unknown>): unknown {
   return copy;
 }
 
+export interface CowDraftChanges {
+  /** Keys directly assigned/deleted on the node at `path`, if any. */
+  directKeys(path: readonly PropertyKey[]): PropertyKey[] | undefined;
+  /** Child object keys that were mutated anywhere in their subtree. */
+  dirtyKeys(path: readonly PropertyKey[]): PropertyKey[];
+}
+
 export interface CowDraft<T> {
   draft: T;
   /** Plain, immutable-by-convention next ledger sharing untouched subtrees with the base. */
   materialize(): T;
+  /** Lightweight mutation metadata used for incremental persistence. */
+  changes: CowDraftChanges;
 }
 
 /** Create a lazy copy-on-write draft for a JSON-like ledger object. */
 export function createCowDraft<T extends object>(base: T): CowDraft<T> {
   const root = new DraftNode(base as unknown as Record<PropertyKey, unknown>);
+  const changes: CowDraftChanges = {
+    directKeys(path) {
+      const node = root.nodeAt(path);
+      if (node === undefined || node.directKeys.size === 0) return undefined;
+      return [...node.directKeys];
+    },
+    dirtyKeys(path) {
+      const node = root.nodeAt(path);
+      if (node === undefined) return [];
+      const keys: PropertyKey[] = [];
+      for (const [key, child] of node.children) {
+        if (child.dirty && !child.detached) keys.push(key);
+      }
+      return keys;
+    },
+  };
   return {
     draft: root.proxy as unknown as T,
     materialize() {
       return (root.shadow ?? root.target) as unknown as T;
     },
+    changes,
   };
 }
 
