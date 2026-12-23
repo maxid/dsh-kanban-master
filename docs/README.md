@@ -37,6 +37,7 @@
 - [整合任务规范清单](./design/2026-12-20-super-kanban-taskboard-task-specs.md)：任务拆分与验收清单。
 - [Task v3 字段映射表](./design/task-v3-field-mapping.md)：两来源字段到统一模型的映射。
 - [ADR-0001 统一任务模型 v3](./adr/0001-unified-task-v3.md)：状态与完成语义决策。
+- [ADR-0002 JSON → SQLite 账本迁移](./adr/0002-sqlite-ledger-migration.md)：v0.2.0 存储升级方案与平滑升级约束。
 
 ## 归档与报告
 
