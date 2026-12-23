@@ -23,14 +23,22 @@ import {
 } from "../shared/ledger-v3.js";
 import {
   assertTaskVersion,
+  ledgerMetaFingerprint,
   LedgerTaskNotFoundError,
+  type LedgerChange,
   type LedgerStoreOptions,
   type LedgerStoreLike,
 } from "./ledger-store.js";
 import { createCowDraft } from "./cow-draft.js";
 import { pauseRestoredWork } from "./group-selection.js";
 import { migrateJsonLedgerToSqlite } from "./sqlite-migration.js";
-import { readLedgerFromDatabase, writeLedgerToDatabase } from "./sqlite-format.js";
+import {
+  SQLITE_SCHEMA_SQL,
+  configureSqlite,
+  ledgerDocument,
+  readLedgerFromDatabase,
+  writeLedgerToDatabase,
+} from "./sqlite-format.js";
 
 export interface SqliteLedgerStoreOptions extends LedgerStoreOptions {
   /** Optional legacy JSON ledger path used for automatic one-time migration. */
@@ -42,37 +50,11 @@ export interface SqliteLedgerStoreOptions extends LedgerStoreOptions {
 interface ChangeSet {
   upserted: string[];
   deleted: string[];
+  ledgerChanged: boolean;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-
-const SCHEMA_SQL = `
-CREATE TABLE IF NOT EXISTS meta (
-  key TEXT PRIMARY KEY,
-  value TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS tasks (
-  id TEXT PRIMARY KEY,
-  workspace_id TEXT NOT NULL,
-  status TEXT NOT NULL,
-  priority TEXT NOT NULL,
-  updated_at INTEGER NOT NULL,
-  trashed_at INTEGER,
-  version INTEGER NOT NULL,
-  payload TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_tasks_board
-  ON tasks(workspace_id, status, trashed_at, updated_at DESC);
-CREATE INDEX IF NOT EXISTS idx_tasks_status
-  ON tasks(status, updated_at DESC);
-CREATE TABLE IF NOT EXISTS task_changes (
-  revision INTEGER PRIMARY KEY,
-  reason TEXT NOT NULL,
-  changed_at INTEGER NOT NULL,
-  changed_ids TEXT NOT NULL
-);
-`;
 
 function checkLedgerShape(ledger: TaskLedgerV3): void {
   if (!isRecord(ledger)) throw new LedgerFormatError("invalid-ledger", "ledger must be an object");
@@ -88,14 +70,6 @@ function checkLedgerShape(ledger: TaskLedgerV3): void {
   if (!Array.isArray(ledger.tasks)) throw new LedgerFormatError("invalid-ledger", "ledger tasks must be an array");
   if (ledger.settings === undefined) ledger.settings = {};
   if (!isRecord(ledger.settings)) throw new LedgerFormatError("invalid-ledger", "ledger settings must be an object");
-}
-
-function ledgerDoc(ledger: TaskLedgerV3): Record<string, unknown> {
-  const doc: Record<string, unknown> = { ...ledger };
-  delete doc.schemaVersion;
-  delete doc.revision;
-  delete doc.tasks;
-  return doc;
 }
 
 function metaValue(rows: Map<string, string>, key: string): string | undefined {
@@ -224,10 +198,7 @@ export class SqliteLedgerStore implements LedgerStoreLike {
     if (this.#db !== undefined) return;
     try {
       const db = new DatabaseSync(this.filePath);
-      db.exec("PRAGMA journal_mode = WAL");
-      db.exec("PRAGMA synchronous = NORMAL");
-      db.exec("PRAGMA foreign_keys = ON");
-      db.exec("PRAGMA busy_timeout = 5000");
+      configureSqlite(db, "NORMAL");
       this.#db = db;
     } catch (error) {
       const code = (error as NodeJS.ErrnoException)?.code ?? String(error);
@@ -236,7 +207,7 @@ export class SqliteLedgerStore implements LedgerStoreLike {
   }
 
   #initSchema(): void {
-    this.#db!.exec(SCHEMA_SQL);
+    this.#db!.exec(SQLITE_SCHEMA_SQL);
   }
 
   #readMeta(): Map<string, string> {
@@ -279,7 +250,8 @@ export class SqliteLedgerStore implements LedgerStoreLike {
     const deletedIds = this.#order.filter((id) => !nextIds.has(id));
     const orderChanged = nextOrder.length !== this.#order.length
       || nextOrder.some((id, index) => id !== this.#order[index]);
-    const changes: ChangeSet = { upserted: upsertedIds, deleted: deletedIds };
+    const ledgerChanged = ledgerMetaFingerprint(before) !== ledgerMetaFingerprint(next);
+    const changes: ChangeSet = { upserted: upsertedIds, deleted: deletedIds, ledgerChanged };
 
     const now = this.#now();
     this.#maybeBackup(before, reason, now);
@@ -304,7 +276,7 @@ export class SqliteLedgerStore implements LedgerStoreLike {
     changedAt: number;
   }): void {
     const db = this.#db!;
-    const doc = ledgerDoc(input.next);
+    const doc = ledgerDocument(input.next);
     const docJson = JSON.stringify(doc);
     db.exec("BEGIN IMMEDIATE");
     try {
@@ -346,10 +318,16 @@ export class SqliteLedgerStore implements LedgerStoreLike {
       setMeta.run("doc", docJson);
       if (input.orderChanged) setMeta.run("task_order", JSON.stringify(input.nextOrder));
       const change = db.prepare(`
-        INSERT INTO task_changes (revision, reason, changed_at, changed_ids)
-        VALUES (?, ?, ?, ?)
+        INSERT INTO task_changes (revision, reason, changed_at, changed_ids, ledger_changed)
+        VALUES (?, ?, ?, ?, ?)
       `);
-      change.run(input.next.revision, input.reason, input.changedAt, JSON.stringify(input.changes));
+      change.run(
+        input.next.revision,
+        input.reason,
+        input.changedAt,
+        JSON.stringify({ upserted: input.changes.upserted, deleted: input.changes.deleted }),
+        input.changes.ledgerChanged ? 1 : 0,
+      );
       db.exec("COMMIT");
     } catch (error) {
       try { db.exec("ROLLBACK"); } catch { /* transaction already closed */ }
@@ -409,6 +387,26 @@ export class SqliteLedgerStore implements LedgerStoreLike {
       fs.rmSync(path.join(this.backupDir, old), { force: true });
     }
     return finalPath;
+  }
+
+  changesSince(since: number): LedgerChange[] {
+    if (this.#db === undefined) return [];
+    const rows = this.#db.prepare(`
+      SELECT revision, reason, changed_at, changed_ids, ledger_changed
+      FROM task_changes WHERE revision > ? ORDER BY revision ASC
+    `).all(since) as Array<{ revision: number; reason: string; changed_at: number; changed_ids: string; ledger_changed: number }>;
+    return rows.map((row) => {
+      let ids: { upserted?: unknown; deleted?: unknown } = {};
+      try { ids = JSON.parse(row.changed_ids); } catch { /* malformed rows force resync via empty ids */ }
+      return {
+        revision: Number(row.revision),
+        reason: String(row.reason),
+        changedAt: Number(row.changed_at),
+        upserted: Array.isArray(ids.upserted) ? ids.upserted.filter((id): id is string => typeof id === "string") : [],
+        deleted: Array.isArray(ids.deleted) ? ids.deleted.filter((id): id is string => typeof id === "string") : [],
+        ledgerChanged: Number(row.ledger_changed) !== 0,
+      };
+    });
   }
 
   async listBackups(): Promise<string[]> {
@@ -474,7 +472,7 @@ export class SqliteLedgerStore implements LedgerStoreLike {
     pauseRestoredWork(restored);
     this.#createBackup(before.revision, "restore", now);
     this.#lastBackupAt = now;
-    writeLedgerToDatabase(this.#db!, restored, { replace: true, reason: "backup.restore", changedAt: now });
+    writeLedgerToDatabase(this.#db!, restored, { replace: true, reason: "backup.restore", changedAt: now, ledgerChanged: true });
     this.#state = restored;
     this.#taskById = new Map(restored.tasks.map((task) => [task.id, task]));
     this.#order = restored.tasks.map((task) => task.id);

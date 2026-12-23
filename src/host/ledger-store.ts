@@ -40,6 +40,46 @@ export interface LedgerMutation<T> {
   revision: number;
 }
 
+export interface LedgerChange {
+  revision: number;
+  reason: string;
+  changedAt: number;
+  upserted: string[];
+  deleted: string[];
+  ledgerChanged: boolean;
+}
+
+export function ledgerMetaFingerprint(ledger: TaskLedgerV3): string {
+  const rest: Record<string, unknown> = { ...ledger };
+  delete rest.tasks;
+  delete rest.revision;
+  const settings = rest.settings;
+  if (typeof settings === "object" && settings !== null && !Array.isArray(settings) && Object.keys(settings).length === 0) {
+    delete rest.settings;
+  }
+  return JSON.stringify(rest);
+}
+
+function diffLedgerChanges(before: TaskLedgerV3, next: TaskLedgerV3, reason: string, changedAt: number): LedgerChange {
+  const beforeById = new Map<string, string>();
+  for (const task of before.tasks) beforeById.set(task.id, JSON.stringify(task));
+  const seen = new Set<string>();
+  const upserted: string[] = [];
+  for (const task of next.tasks) {
+    seen.add(task.id);
+    if (beforeById.get(task.id) !== JSON.stringify(task)) upserted.push(task.id);
+  }
+  const deleted = before.tasks.filter((task) => !seen.has(task.id)).map((task) => task.id);
+  return {
+    revision: next.revision,
+    reason,
+    changedAt,
+    upserted,
+    deleted,
+    ledgerChanged: ledgerMetaFingerprint(before) !== ledgerMetaFingerprint(next),
+  };
+}
+
 /** Shared storage contract implemented by the JSON and SQLite ledger stores. */
 export interface LedgerStoreLike {
   readonly filePath: string;
@@ -56,6 +96,7 @@ export interface LedgerStoreLike {
   ): Promise<LedgerMutation<T>>;
   listBackups(): Promise<string[]>;
   restoreBackup(backupFile: string): Promise<TaskLedgerV3>;
+  changesSince(since: number): LedgerChange[];
   close?(): void;
 }
 
@@ -129,6 +170,7 @@ export class LedgerStore {
   #state: TaskLedgerV3 | undefined;
   #queue: Promise<unknown> = Promise.resolve();
   #listeners = new Set<LedgerListener>();
+  #changes: LedgerChange[] = [];
 
   constructor(options: LedgerStoreOptions) {
     if (!options?.filePath) throw new Error("LedgerStore requires a filePath");
@@ -191,11 +233,19 @@ export class LedgerStore {
     const draft = structuredClone(before);
     const result = await mutator(draft);
     const next = parseLedgerV3({ ...draft, revision: before.revision + 1 });
+    const changedAt = this.#now();
+    const change = diffLedgerChanges(before, next, reason, changedAt);
     await this.#writeBackup(before, reason);
     await atomicWriteText(this.filePath, JSON.stringify(next, null, 2) + "\n");
     this.#state = next;
+    this.#changes.push(change);
+    if (this.#changes.length > 10_000) this.#changes.splice(0, this.#changes.length - 10_000);
     this.#emit(next);
     return { result, revision: next.revision };
+  }
+
+  changesSince(since: number): LedgerChange[] {
+    return this.#changes.filter((change) => change.revision > since);
   }
 
   /**
@@ -243,6 +293,7 @@ export class LedgerStore {
       await this.#writeBackup(before, "restore");
       await atomicWriteText(this.filePath, JSON.stringify(restored, null, 2) + "\n");
       this.#state = restored;
+      this.#changes = [];
       this.#emit(restored);
       return restored;
     });

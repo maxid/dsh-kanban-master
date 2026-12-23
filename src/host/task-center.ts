@@ -12,7 +12,7 @@ import { parseCron, parseRunAt, type SchedulerService } from "./scheduler.js";
 import type { GitIsolationCoordinator } from "./git-execution.js";
 import { applySettingsPatch, readUnifiedSettings, DEFAULT_UNIFIED_SETTINGS } from "../shared/settings.js";
 import { resetRetryBudget } from "./retry-policy.js";
-import { gateBlock, gateSettings } from "../shared/gates.js";
+import { blockedByDependency, gateBlock, gateSettings } from "../shared/gates.js";
 import { groupCandidates } from "./group-selection.js";
 import { progressPreview } from "./progress.js";
 import { normalizeTaskSort, readTaskSort, type TaskSortBy } from "../shared/task-order.js";
@@ -1060,6 +1060,102 @@ export class TaskCenterService {
     if (query.status !== undefined) tasks = tasks.filter((task) => task.status === query.status);
     if (query.workspaceId !== undefined) tasks = tasks.filter((task) => task.workspaceId === query.workspaceId);
     return { data: structuredClone(tasks), revision: ledger.revision };
+  }
+
+  /** Cursor-paginated task listing for large ledgers and external callers. */
+  async listTasksPage(query: {
+    status?: string | undefined;
+    workspaceId?: string | undefined;
+    limit?: string | number | undefined;
+    cursor?: string | undefined;
+  } = {}): Promise<DispatchResult<{ items: TaskV3[]; total: number; nextCursor: string | null }>> {
+    const ledger = await this.ready();
+    if (query.status !== undefined && !TASK_STATUSES.includes(query.status as TaskStatus)) invalid("unknown status filter");
+    let tasks = ledger.tasks;
+    if (query.status !== undefined) tasks = tasks.filter((task) => task.status === query.status);
+    if (query.workspaceId !== undefined) tasks = tasks.filter((task) => task.workspaceId === query.workspaceId);
+    let limit = 50;
+    if (query.limit !== undefined && query.limit !== null && String(query.limit).trim() !== "") {
+      limit = Number(query.limit);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 500) invalid("limit must be an integer between 1 and 500");
+    }
+    let offset = 0;
+    if (query.cursor !== undefined && query.cursor !== null && query.cursor !== "") {
+      if (typeof query.cursor !== "string") invalid("cursor must be a string");
+      try {
+        const decoded = JSON.parse(Buffer.from(query.cursor, "base64url").toString("utf8")) as { offset?: unknown };
+        if (!decoded || !Number.isInteger(decoded.offset) || (decoded.offset as number) < 0) throw new Error("bad cursor");
+        offset = decoded.offset as number;
+      } catch {
+        invalid("cursor is invalid");
+      }
+    }
+    const items = tasks.slice(offset, offset + limit);
+    const nextOffset = offset + items.length;
+    const nextCursor = nextOffset < tasks.length
+      ? Buffer.from(JSON.stringify({ offset: nextOffset })).toString("base64url")
+      : null;
+    return {
+      data: { items: structuredClone(items), total: tasks.length, nextCursor },
+      revision: ledger.revision,
+    };
+  }
+
+  /** Net incremental task changes since a ledger revision, or resync when unavailable/unsafe. */
+  async deltaSince(since: number): Promise<DispatchResult<{
+    resync: boolean;
+    tasks: TaskV3[];
+    deleted: string[];
+    dependencyBlocks?: ReturnType<typeof blockedByDependency>;
+  }>> {
+    if (!Number.isInteger(since) || since < 0) invalid("since must be a non-negative integer");
+    const ledger = await this.ready();
+    if (since === ledger.revision) {
+      return {
+        data: { resync: false, tasks: [], deleted: [], dependencyBlocks: blockedByDependency(ledger.tasks, ledger.settings) },
+        revision: ledger.revision,
+      };
+    }
+    if (since > ledger.revision) {
+      return { data: { resync: true, tasks: [], deleted: [] }, revision: ledger.revision };
+    }
+    const entries = this.store.changesSince(since);
+    let resync = entries.length === 0;
+    if (!resync) {
+      let expected = since + 1;
+      for (const change of entries) {
+        if (change.revision !== expected || change.ledgerChanged) {
+          resync = true;
+          break;
+        }
+        expected += 1;
+      }
+      if (!resync && expected !== ledger.revision + 1) resync = true;
+    }
+    if (resync) return { data: { resync: true, tasks: [], deleted: [] }, revision: ledger.revision };
+
+    const upserts = new Set<string>();
+    const deletes = new Set<string>();
+    for (const change of entries) {
+      for (const id of change.deleted) { deletes.add(id); upserts.delete(id); }
+      for (const id of change.upserted) { upserts.add(id); deletes.delete(id); }
+    }
+    const byId = new Map(ledger.tasks.map((task) => [task.id, task]));
+    const tasks: TaskV3[] = [];
+    for (const id of upserts) {
+      const task = byId.get(id);
+      if (task !== undefined) tasks.push(structuredClone(task));
+      else deletes.add(id);
+    }
+    return {
+      data: {
+        resync: false,
+        tasks,
+        deleted: [...deletes],
+        dependencyBlocks: blockedByDependency(ledger.tasks, ledger.settings),
+      },
+      revision: ledger.revision,
+    };
   }
 
   async getTask(id: string): Promise<DispatchResult<TaskV3>> {

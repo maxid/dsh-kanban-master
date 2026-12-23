@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS task_changes (
   revision INTEGER PRIMARY KEY,
   reason TEXT NOT NULL,
   changed_at INTEGER NOT NULL,
-  changed_ids TEXT NOT NULL
+  changed_ids TEXT NOT NULL,
+  ledger_changed INTEGER NOT NULL DEFAULT 0
 );
 `;
 
@@ -117,6 +118,7 @@ export interface WriteLedgerOptions {
   /** Optional change-log row to append at the ledger revision. */
   reason?: string;
   changedAt?: number;
+  ledgerChanged?: boolean;
   extraMeta?: Record<string, string>;
 }
 
@@ -161,10 +163,16 @@ export function writeLedgerToDatabase(db: DatabaseSync, ledger: TaskLedgerV3, op
     for (const [key, value] of Object.entries(options.extraMeta ?? {})) setMeta.run(key, value);
     if (options.reason !== undefined) {
       db.prepare(`
-        INSERT INTO task_changes (revision, reason, changed_at, changed_ids)
-        VALUES (?, ?, ?, ?)
-        ON CONFLICT(revision) DO UPDATE SET reason = excluded.reason, changed_at = excluded.changed_at, changed_ids = excluded.changed_ids
-      `).run(ledger.revision, options.reason, options.changedAt ?? Date.now(), JSON.stringify({ upserted: order, deleted: [] }));
+        INSERT INTO task_changes (revision, reason, changed_at, changed_ids, ledger_changed)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(revision) DO UPDATE SET reason = excluded.reason, changed_at = excluded.changed_at, changed_ids = excluded.changed_ids, ledger_changed = excluded.ledger_changed
+      `).run(
+        ledger.revision,
+        options.reason,
+        options.changedAt ?? Date.now(),
+        JSON.stringify({ upserted: order, deleted: [] }),
+        options.ledgerChanged === false ? 0 : 1,
+      );
     }
     db.exec("COMMIT");
   } catch (error) {

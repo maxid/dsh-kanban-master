@@ -1877,6 +1877,8 @@ window.__ModuleLoader__.load({
       const pageSize = 24;
       const sessionEdits = useRef(new Map());
       const tasksRef = useRef([]);
+      const stateRef = useRef(null);
+      stateRef.current = state;
 
       const load = useCallback(async (quiet = false) => {
         if (!quiet) setState((previous) => ({ ...previous, loading: true, error: null }));
@@ -1895,6 +1897,45 @@ window.__ModuleLoader__.load({
         }
       }, []);
 
+      const refreshIncremental = useCallback(async () => {
+        const current = stateRef.current;
+        if (!current || !current.ledger || !Number.isInteger(current.revision)) {
+          await load(true);
+          return;
+        }
+        try {
+          const payload = await requestJson(`/kanban-master/api/changes?since=${current.revision}`);
+          if (payload && payload.resync === false && Number.isInteger(payload.revision)) {
+            setState((previous) => {
+              if (!previous.ledger || payload.revision <= previous.revision) return previous;
+              const deleted = new Set(Array.isArray(payload.deleted) ? payload.deleted : []);
+              const incoming = Array.isArray(payload.tasks) ? payload.tasks : [];
+              const nextTasks = previous.ledger.tasks.filter((task) => !deleted.has(task.id)).slice();
+              const indexById = new Map(nextTasks.map((task, index) => [task.id, index]));
+              for (const task of incoming) {
+                const index = indexById.get(task.id);
+                if (index === undefined) {
+                  indexById.set(task.id, nextTasks.length);
+                  nextTasks.push(task);
+                } else {
+                  nextTasks[index] = task;
+                }
+              }
+              return {
+                ...previous,
+                loading: false,
+                error: null,
+                revision: payload.revision,
+                ledger: { ...previous.ledger, revision: payload.revision, tasks: nextTasks },
+                ...(Array.isArray(payload.dependencyBlocks) ? { dependencyBlocks: payload.dependencyBlocks } : {}),
+              };
+            });
+            return;
+          }
+        } catch { /* fall back to a full state refresh */ }
+        await load(true);
+      }, [load]);
+
       useEffect(() => { void load(); }, [load]);
       useEffect(() => {
         const policies = state.ledger?.settings?.progressPolicies;
@@ -1906,11 +1947,21 @@ window.__ModuleLoader__.load({
         if (typeof EventSource === "undefined") return undefined;
         const source = new EventSource("/kanban-master/api/events");
         let timer;
-        const refresh = () => { if (timer) return; timer = setTimeout(() => { timer = undefined; void load(true); }, 60); };
-        source.addEventListener("snapshot", refresh);
-        source.addEventListener("change", refresh);
+        let fullReload = false;
+        const refresh = (forceFull) => {
+          fullReload = fullReload || forceFull;
+          if (timer) return;
+          timer = setTimeout(() => {
+            const runFull = fullReload;
+            fullReload = false;
+            timer = undefined;
+            void (runFull ? load(true) : refreshIncremental());
+          }, 60);
+        };
+        source.addEventListener("snapshot", () => refresh(true));
+        source.addEventListener("change", () => refresh(false));
         return () => { if (timer) clearTimeout(timer); source.close(); };
-      }, [load]);
+      }, [load, refreshIncremental]);
       useEffect(() => {
         if (!toast) return undefined;
         const timer = setTimeout(() => setToast(""), 6000);

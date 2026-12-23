@@ -682,6 +682,41 @@ test("Chrome: task cards show bright state chips for in-progress, waiting, block
   }
 });
 
+test("Chrome: SSE task updates refresh incrementally without refetching full state", async (t) => {
+  const fixture = await startFixture(t);
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  let stateRequests = 0;
+  let changeRequests = 0;
+  page.on("request", (request) => {
+    const pathname = new URL(request.url()).pathname;
+    if (pathname === "/kanban-master/api/state") stateRequests += 1;
+    if (pathname === "/kanban-master/api/changes") changeRequests += 1;
+  });
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-card").first().waitFor();
+  await page.waitForTimeout(300);
+  stateRequests = 0;
+  changeRequests = 0;
+
+  await fixture.service.dispatch("task.update", { id: "t-ui-todo", ifVersion: 1, patch: { title: "Incremental title" } });
+  await page.locator('.km-card[data-task-id="t-ui-todo"]', { hasText: "Incremental title" }).waitFor();
+  assert.equal(stateRequests, 0, "task updates must not refetch the full ledger state");
+  assert.ok(changeRequests >= 1, "task updates fetch the incremental changes endpoint");
+
+  await fixture.service.dispatch("task.delete", { id: "t-ui-todo", ifVersion: 2 });
+  await page.locator('.km-card[data-task-id="t-ui-todo"]').waitFor({ state: "detached" });
+  assert.equal(stateRequests, 0, "task deletion also refreshes incrementally");
+
+  await fixture.service.dispatch("settings.update", { patch: { locale: "en" } });
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline && stateRequests === 0) await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.ok(stateRequests >= 1, "settings changes trigger a full resync fallback");
+});
+
 test("Chrome: maintenance view exposes a strict settings panel that persists via settings.update", async (t) => {
   const fixture = await startFixture(t);
   const browser = await launch(t);
