@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - 修复网络/DNS 故障导致串行自动执行连环失败：将 `getaddrinfo` / `ENOTFOUND` / `ECONNREFUSED` 等连接错误归类为 `network`，按 30s→2m→10m 退避持续等待网络恢复且不升级为待人工；等待及网络重试期间同工作区后续自动任务保持排队，成功后继续。
 - 修复串行模式「清理待人工」后失败卡片全部显示「进行中」：旧网络失败会被重新分类并按泳道顺序入队，仅首任务执行、其余卡片显示「排队中」；自动等待统一显示「等待中」（`data-wait-reason` + 网络/重试用例图标与 tooltip 区分原因），失败/取消/中断的最新执行不再误显示「进行中」。
+- 左侧菜单入口及复用的看板图标改为空心描边风格（`fill="none"`、`stroke="currentColor"`），跟随 DSH 侧栏主题配色与选中状态。
 
 ## [0.2.0] - 2026-12-23
 

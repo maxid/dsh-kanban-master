@@ -529,13 +529,13 @@ window.__ModuleLoader__.load({
     .km-root select option { background:var(--km-panel); color:var(--km-ink); }
     `;
 
-    // Monochrome so the sidebar's selected, hover and disabled colors carry through.
+    // Hollow outline so DSH sidebar/button states carry their own theme color through.
     function KanbanIcon({ size = 18 }) {
-      return h("svg", { className: "km-mark", width: size, height: size, viewBox: "0 0 24 24", fill: "currentColor", "aria-hidden": true, focusable: false },
-        h("rect", { x: 2, y: 3, width: 5, height: 18, rx: 1.6 }),
-        h("rect", { x: 9.5, y: 3, width: 5, height: 11, rx: 1.6 }),
-        h("rect", { x: 17, y: 3, width: 5, height: 7, rx: 1.6 }),
-        h("path", { d: "m11 18 3.2 3 7-7.5", fill: "none", stroke: "currentColor", strokeWidth: 2.5, strokeLinecap: "round", strokeLinejoin: "round" }));
+      return h("svg", { className: "km-mark", width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true, focusable: false },
+        h("rect", { x: 3, y: 3, width: 4.2, height: 18, rx: 1.6 }),
+        h("rect", { x: 9.9, y: 3, width: 4.2, height: 11, rx: 1.6 }),
+        h("rect", { x: 16.8, y: 3, width: 4.2, height: 7, rx: 1.6 }),
+        h("path", { d: "m11 18 3.2 3 7-7.5", strokeWidth: 2 }));
     }
     function priorityLabel(value) { return tr(PRIORITY_LABEL[value] || value || ""); }
     function statusLabel(value) { return tr(STATUS_LABEL[value] || value); }

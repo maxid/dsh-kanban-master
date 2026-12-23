@@ -5,7 +5,7 @@
 | 形态 | 槽位/服务 | 实现 |
 | --- | --- | --- |
 | 全页面板 | `main` key `dsh-kanban-master` | BoardPage |
-| 左侧任务看板入口 | `sidebar.panellist` id `dsh-kanban-master` | 唯一入口 |
+| 左侧任务看板入口 | `sidebar.panellist` id `dsh-kanban-master` | 唯一入口，看板图标为空心描边（`currentColor` 跟随 DSH 主题） |
 | 右侧栏 tab | `sidebarRightTabs.register`（id/kind `dsh-kanban-master`）+ `sidebar.right.pane.tab` | SideBoardBody → BoardPage `embedded` |
 | 会话页头按钮 | `conversation.session.header.utilities` id `dsh-kanban-master-open` | `▦ 任务`，点击 `ctx.get("layout").selectPanel("dsh-kanban-master")`；不可用时派发 `dsh-kanban-master:open` |
 | 悬浮入口 | `shell.overlay` id `dsh-kanban-master-floating` | 右下浮动圆钮，15s 轮询 `/state` 摘要：待验收/待处理/运行中/最近；点开卡片后可打开主页面板 |
@@ -14,7 +14,7 @@
 
 ## 测试
 
-`tests/ui-browser.test.mjs` 第 4 个 Chrome 用例：registrations 含 main、sidebar.panellist、sidebar.right.pane.tab、conversation.session.header.utilities、shell.overlay；sidebarRightTabs 仅 1 个 kind=`dsh-kanban-master` title「任务看板」；渲染 header 按钮点击后 `layout.selectPanel("dsh-kanban-master")` 被调用；渲染 side pane 出现 `.km-embedded` 含 5 列/9 tabs；渲染 floating 后要点切换显示摘要「待验收 2 · 待处理 2 / 运行中 2 · 最近 40」，打开按钮触发 layout。`npm test` 83/83。
+`tests/ui-browser.test.mjs` 第 4 个 Chrome 用例：registrations 含 main、sidebar.panellist、sidebar.right.pane.tab、conversation.session.header.utilities、shell.overlay；sidebarRightTabs 仅 1 个 kind=`dsh-kanban-master` title「任务看板」；侧栏图标为 `fill="none"` + `stroke="currentColor"` 的空心描边；渲染 header 按钮点击后 `layout.selectPanel("dsh-kanban-master")` 被调用；渲染 side pane 出现 `.km-embedded` 含 5 列/9 tabs；渲染 floating 后要点切换显示摘要「待验收 2 · 待处理 2 / 运行中 2 · 最近 40」，打开按钮触发 layout。`npm test` 83/83。
 
 ## 未迁入（本任务未完成项）
 

@@ -492,6 +492,16 @@ test("Chrome: side tab type, side pane, session-header button and floating summa
   assert.equal(await icon.getAttribute("width"), "22");
   assert.equal(await icon.getAttribute("height"), "22");
   assert.equal(await icon.getAttribute("aria-hidden"), "true");
+  assert.equal(await icon.getAttribute("fill"), "none", "sidebar icon uses hollow outline style");
+  assert.equal(await icon.getAttribute("stroke"), "currentColor");
+  assert.ok(Number(await icon.getAttribute("stroke-width")) >= 1.5);
+  const iconParts = await icon.locator("rect, path").evaluateAll((nodes) => nodes.map((node) => ({
+    fill: getComputedStyle(node).fill,
+    stroke: getComputedStyle(node).stroke,
+  })));
+  assert.ok(iconParts.length >= 4);
+  assert.ok(iconParts.every((part) => part.fill === "none"), "icon shapes must stay hollow");
+  assert.ok(iconParts.every((part) => part.stroke !== "none"), "icon outlines use the current theme color");
   assert.equal(await page.evaluate(() => window.__kmRenderEntry("conversation.session.header.utilities")), true);
   await page.locator(".km-header-entry svg").waitFor();
   await page.locator('[data-km-entry="header"]').click();
