@@ -52,7 +52,7 @@ window.__ModuleLoader__.load({
     function writeUiState(value) { try { localStorage.setItem(UI_STATE_KEY, JSON.stringify(value)); } catch { /* storage unavailable */ } }
     function readViewFromUrl() { try { return new URLSearchParams(window.location.search).get("view"); } catch { return null; } }
     const CSS = `
-    .km-root { --km-ink:var(--dsw-alias-label-primary,#1f2328); --km-paper:var(--dsw-alias-bg-base,#ffffff); --km-panel:var(--dsw-alias-bg-layer-1,#ffffff); --km-rule:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-red:var(--dsw-alias-state-error-primary,#e5484d); --km-teal:var(--dsw-alias-brand-primary,#4d6bfe); --km-gold:var(--dsw-alias-state-warn-primary,#d9822b); --km-green:#2ea043; --km-muted:var(--dsw-alias-label-secondary,#6b7280); --km-border:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-border-strong:var(--dsw-alias-border-l2,rgba(128,128,128,.4)); --km-inset:var(--dsw-bg-inset,rgba(128,128,128,.07)); --km-hover:var(--dsw-bg-hover,rgba(128,128,128,.12));
+    .km-root { --km-ink:var(--dsw-alias-label-primary,#1f2328); --km-paper:var(--dsw-alias-bg-base,#ffffff); --km-panel:var(--dsw-alias-bg-layer-1,#ffffff); --km-rule:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-red:var(--dsw-alias-state-error-primary,#e5484d); --km-teal:var(--dsw-alias-brand-primary,#4d6bfe); --km-gold:var(--dsw-alias-state-warn-primary,#d9822b); --km-green:#2ea043; --km-state-running:#22c55e; --km-state-waiting:#ff8c00; --km-state-blocked:#ff3b30; --km-muted:var(--dsw-alias-label-secondary,#6b7280); --km-border:var(--dsw-alias-border-l1,rgba(128,128,128,.22)); --km-border-strong:var(--dsw-alias-border-l2,rgba(128,128,128,.4)); --km-inset:var(--dsw-bg-inset,rgba(128,128,128,.07)); --km-hover:var(--dsw-bg-hover,rgba(128,128,128,.12));
       --km-p0:#e5484d; --km-p1:#f0880a; --km-p2:#2f7bff; --km-p3:#1f9d61; --km-faint:color-mix(in srgb,var(--km-muted) 72%, transparent);
       height:100%; min-height:0; max-height:100%; box-sizing:border-box; padding:10px 16px 8px; color:var(--km-ink); background:var(--km-paper); font-family:inherit; font-size:13px; line-height:1.45; display:flex; flex-direction:column; overflow:hidden; }
     .km-root * { box-sizing:border-box; }
@@ -116,6 +116,10 @@ window.__ModuleLoader__.load({
     .km-chip.km-red { color:var(--km-red); background:color-mix(in srgb,var(--km-red) 12%,transparent); }
     .km-chip.km-teal { color:var(--km-teal); background:color-mix(in srgb,var(--km-teal) 12%,transparent); }
     .km-chip.km-gold { color:var(--km-gold); background:color-mix(in srgb,var(--km-gold) 13%,transparent); }
+    .km-chip.km-state-running { color:var(--km-state-running); background:color-mix(in srgb,var(--km-state-running) 16%,transparent); border-color:color-mix(in srgb,var(--km-state-running) 42%,transparent); font-weight:600; }
+    .km-chip.km-state-waiting { color:var(--km-state-waiting); background:color-mix(in srgb,var(--km-state-waiting) 16%,transparent); border-color:color-mix(in srgb,var(--km-state-waiting) 42%,transparent); font-weight:600; }
+    .km-chip.km-state-blocked { color:var(--km-state-blocked); background:color-mix(in srgb,var(--km-state-blocked) 16%,transparent); border-color:color-mix(in srgb,var(--km-state-blocked) 42%,transparent); font-weight:600; }
+    .km-chip.km-state-queued { font-weight:600; }
     .km-chip.km-ok { color:var(--km-p3); background:color-mix(in srgb,var(--km-p3) 13%,transparent); }
     .km-chip.km-prio-P0 { color:var(--km-p0); background:color-mix(in srgb,var(--km-p0) 14%,transparent); border-color:color-mix(in srgb,var(--km-p0) 40%,transparent); font-weight:600; }
     .km-chip.km-prio-P1 { color:var(--km-p1); background:color-mix(in srgb,var(--km-p1) 15%,transparent); border-color:color-mix(in srgb,var(--km-p1) 40%,transparent); font-weight:600; }
@@ -328,7 +332,7 @@ window.__ModuleLoader__.load({
     @media (max-width: 760px) { .km-root { padding:16px 12px 45px; } .km-board { grid-template-columns:repeat(5, minmax(82vw, 1fr)); scroll-snap-type:x mandatory; } .km-column { scroll-snap-align:start; } .km-tabs { gap:0 12px; } .km-tabs .km-tab { font-size:12px; } .km-drawer { padding:10px; max-height:60%; } .km-form-grid { grid-template-columns:minmax(0,1fr); } .km-scrim { padding:10px 8px; } }
     .km-root.km-embedded .km-drawer { max-height:420px; }
     @media (prefers-reduced-motion: reduce) { .km-card, .km-card:hover { transition:none; transform:none; } }
-    @media (prefers-color-scheme: dark) { .km-root { --km-ink:var(--dsw-alias-label-primary,#e6e8eb); --km-paper:var(--dsw-alias-bg-base,#17181b); --km-panel:var(--dsw-alias-bg-layer-1,#23252b); --km-rule:var(--dsw-alias-border-l1,#3b3d45); --km-muted:var(--dsw-alias-label-secondary,#9aa0a6); --km-border:var(--dsw-alias-border-l1,#3b3d45); --km-border-strong:var(--dsw-alias-border-l2,#50535d); --km-inset:var(--dsw-bg-inset,rgba(128,128,128,.12)); --km-hover:var(--dsw-bg-hover,rgba(128,128,128,.18)); color-scheme:dark; --km-p0:#ff6b6f; --km-p1:#ffa63d; --km-p2:#6b9bff; --km-p3:#45c98a; --km-green:#3fb950; } }
+    @media (prefers-color-scheme: dark) { .km-root { --km-ink:var(--dsw-alias-label-primary,#e6e8eb); --km-paper:var(--dsw-alias-bg-base,#17181b); --km-panel:var(--dsw-alias-bg-layer-1,#23252b); --km-rule:var(--dsw-alias-border-l1,#3b3d45); --km-muted:var(--dsw-alias-label-secondary,#9aa0a6); --km-border:var(--dsw-alias-border-l1,#3b3d45); --km-border-strong:var(--dsw-alias-border-l2,#50535d); --km-inset:var(--dsw-bg-inset,rgba(128,128,128,.12)); --km-hover:var(--dsw-bg-hover,rgba(128,128,128,.18)); color-scheme:dark; --km-p0:#ff6b6f; --km-p1:#ffa63d; --km-p2:#6b9bff; --km-p3:#45c98a; --km-green:#3fb950; --km-state-running:#4ade80; --km-state-waiting:#ffa726; --km-state-blocked:#ff5c5c; } }
     /* INT-324 compact full-height board */
     .km-head { border-bottom:0; padding-bottom:0; margin-bottom:4px; align-items:center; gap:8px 12px; }
     .km-head-title { display:flex; align-items:baseline; gap:8px; min-width:0; }
@@ -650,25 +654,30 @@ window.__ModuleLoader__.load({
       const priorityChip = h("span", { className: `km-chip km-prio-${task.priority || "P3"}`, key: "priority", "data-priority-chip": task.priority || "" }, priorityLabel(task.priority));
       const blocked = isBlocked(task);
       const reason = blocked ? blockReason(task) : "";
-      const blockedChip = blocked ? h("span", { className: "km-chip km-red", key: "blocked", title: reason }, statusLabel(task.status)) : null;
-      const waitingChip = task.waitingForHuman && status !== "done" ? h("span", { className: "km-chip km-gold", key: "wait", title: task.waitingReason || "等待人工处理" }, "待人工") : null;
+      const lastRun = task.executions?.at(-1);
+      const blockedChip = blocked ? h("span", { className: "km-chip km-state-blocked", key: "blocked", "data-state-chip": "blocked", title: reason }, "阻塞中") : null;
+      const waitingChip = task.waitingForHuman && status !== "done" ? h("span", { className: "km-chip km-state-waiting", key: "wait", "data-state-chip": "waiting", title: task.waitingReason || "等待人工处理" }, "待人工") : null;
       const checklistChip = checklist.length > 0 && (status === "backlog" || status === "todo" || status === "in_progress") ? h("span", { className: "km-chip km-teal", key: "check" }, `☑ ${checked}/${checklist.length}`) : null;
       const sessionLabel = task.claimedBy || task.executions?.at(-1)?.sessionId ? "执行" : "来源";
       const sessionChip = sessionId ? h("button", { type: "button", className: "km-chip km-session-link", key: "session-link", title: `打开${sessionLabel}会话 ${sessionId}`, "aria-label": `打开任务关联会话 ${displayId(sessionId)}`, onClick: (event) => { event.stopPropagation(); if (onOpenSession) onOpenSession(sessionId); } }, `${sessionLabel}: ${displayId(sessionId)}`) : null;
-      const queuedChip = task.executions?.at(-1)?.outcome === "queued" ? h("span", { key: "queued", className: "km-chip km-teal" }, "排队中") : null;
+      const queuedChip = lastRun?.outcome === "queued" ? h("span", { key: "queued", className: "km-chip km-teal km-state-queued", "data-state-chip": "queued" }, "排队中") : null;
+      const runningChip = status === "in_progress" && !blocked && !task.waitingForHuman && lastRun?.outcome !== "queued"
+        ? h("span", { key: "running", className: "km-chip km-state-running", "data-state-chip": "running" }, "进行中") : null;
       const timeNode = h("span", { className: "km-card-time", key: "time", title: `更新时间 ${fmtTime(task.updatedAt)}` }, fmtShortTime(task.updatedAt));
       const reviewMode = status === "in_review" || status === "done";
       const chips = reviewMode
         ? [
           priorityChip,
           blockedChip,
+          waitingChip,
+          queuedChip,
           status === "done" ? h("span", { className: "km-chip km-ok", key: "done" }, "已完成") : null,
           task.model && task.model.model ? h("span", { className: "km-chip", key: "model", title: `模型 ${task.model.provider || ""}/${task.model.model}` }, `${task.model.model}${task.model.reasoningEffort ? `(${task.model.reasoningEffort})` : ""}`) : null,
           task.permission ? h("span", { className: "km-chip", key: "permission", title: `执行权限 ${task.permission}` }, permissionText(task.permission)) : null,
           sessionChip,
           timeNode,
         ].filter(Boolean)
-        : [priorityChip, blockedChip, queuedChip, waitingChip, checklistChip, sessionChip, timeNode].filter(Boolean);
+        : [priorityChip, blockedChip, waitingChip, queuedChip, runningChip, checklistChip, sessionChip, timeNode].filter(Boolean);
       const submitReject = () => {
         const reason = rejectNote.trim();
         if (!reason || !onReject) return;

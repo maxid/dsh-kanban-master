@@ -630,6 +630,58 @@ test("Chrome: task detail requeues a stopped auto-serial card into the automatic
   assert.ok(task.history.some((entry) => entry.kind === "retry_budget_reset"));
 });
 
+test("Chrome: task cards show bright state chips for in-progress, waiting, blocked and queued", async (t) => {
+  const fixture = await startFixture(t);
+  await fixture.service.store.mutate("state chips fixture", (draft) => {
+    const todo = draft.tasks.find((task) => task.id === "t-ui-todo");
+    todo.status = "in_progress";
+    todo.executions = [{ id: "e-queued", outcome: "queued", attempt: 1, progress: true, queuedAt: Date.now() }];
+  });
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".km-card").first().waitFor();
+  const chips = {
+    running: page.locator('.km-card[data-task-id="t-ui-progress"] [data-state-chip="running"]'),
+    waiting: page.locator('.km-card[data-task-id="t-ui-retry"] [data-state-chip="waiting"]'),
+    reviewWaiting: page.locator('.km-card[data-task-id="t-ui-review"] [data-state-chip="waiting"]'),
+    blocked: page.locator('.km-card[data-task-id="t-ui-backlog"] [data-state-chip="blocked"]'),
+    queued: page.locator('.km-card[data-task-id="t-ui-todo"] [data-state-chip="queued"]'),
+  };
+  for (const [key, locator] of Object.entries(chips)) await locator.waitFor();
+  assert.equal((await chips.running.innerText()).trim(), "进行中");
+  assert.equal((await chips.waiting.innerText()).trim(), "待人工");
+  assert.equal((await chips.reviewWaiting.innerText()).trim(), "待人工");
+  assert.equal((await chips.blocked.innerText()).trim(), "阻塞中");
+  assert.equal((await chips.queued.innerText()).trim(), "排队中");
+  assert.equal(await page.locator('.km-card[data-task-id="t-ui-todo"] [data-state-chip="running"]').count(), 0, "queued cards show only the queued state chip");
+  const styles = await page.evaluate(() => {
+    const read = (selector) => {
+      const el = document.querySelector(selector);
+      const style = getComputedStyle(el);
+      return { color: style.color, background: style.backgroundColor, weight: style.fontWeight };
+    };
+    return {
+      running: read('.km-card[data-task-id="t-ui-progress"] [data-state-chip="running"]'),
+      waiting: read('.km-card[data-task-id="t-ui-retry"] [data-state-chip="waiting"]'),
+      blocked: read('.km-card[data-task-id="t-ui-backlog"] [data-state-chip="blocked"]'),
+      queued: read('.km-card[data-task-id="t-ui-todo"] [data-state-chip="queued"]'),
+    };
+  });
+  const rgb = (value) => (value.match(/\d+/g) || []).slice(0, 3).map(Number);
+  const running = rgb(styles.running.color), waiting = rgb(styles.waiting.color), blocked = rgb(styles.blocked.color);
+  assert.ok(running[1] >= 180 && running[1] > running[0] && running[1] > running[2], `in-progress must be bright green: ${styles.running.color}`);
+  assert.ok(waiting[0] >= 230 && waiting[1] >= 100 && waiting[1] <= 190 && waiting[2] <= 90, `waiting must be bright orange: ${styles.waiting.color}`);
+  assert.ok(blocked[0] >= 230 && blocked[1] <= 110 && blocked[2] <= 110, `blocked must be bright red: ${styles.blocked.color}`);
+  for (const style of Object.values(styles)) {
+    assert.notEqual(style.background, "rgba(0, 0, 0, 0)");
+    assert.ok(Number(style.weight) >= 600 || style.weight === "bold", "state chips are emphasized");
+  }
+});
+
 test("Chrome: maintenance view exposes a strict settings panel that persists via settings.update", async (t) => {
   const fixture = await startFixture(t);
   const browser = await launch(t);
@@ -1828,7 +1880,7 @@ test("Chrome: task detail is a non-modal bottom drawer docked under the board", 
   t.after(() => page.close());
   await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
   await page.locator(".km-card").first().waitFor();
-  await page.locator('.km-card[data-task-id="t-ui-review"]').click();
+  await page.locator('.km-card[data-task-id="t-ui-review"] .km-card-open').click();
   const drawer = page.locator(".km-drawer");
   await drawer.waitFor();
   const geometry = await page.evaluate(() => {
