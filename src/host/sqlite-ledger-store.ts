@@ -6,6 +6,7 @@
  * persist only changed task rows plus a small ledger document (settings and
  * other top-level sections), instead of rewriting the whole ledger JSON.
  */
+import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -25,6 +26,7 @@ import {
   type LedgerStoreLike,
 } from "./ledger-store.js";
 import { createCowDraft } from "./cow-draft.js";
+import { migrateJsonLedgerToSqlite } from "./sqlite-migration.js";
 
 export interface SqliteLedgerStoreOptions extends LedgerStoreOptions {
   /** Optional legacy JSON ledger path used for automatic one-time migration. */
@@ -119,6 +121,14 @@ export class SqliteLedgerStore implements LedgerStoreLike {
   async load(): Promise<TaskLedgerV3> {
     if (this.#state !== undefined) return this.#state;
     await fsp.mkdir(path.dirname(this.filePath), { recursive: true });
+    if (!fs.existsSync(this.filePath) && this.#jsonPath !== undefined && fs.existsSync(this.#jsonPath)) {
+      await migrateJsonLedgerToSqlite({
+        jsonPath: this.#jsonPath,
+        sqlitePath: this.filePath,
+        backupDir: this.backupDir,
+        now: this.#now,
+      });
+    }
     this.#open();
     this.#initSchema();
     const meta = this.#readMeta();
