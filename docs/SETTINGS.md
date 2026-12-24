@@ -21,5 +21,5 @@
 - `maxConcurrent`：ExecutionEngine 并发上限（未显式设置时回退到宿主构造参数 3）。
 - `defaultPermission` / `defaultIsolation`：`task.create` 缺省填充。
 - `scanEnabled` 控制自动增量扫描，默认开；手动扫描独立可用。`aiEnabled` 默认关，开启且配置 `provider/model`、`aiBudget>0` 才允许扫描调用模型。预算按单次扫描计算。
-- `doneColumnLimit`（新增，10..500，默认 50）：完成列渲染上限（搜索时豁免），可“显示全部”或折叠。
+- `doneColumnLimit`（新增，10..500，默认 50）：完成列在当前时间范围（默认最近 1 天，可切换 1 周/1 月/全部）内的渲染上限（搜索时豁免），可“显示全部”或折叠；范围外更早完成的任务默认隐藏，可一键移入回收站。
 - `locale` 切换外壳标签，部分内容仍为中文；`theme` 可跟随系统或指定浅色、深色。

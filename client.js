@@ -20,6 +20,10 @@ window.__ModuleLoader__.load({
       ["board", "看板"], ["inbox", "待处理"], ["projects", "项目"], ["list", "列表"],
       ["hierarchy", "层级"], ["timeline", "时间线"], ["schedule", "日程"], ["outputs", "产出"], ["maintenance", "维护"],
     ];
+    const DONE_RANGE_OPTIONS = [["1d", "最近 1 天"], ["7d", "最近 1 周"], ["30d", "最近 1 月"], ["all", "全部"]];
+    const DONE_RANGE_MS = { "1d": 24 * 60 * 60 * 1000, "7d": 7 * 24 * 60 * 60 * 1000, "30d": 30 * 24 * 60 * 60 * 1000 };
+    const DONE_RANGE_LABEL = { "1d": "最近 1 天", "7d": "最近 1 周", "30d": "最近 1 月", "all": "全部" };
+    const TRASH_GROUP_PREVIEW = 8;
 
     let uiLocale = "zh";
     const I18N_EN = {
@@ -483,6 +487,16 @@ window.__ModuleLoader__.load({
     .km-maint-sections p { color:var(--km-muted); font-size:12px; }
     .km-maint-sections :is(input,textarea,pre) { min-width:0; max-width:100%; }
     .km-maint-sections pre { white-space:pre-wrap; }
+    .km-trash-groups { display:flex; flex-direction:column; gap:8px; }
+    .km-trash-group { border-top:1px solid var(--km-border); padding-top:8px; }
+    .km-trash-group:first-child { border-top:0; padding-top:0; }
+    .km-trash-group .km-grouphead { position:static; }
+    .km-trash-group .km-list { margin-top:4px; }
+    .km-trash-group > .km-btn { margin-top:6px; }
+    .km-done-controls { display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; margin:0 0 6px; }
+    .km-done-controls .km-select { padding:3px 6px; font-size:11px; min-width:0; max-width:100%; }
+    .km-done-controls .km-btn { padding:3px 7px; font-size:11px; }
+    .km-done-controls .km-caption { font-size:11px; }
     .km-settings-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr)); gap:12px 22px; margin:16px 0; }
     .km-settings-field { display:grid; grid-template-columns:104px 1fr; align-items:center; font-size:12px; }
     .km-settings-field input:not([type=checkbox]) { background:var(--km-panel); border:1px solid var(--km-border); color:inherit; padding:5px 8px; border-radius:6px; }
@@ -539,6 +553,16 @@ window.__ModuleLoader__.load({
     }
     function priorityLabel(value) { return tr(PRIORITY_LABEL[value] || value || ""); }
     function statusLabel(value) { return tr(STATUS_LABEL[value] || value); }
+    function doneTimestamp(task) {
+      const accepted = Number(task?.review?.acceptedAt);
+      if (Number.isFinite(accepted) && accepted > 0) return accepted;
+      const acceptedEntry = [...(task?.history ?? [])].reverse().find((entry) => entry?.kind === "accepted" && entry?.at !== undefined);
+      if (acceptedEntry) {
+        const at = typeof acceptedEntry.at === "number" ? acceptedEntry.at : Date.parse(String(acceptedEntry.at));
+        if (Number.isFinite(at) && at > 0) return at;
+      }
+      return Number(task?.updatedAt ?? task?.createdAt ?? 0) || 0;
+    }
     function fmtTime(value) { if (value === undefined || value === null) return ""; const date = new Date(Number.isFinite(Number(value)) ? Number(value) : value); return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString(); }
     function displayId(id) { return String(id || "").slice(0, 10); }
     function taskSessionIds(task) {
@@ -668,7 +692,7 @@ window.__ModuleLoader__.load({
         h("circle", { cx: 8, cy: 8, r: 6 }),
         h("path", { d: "M8 4.5V8l2.5 1.5" }));
     }
-    function TaskCard({ task, onOpen, onDragStart, onOpenSession, onAccept, onReject, onUnblock, busy }) {
+    function TaskCard({ task, onOpen, onDragStart, onOpenSession, onAccept, onReject, onUnblock, onTrash, busy }) {
       const status = task.status;
       const [rejectOpen, setRejectOpen] = useState(false);
       const [rejectNote, setRejectNote] = useState("");
@@ -728,7 +752,10 @@ window.__ModuleLoader__.load({
         }
         deliverable = h("div", { className: "km-card-deliverable" }, rows);
       }
-      const actions = status !== "in_review" ? null : rejectOpen
+      const actions = status === "done"
+        ? h("div", { className: "km-card-actions" },
+            h("button", { type: "button", className: "km-btn km-card-action", "data-action": "card-trash", disabled: busy, onClick: (event) => { event.stopPropagation(); if (onTrash) void onTrash(task, "delete"); } }, "移至回收站"))
+        : status !== "in_review" ? null : rejectOpen
         ? h("div", { className: "km-quick-reject", onClick: (event) => event.stopPropagation() },
             h("input", { className: "km-select km-quick-note", value: rejectNote, "aria-label": "退回原因", placeholder: "退回原因", autoFocus: true, onChange: (event) => setRejectNote(event.target.value),
               onKeyDown: (event) => { if (event.key === "Enter") submitReject(); else if (event.key === "Escape") { event.preventDefault(); setRejectOpen(false); setRejectNote(""); } } }),
@@ -1895,6 +1922,8 @@ window.__ModuleLoader__.load({
       const [dropTarget, setDropTarget] = useState(null);
       const [groupWorkspaceId, setGroupWorkspaceId] = useState("");
       const [collapsedGroups, setCollapsedGroups] = useState(() => new Set(Array.isArray(initialUi.collapsedGroups) ? initialUi.collapsedGroups.filter((value) => typeof value === "string") : []));
+      const [expandedTrashGroups, setExpandedTrashGroups] = useState(() => new Set());
+      const [doneRange, setDoneRange] = useState(() => DONE_RANGE_OPTIONS.some(([value]) => value === initialUi.doneRange) ? initialUi.doneRange : "1d");
       const [createStatus, setCreateStatus] = useState(null);
       const [createDueDate, setCreateDueDate] = useState("");
       const [editTask, setEditTask] = useState(null);
@@ -2061,12 +2090,13 @@ window.__ModuleLoader__.load({
       const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
       useEffect(() => { if (page > pageCount) setPage(pageCount); }, [page, pageCount]);
       useEffect(() => { setPage(1); }, [query, blockedOnly, sortBy, workspaceFilter, view]);
-      useEffect(() => { writeUiState({ view, query, blockedOnly, sortBy, workspaceFilter, page, collapsedGroups: Array.from(collapsedGroups), doneCollapsed }); }, [view, query, blockedOnly, sortBy, workspaceFilter, page, collapsedGroups, doneCollapsed]);
+      useEffect(() => { writeUiState({ view, query, blockedOnly, sortBy, workspaceFilter, page, collapsedGroups: Array.from(collapsedGroups), doneCollapsed, doneRange }); }, [view, query, blockedOnly, sortBy, workspaceFilter, page, collapsedGroups, doneCollapsed, doneRange]);
       useEffect(() => {
         if (state.ledger && workspaceFilter && !workspaces.some((ws) => ws.id === workspaceFilter)) setWorkspaceFilter("");
       }, [state.ledger, workspaces, workspaceFilter]);
 
       const toggleWorkspaceGroup = (key) => setCollapsedGroups((previous) => { const next = new Set(previous); if (next.has(key)) next.delete(key); else next.add(key); return next; });
+      const toggleTrashGroup = (key) => setExpandedTrashGroups((previous) => { const next = new Set(previous); if (next.has(key)) next.delete(key); else next.add(key); return next; });
       const scanSessions = async (mode, workspaceId) => {
         if (scanning) return;
         setScanning(true);
@@ -2358,6 +2388,26 @@ window.__ModuleLoader__.load({
         } catch (error) { setToast(`操作未完成：${error instanceof Error ? error.message : String(error)}`); }
         finally { setBusy(false); }
       };
+      const trashCompletedTasks = async (items) => {
+        if (busy || !items.length) return;
+        setBusy(true);
+        let trashed = 0;
+        let firstError = "";
+        try {
+          for (const task of items) {
+            try {
+              await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "task.delete", payload: { id: task.id, ifVersion: task.version } }) });
+              trashed += 1;
+            } catch (error) {
+              if (!firstError) firstError = error instanceof Error ? error.message : String(error);
+            }
+          }
+          if (trashed === 0 && firstError) setToast(`移入回收站失败：${firstError}`);
+          else if (firstError) setToast(`已将 ${trashed} 个更早完成的任务移入回收站，部分失败：${firstError}`);
+          else setToast(`已将 ${trashed} 个更早完成的任务移入回收站。`);
+          await load(true);
+        } finally { setBusy(false); }
+      };
       const createTask = async (draft) => {
         if (busy) return "正在处理其他操作，请稍后再试。";
         setBusy(true);
@@ -2458,15 +2508,20 @@ window.__ModuleLoader__.load({
             staleRuntime ? h("span", { role: "alert" }, reloadHint) : null);
         const renderLane = (status) => {
             const blockedLane = status === "blocked";
+            const isDone = status === "done";
             const rows = blockedLane ? blockedRows : filtered.filter((task) => task.status === status && !isBlocked(task));
             const doneLimitRaw = state.ledger && state.ledger.settings && state.ledger.settings.unified ? state.ledger.settings.unified.doneColumnLimit : undefined;
             const doneLimit = Number.isInteger(doneLimitRaw) && doneLimitRaw >= 10 && doneLimitRaw <= 500 ? doneLimitRaw : 50;
-            const collapsed = status === "done" && doneCollapsed;
-            const capped = status === "done" && !collapsed && !query.trim() && !showAllDone && rows.length > doneLimit;
+            const doneWindow = isDone && !query.trim() && doneRange !== "all" ? DONE_RANGE_MS[doneRange] : undefined;
+            const doneCutoff = doneWindow === undefined ? null : Date.now() - doneWindow;
+            const inRangeRows = doneCutoff === null ? rows : rows.filter((task) => doneTimestamp(task) >= doneCutoff);
+            const hiddenDoneRows = doneCutoff === null ? [] : rows.filter((task) => doneTimestamp(task) < doneCutoff);
+            const collapsed = isDone && doneCollapsed;
+            const capped = isDone && !collapsed && !query.trim() && !showAllDone && inRangeRows.length > doneLimit;
             const rendered = capped
-              ? rows.slice().sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0)).slice(0, doneLimit)
-              : rows;
-            const cardFor = (task) => h(TaskCard, { key: task.id, task, onOpen: openTask, onDragStart, onOpenSession: jumpToSession, onAccept: acceptTask, onReject: rejectTask, busy, onUnblock: (row) => setBlock(row, false) });
+              ? inRangeRows.slice().sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0)).slice(0, doneLimit)
+              : inRangeRows;
+            const cardFor = (task) => h(TaskCard, { key: task.id, task, onOpen: openTask, onDragStart, onOpenSession: jumpToSession, onAccept: acceptTask, onReject: rejectTask, busy, onUnblock: (row) => setBlock(row, false), onTrash: trashAction });
             const groupedCards = (list) => {
               const byWorkspace = new Map();
               for (const task of list) { const wsId = task.workspaceId || ""; if (!byWorkspace.has(wsId)) byWorkspace.set(wsId, []); byWorkspace.get(wsId).push(task); }
@@ -2500,7 +2555,8 @@ window.__ModuleLoader__.load({
               },
               onDrop: (event) => void onDrop(event, status) },
               h("div", { key: "head", className: "km-colhead", title: blockedLane ? "拖入卡片可标记阻塞，不改变原状态，也不会停止正在运行的会话。" : status === "in_progress" ? "将待规划或待办任务拖到这里，启动独立的新会话。" : undefined },
-                h("h2", null, blockedLane ? tr("已阻塞") : statusLabel(status)), h("span", { className: "km-count" }, String(rows.length)),
+                h("h2", null, blockedLane ? tr("已阻塞") : statusLabel(status)),
+                h("span", { className: "km-count", title: isDone && doneCutoff !== null && hiddenDoneRows.length ? `当前显示 ${inRangeRows.length} / 共 ${rows.length} 张` : undefined }, String(isDone && doneCutoff !== null ? inRangeRows.length : rows.length)),
                 blockedLane ? h("button", { className: "km-coladd", type: "button", "aria-label": blockedOnly ? "返回全部泳道" : "展开阻塞泳道", onClick: () => setBlockedOnly(!blockedOnly) },
                   h("svg", { width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
                     h("path", { d: blockedOnly ? "M2 6h4V2M14 10h-4v4" : "M6 2H2v4m8 8h4v-4" }))) : null,
@@ -2513,8 +2569,19 @@ window.__ModuleLoader__.load({
                 : blockedLane && !rows.length ? (blockedOnly ? empty(tr("没有匹配的阻塞任务。")) : null)
                 : rows.length === 0 ? empty(({ backlog: "从会话扫描或新建任务开始。", todo: "将准备好的任务移到这里。", in_progress: "暂无正在执行的任务。", in_review: "待验收的结果会显示在这里。", done: "验收通过的任务会保留在这里。" })[status])
                   : h(React.Fragment, null,
-                    capped ? h("div", { className: "km-colnote", "data-section": "done-cap" }, `仅显示最近 ${doneLimit} / 共 ${rows.length} 张 `, h("button", { type: "button", className: "km-btn", "data-action": "show-all-done", onClick: () => setShowAllDone(true) }, "显示全部")) : null,
-                    h("div", { key: "cards", className: "km-cards" }, !workspaceFilter ? groupedCards(rendered) : rendered.map(cardFor))));
+                    isDone ? h("div", { className: "km-done-controls", "data-section": "done-controls" },
+                      h("select", { className: "km-select", "aria-label": "已完成时间范围", "data-action": "done-range", value: doneRange, disabled: busy,
+                        onChange: (event) => { setDoneRange(event.target.value); setShowAllDone(false); } },
+                        DONE_RANGE_OPTIONS.map(([value, label]) => h("option", { key: value, value }, label))),
+                      hiddenDoneRows.length ? h("span", { className: "km-caption", "data-section": "done-hidden" }, `已隐藏 ${hiddenDoneRows.length} 张更早完成`) : null,
+                      hiddenDoneRows.length ? h("button", { type: "button", className: "km-btn", "data-action": "trash-old-done", disabled: busy,
+                        title: `将${DONE_RANGE_LABEL[doneRange]}之前完成的任务移入回收站（可从回收站恢复）`,
+                        onClick: () => void trashCompletedTasks(hiddenDoneRows) }, `更早完成移入回收站 (${hiddenDoneRows.length})`) : null) : null,
+                    inRangeRows.length === 0
+                      ? h("div", { key: "done-empty-range", className: "km-empty", "data-section": "done-range-empty" }, `没有${DONE_RANGE_LABEL[doneRange]}内完成的任务，共 ${rows.length} 张更早完成。`)
+                      : h(React.Fragment, null,
+                        capped ? h("div", { className: "km-colnote", "data-section": "done-cap" }, `仅显示最近 ${doneLimit} / 共 ${inRangeRows.length} 张 `, h("button", { type: "button", className: "km-btn", "data-action": "show-all-done", onClick: () => setShowAllDone(true) }, "显示全部")) : null,
+                        h("div", { key: "cards", className: "km-cards" }, !workspaceFilter ? groupedCards(rendered) : rendered.map(cardFor)))));
         };
         body = h(React.Fragment, null,
           !blockedOnly && groupBar,
@@ -2579,6 +2646,26 @@ window.__ModuleLoader__.load({
             };
           });
         })();
+        const trashGroups = (() => {
+          const removedById = new Map(removedWorkspaces.map((record) => [record.workspaceId, record]));
+          const byWorkspace = new Map();
+          for (const task of trash) {
+            const wsId = task.workspaceId || "";
+            if (!byWorkspace.has(wsId)) byWorkspace.set(wsId, []);
+            byWorkspace.get(wsId).push(task);
+          }
+          const labelFor = (wsId) => {
+            const record = removedById.get(wsId);
+            return (record && (record.title || record.path)) || workspaceName(wsId) || "未分配";
+          };
+          return [...byWorkspace.entries()]
+            .sort(([a], [b]) => labelFor(a).localeCompare(labelFor(b)))
+            .map(([wsId, items]) => ({
+              wsId: wsId || "none",
+              label: labelFor(wsId),
+              items: [...items].sort((a, b) => Number(b.trashedAt || 0) - Number(a.trashedAt || 0)),
+            }));
+        })();
         const sections = { scan: "会话扫描", trash: "回收站", groups: "执行组", settings: "统一设置", transfer: "导入导出", backups: "备份与恢复" };
         body = h("div", { className: "km-pane", key: view }, viewHead("维护", `台账版本 ${state.revision} · ${tasks.length} 张任务`),
           h("div", { className: "km-maint-layout" },
@@ -2607,7 +2694,22 @@ window.__ModuleLoader__.load({
                   h("strong", null, record.title || record.path || displayId(record.workspaceId)),
                   h("small", null, [record.removedTasks !== null ? `${record.removedTasks} 个任务随项目移入回收站` : "已移除项目", record.removedAt ? fmtTime(record.removedAt) : null].filter(Boolean).join(" · "))),
                 h("button", { type: "button", className: "km-btn", "data-action": "restore-workspace", disabled: busy, onClick: () => void restoreWorkspace(record) }, "恢复项目")))) : null,
-            trash.length ? h("ul", { className: "km-list" }, trash.map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask, extra: h("small", null, fmtTime(task.trashedAt)) }))) : removedWorkspaces.length ? null : h("p", null, "回收站为空。")),
+            trash.length ? h("div", { className: "km-trash-groups" }, trashGroups.map((group) => {
+              const groupKey = `trash:${group.wsId}`;
+              const collapsed = collapsedGroups.has(groupKey);
+              const expanded = expandedTrashGroups.has(groupKey);
+              const preview = expanded ? group.items : group.items.slice(0, TRASH_GROUP_PREVIEW);
+              return h("section", { key: group.wsId, className: "km-ws-group km-trash-group", "data-trash-group": group.wsId },
+                h("button", { type: "button", className: "km-grouphead", "data-group-key": groupKey, "aria-expanded": collapsed ? "false" : "true", onClick: () => toggleWorkspaceGroup(groupKey) },
+                  h("svg", { className: "km-groupchev", viewBox: "0 0 16 16", width: 12, height: 12, fill: "none", stroke: "currentColor", strokeWidth: 1.5, "aria-hidden": "true" }, h("path", { d: "m5 3 5 5-5 5" })),
+                  h("span", { className: "km-groupicon", "aria-hidden": "true" },
+                    h("svg", { viewBox: "0 0 16 16", width: 12, height: 12, fill: "none", stroke: "currentColor", strokeWidth: 1.3, strokeLinecap: "round", strokeLinejoin: "round" }, h("path", { d: "M1.5 3.5a1 1 0 0 1 1-1h3.5a1 1 0 0 1 .8.4L8 4.5h5.5a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-8z" }))),
+                  h("span", { className: "km-groupname" }, group.label),
+                  h("span", { className: "km-groupcount" }, String(group.items.length))),
+                collapsed ? null : h(React.Fragment, null,
+                  h("ul", { className: "km-list" }, preview.map((task) => h(TaskRow, { key: task.id, task, onOpen: openTask, extra: h("small", null, fmtTime(task.trashedAt)) }))),
+                  group.items.length > TRASH_GROUP_PREVIEW ? h("button", { type: "button", className: "km-btn", "data-action": "toggle-trash-group", "data-group-key": groupKey, onClick: () => toggleTrashGroup(groupKey) }, expanded ? "收起" : `显示全部（${group.items.length}）`) : null));
+            })) : removedWorkspaces.length ? null : h("p", null, "回收站为空。")),
           (() => {
             const groups = (state.ledger && state.ledger.settings && state.ledger.settings.executionGroups) || [];
             return h("section", { "data-section": "groups", "aria-label": "执行组" },

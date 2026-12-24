@@ -164,3 +164,9 @@
 - 任务详情「执行配置」显示 `子智能体：Codex` 或 `子智能体：Claude Code`，执行记录显示该次执行的 `子智能体`；工作区自动执行/执行组预览行也会附带子智能体标签。
 - 新建任务可通过 `taskboard_create` / `task.create` 指定 `subagent`（枚举 `codex | claude-code`）；`task.update` 与 `taskboard_update` 仍仅允许用户修改该字段。
 - Chrome 用例覆盖新建/编辑保存与详情展示、子智能体选项与新建/编辑下拉一致性；`npm test` 270 tests（269 pass / 1 skip）。
+
+## 回收站分组与已完成时间范围（2026-12-24）
+
+- **维护 → 回收站**：回收站任务按项目（workspace）分组，组头沿用 `.km-grouphead`（`aria-expanded`、折叠状态存 `collapsedGroups` 的 `trash:<workspaceId>`）；每组默认只预览最近 8 条（按 `trashedAt` 倒序），超过 8 条时提供「显示全部（N）」/「收起」（`data-action="toggle-trash-group"`），避免回收站内容无限拉长页面。
+- **看板 → 已完成列**：新增时间范围下拉 `data-action="done-range"`（`最近 1 天` 默认 / `最近 1 周` / `最近 1 月` / `全部`，选择存 UI state 的 `doneRange`）；完成时间优先取 `review.acceptedAt`，其次历史 `accepted` 记录、`updatedAt`、`createdAt`。范围外任务不计入列头计数和 `doneColumnLimit` 上限，只显示「已隐藏 N 张更早完成」（`data-section="done-hidden"`）与「更早完成移入回收站 (N)」（`data-action="trash-old-done"`，逐个调用 `task.delete`，可从回收站恢复）。已完成卡片新增快速动作「移至回收站」（`data-action="card-trash"`）。
+- Chrome 用例覆盖回收站分组/预览/展开/折叠，以及已完成列 1 天/1 周/1 月/全部切换、批量移入回收站和单卡移入回收站；`npm test` 329 tests（328 pass / 1 skip）。

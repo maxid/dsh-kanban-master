@@ -1803,6 +1803,139 @@ test("Chrome: done column caps rendered cards at doneColumnLimit, expands on dem
   assert.equal(await done.locator(".km-card").count(), 15);
 });
 
+test("Chrome: maintenance recycle bin groups trashed tasks by project and previews each group", async (t) => {
+  const fixture = await startFixture(t, [
+    { id: "ws-ui", title: "UI Workspace", path: "/Users/demo/ui" },
+    { id: "ws-other", title: "Other Project", path: "/Users/demo/other" },
+  ]);
+  const now = Date.now();
+  await fixture.service.store.mutate("seed trash groups", (draft) => {
+    const seedTrash = (id, title, workspaceId, trashedAt) => draft.tasks.push({
+      schemaVersion: 3, id, title, description: "", prompt: "", workspaceId, status: "todo", blocked: false,
+      priority: "P2", tags: [], origin: "manual", lockedFields: [], comments: [], executions: [],
+      version: 1, createdAt: trashedAt, updatedAt: trashedAt, trashedAt,
+    });
+    for (let i = 0; i < 10; i += 1) {
+      seedTrash(`t-trash-ui-${i}`, `Trashed UI ${String(i).padStart(2, "0")}`, "ws-ui", now - i * 1000);
+    }
+    seedTrash("t-trash-other-0", "Trashed Other 0", "ws-other", now - 20_000);
+    seedTrash("t-trash-other-1", "Trashed Other 1", "ws-other", now - 30_000);
+  });
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 1000 } });
+  t.after(() => page.close());
+  await page.goto(fixture.base + "/?view=maintenance", { waitUntil: "domcontentloaded" });
+  const section = page.locator('[data-section="trash"]');
+  await section.waitFor();
+  const groups = section.locator(".km-trash-group");
+  await groups.first().waitFor();
+  assert.equal(await groups.count(), 2, "trashed tasks are grouped by project");
+  const headers = await groups.locator(".km-grouphead").allInnerTexts();
+  assert.match(headers[0], /Other Project/);
+  assert.match(headers[1], /UI Workspace/);
+
+  const uiGroup = section.locator('[data-trash-group="ws-ui"]');
+  const otherGroup = section.locator('[data-trash-group="ws-other"]');
+  assert.match(await uiGroup.locator(".km-grouphead").innerText(), /10/);
+  assert.equal(await otherGroup.locator(".km-list .km-row").count(), 2);
+  assert.equal(await otherGroup.locator('[data-action="toggle-trash-group"]').count(), 0);
+  assert.equal(await uiGroup.locator(".km-list .km-row").count(), 8, "a large recycle group is previewed instead of rendering every task");
+  assert.equal(await uiGroup.locator(".km-row", { hasText: "Trashed UI 00" }).count(), 1);
+  assert.equal(await uiGroup.locator(".km-row", { hasText: "Trashed UI 09" }).count(), 0);
+  const showAll = uiGroup.locator('[data-action="toggle-trash-group"]');
+  assert.match(await showAll.innerText(), /显示全部（10）/);
+  await showAll.click();
+  assert.equal(await uiGroup.locator(".km-list .km-row").count(), 10);
+  assert.equal(await uiGroup.locator(".km-row", { hasText: "Trashed UI 09" }).count(), 1);
+  assert.match(await showAll.innerText(), /收起/);
+  await uiGroup.locator(".km-grouphead").click();
+  assert.equal(await uiGroup.locator(".km-grouphead").getAttribute("aria-expanded"), "false");
+  assert.equal(await uiGroup.locator(".km-list .km-row").count(), 0);
+  await uiGroup.locator(".km-grouphead").click();
+  assert.equal(await uiGroup.locator(".km-grouphead").getAttribute("aria-expanded"), "true");
+  assert.equal(await uiGroup.locator(".km-list .km-row").count(), 10);
+});
+
+test("Chrome: done lane defaults to recent 1 day, offers 1 week/1 month and trashes older completed tasks", async (t) => {
+  const fixture = await startFixture(t, [{ id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" }]);
+  const now = Date.now();
+  const hour = 60 * 60 * 1000;
+  const day = 24 * hour;
+  await fixture.service.store.mutate("seed done ranges", (draft) => {
+    const seedDone = (id, title, patch) => draft.tasks.push({
+      schemaVersion: 3, id, title, description: "", prompt: "", workspaceId: "ws-ui", status: "done", blocked: false,
+      priority: "P2", tags: [], origin: "manual", lockedFields: [], comments: [], executions: [],
+      version: 1, createdAt: now - 90 * day, updatedAt: now, ...patch,
+    });
+    seedDone("t-done-recent", "Done recent", { updatedAt: now - 2 * hour, review: { acceptedAt: now - 2 * hour } });
+    seedDone("t-done-3d", "Done three days", { updatedAt: now, review: { acceptedAt: now - 3 * day } });
+    seedDone("t-done-20d", "Done twenty days", { updatedAt: now - 20 * day });
+    seedDone("t-done-60d", "Done sixty days", { updatedAt: now, review: { acceptedAt: now - 60 * day } });
+  });
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  const waitCount = async (locator, expected, message) => {
+    for (let i = 0; i < 250; i += 1) {
+      if (await locator.count() === expected) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error(message || `expected ${expected} matching elements, got ${await locator.count()}`);
+  };
+  const waitState = async (predicate, message) => {
+    for (let i = 0; i < 250; i += 1) {
+      if (predicate(fixture.service.snapshot())) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error(message);
+  };
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  const done = page.locator('.km-column[data-status="done"]');
+  await done.waitFor();
+  const range = done.locator('[data-action="done-range"]');
+  await range.waitFor();
+  assert.equal(await range.inputValue(), "1d");
+  assert.equal(await done.locator(".km-card").count(), 2, "default done list shows only tasks completed within 1 day");
+  assert.equal(await done.locator('.km-card[data-task-id="t-done-recent"]').count(), 1);
+  for (const id of ["t-done-3d", "t-done-20d", "t-done-60d"]) {
+    assert.equal(await done.locator(`.km-card[data-task-id="${id}"]`).count(), 0);
+  }
+  assert.match(await done.locator('[data-section="done-hidden"]').innerText(), /已隐藏 3 张更早完成/);
+  const bulkTrash = done.locator('[data-action="trash-old-done"]');
+  assert.match(await bulkTrash.innerText(), /更早完成移入回收站 \(3\)/);
+
+  await range.selectOption("7d");
+  await waitCount(done.locator(".km-card"), 3, "1 week range did not include the 3-day task");
+  assert.equal(await done.locator('.km-card[data-task-id="t-done-3d"]').count(), 1);
+  assert.match(await done.locator('[data-section="done-hidden"]').innerText(), /已隐藏 2 张更早完成/);
+  await range.selectOption("30d");
+  await waitCount(done.locator(".km-card"), 4, "1 month range did not include the 20-day task");
+  assert.equal(await done.locator('.km-card[data-task-id="t-done-20d"]').count(), 1);
+  await range.selectOption("all");
+  await waitCount(done.locator(".km-card"), 5, "all range did not show every completed task");
+  assert.equal(await done.locator('[data-section="done-hidden"]').count(), 0);
+  assert.equal(await done.locator('[data-action="trash-old-done"]').count(), 0);
+
+  await range.selectOption("1d");
+  await waitCount(done.locator(".km-card"), 2);
+  await bulkTrash.click();
+  await waitState((ledger) => ["t-done-3d", "t-done-20d", "t-done-60d"]
+    .every((id) => typeof ledger.tasks.find((task) => task.id === id)?.trashedAt === "number"), "older completed tasks were not moved to the recycle bin");
+  await page.locator(".km-toast", { hasText: /已将 3 个更早完成的任务移入回收站/ }).waitFor();
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-done-recent").trashedAt, undefined);
+  await waitCount(done.locator(".km-card"), 2);
+  assert.equal(await done.locator('[data-action="trash-old-done"]').count(), 0);
+
+  await done.locator('.km-card[data-task-id="t-done-recent"] [data-action="card-trash"]').click();
+  await waitState((ledger) => typeof ledger.tasks.find((task) => task.id === "t-done-recent")?.trashedAt === "number", "done card quick trash did not land");
+  await page.locator(".km-toast", { hasText: "已移入回收站。" }).waitFor();
+  await waitCount(done.locator(".km-card"), 1);
+});
+
 test("Chrome: every priority level gets its own bright chip color and card edge", async (t) => {
   const fixture = await startFixture(t, [{ id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" }]);
   const browser = await launch(t);
