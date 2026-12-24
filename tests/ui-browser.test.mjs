@@ -1246,6 +1246,10 @@ test("Chrome: project scan, scoped task defaults, prerequisites, scheduling and 
   assert.deepEqual(row.blockedBy, ["t-ui-todo"]);
   assert.equal(row.execution.cron, "0 9 * * 1-5");
   await page.getByText("移入回收站").click();
+  const trashDialog = page.getByRole("dialog", { name: /移至回收站/ });
+  await trashDialog.waitFor();
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === row.id).trashedAt, undefined, "opening the trash confirmation must not delete anything");
+  await trashDialog.locator('[data-action="confirm-trash"]').click();
   await page.getByText("恢复任务").waitFor();
   await page.reload();
   await page.getByRole("tab", { name: "维护" }).click();
@@ -1287,6 +1291,10 @@ test("Chrome: maintenance exports JSON and CSV, rejects third-party data and mer
   await page.getByRole("button", { name: "预览导入" }).click();
   await page.getByText(/合并模式：待导入 1 张.*新增 1/).waitFor();
   await confirm.click();
+  const importDialog = page.getByRole("dialog", { name: "确认导入" });
+  await importDialog.waitFor();
+  assert.equal(fixture.service.snapshot().tasks.length, taskCount, "import waits for modal confirmation");
+  await importDialog.locator('[data-action="confirm-import-apply"]').click();
   await page.locator(".km-toast", { hasText: "已导入" }).waitFor();
   assert.equal(fixture.service.snapshot().tasks.length, taskCount + 1);
   assert.equal(fixture.service.snapshot().tasks.some((task) => task.id === "t-ui-imported"), true);
@@ -1748,6 +1756,10 @@ test("Chrome: task detail can edit fields, move to recycle bin and restore", asy
   await page.locator(".km-drawer").getByText("子智能体：Codex").waitFor();
 
   await page.getByRole("button", { name: "移入回收站" }).click();
+  const trashDialog = page.getByRole("dialog", { name: /移至回收站/ });
+  await trashDialog.waitFor();
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-todo").trashedAt, undefined, "opening the trash confirmation must not delete anything");
+  await trashDialog.locator('[data-action="confirm-trash"]').click();
   await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-todo").trashedAt !== undefined, "delete did not land");
   await page.getByRole("button", { name: "恢复任务" }).click();
   await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-todo").trashedAt === undefined, "restore did not land");
@@ -1766,6 +1778,14 @@ test("Chrome: maintenance backup panel lists backups and restores the latest one
   const panel = page.locator('[data-section="backups"]');
   await panel.waitFor();
   await panel.locator('[data-action="backup-restore"]').first().click();
+  const backupDialog = page.getByRole("dialog", { name: "恢复备份" });
+  await backupDialog.waitFor();
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-todo").title, "After restore", "opening the backup confirmation must not restore yet");
+  await backupDialog.locator('[data-action="cancel-backup-restore"]').click();
+  await backupDialog.waitFor({ state: "detached" });
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-todo").title, "After restore");
+  await panel.locator('[data-action="backup-restore"]').first().click();
+  await page.getByRole("dialog", { name: "恢复备份" }).locator('[data-action="confirm-backup-restore"]').click();
   for (let i = 0; i < 250 && fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-todo").title !== "Before restore"; i += 1) {
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
@@ -1931,8 +1951,18 @@ test("Chrome: done lane defaults to recent 1 day, offers 1 week/1 month and tras
 
   await rangeButton("1d").click();
   await waitCount(done.locator(".km-card"), 2);
+  const olderIds = ["t-done-3d", "t-done-20d", "t-done-60d"];
+  const olderTrashed = () => olderIds.filter((id) => fixture.service.snapshot().tasks.find((task) => task.id === id)?.trashedAt !== undefined);
   await bulkTrash.click();
-  await waitState((ledger) => ["t-done-3d", "t-done-20d", "t-done-60d"]
+  const bulkDialog = page.getByRole("dialog", { name: /更早完成移入回收站/ });
+  await bulkDialog.waitFor();
+  assert.deepEqual(olderTrashed(), [], "opening the bulk trash confirmation must not delete anything");
+  await bulkDialog.locator('[data-action="cancel-trash"]').click();
+  await bulkDialog.waitFor({ state: "detached" });
+  assert.deepEqual(olderTrashed(), [], "cancelling the bulk trash confirmation keeps every task");
+  await bulkTrash.click();
+  await page.getByRole("dialog", { name: /更早完成移入回收站/ }).locator('[data-action="confirm-trash"]').click();
+  await waitState((ledger) => olderIds
     .every((id) => typeof ledger.tasks.find((task) => task.id === id)?.trashedAt === "number"), "older completed tasks were not moved to the recycle bin");
   await page.locator(".km-toast", { hasText: /已将 3 个更早完成的任务移入回收站/ }).waitFor();
   assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-done-recent").trashedAt, undefined);
@@ -1940,6 +1970,10 @@ test("Chrome: done lane defaults to recent 1 day, offers 1 week/1 month and tras
   assert.equal(await done.locator('[data-action="trash-old-done"]').count(), 0);
 
   await done.locator('.km-card[data-task-id="t-done-recent"] [data-action="card-trash"]').click();
+  const cardDialog = page.getByRole("dialog", { name: /移至回收站/ });
+  await cardDialog.waitFor();
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-done-recent").trashedAt, undefined, "opening the card trash confirmation must not delete anything");
+  await cardDialog.locator('[data-action="confirm-trash"]').click();
   await waitState((ledger) => typeof ledger.tasks.find((task) => task.id === "t-done-recent")?.trashedAt === "number", "done card quick trash did not land");
   await page.locator(".km-toast", { hasText: "已移入回收站。" }).waitFor();
   await waitCount(done.locator(".km-card"), 1);
@@ -2477,6 +2511,7 @@ test("Chrome: import preview maps unknown workspaces by merging or creating a lo
   await createRow.locator('[data-action="import-create-workspace-title"]').fill("Import project");
   await createRow.locator('[data-action="import-create-workspace"]').click();
   await confirm.click();
+  await page.getByRole("dialog", { name: "确认导入" }).locator('[data-action="confirm-import-apply"]').click();
   await page.locator(".km-toast", { hasText: "已导入" }).waitFor();
   assert.deepEqual(created.map((item) => ({ path: item.path, title: item.title })), [{ path: "/tmp/import-project", title: "Import project" }]);
   const merged = fixture.service.snapshot().tasks.find((task) => task.id === "t-remote-merge");

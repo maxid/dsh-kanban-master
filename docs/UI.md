@@ -170,3 +170,10 @@
 - **维护 → 回收站**：回收站任务按项目（workspace）分组，组头沿用 `.km-grouphead`（`aria-expanded`、折叠状态存 `collapsedGroups` 的 `trash:<workspaceId>`）；每组默认只预览最近 8 条（按 `trashedAt` 倒序），超过 8 条时提供「显示全部（N）」/「收起」（`data-action="toggle-trash-group"`），避免回收站内容无限拉长页面。
 - **看板 → 已完成列**：时间范围以图标按钮放在已完成列标题栏 `data-action="done-range"`（`data-range="1d|7d|30d|all"`，`aria-pressed` 表示当前项，默认 `1d` 最近 1 天，可切换 1 周 / 1 月 / 全部，选择存 UI state 的 `doneRange`）；完成时间优先取 `review.acceptedAt`，其次历史 `accepted` 记录、`updatedAt`、`createdAt`。范围外任务不计入列头计数和 `doneColumnLimit` 上限，只显示「已隐藏 N 张更早完成」（`data-section="done-hidden"`）与标题栏垃圾桶图标「更早完成移入回收站」（`data-action="trash-old-done"`，`data-count` 与角标显示数量，逐个调用 `task.delete`，可从回收站恢复）。已完成卡片新增垃圾桶图标快捷动作「移至回收站」（`data-action="card-trash"`，`aria-label`/tooltip）。
 - Chrome 用例覆盖回收站分组/预览/展开/折叠，以及已完成列 1 天/1 周/1 月/全部切换、批量移入回收站和单卡移入回收站；`npm test` 329 tests（328 pass / 1 skip）。
+
+## 危险操作确认弹框（2026-12-25）
+
+- 新增共享确认弹框 `ConfirmModal`（`.km-scrim.km-modal-scrim` + `.km-modal.km-confirm-modal`，`role="dialog"`、`aria-modal="true"`；Esc、点击遮罩和「取消」关闭，默认焦点落在「取消」，确认按钮使用危险红色样式）。
+- 所有移入回收站操作均先弹框确认再调用 `task.delete`：详情抽屉「移入回收站」、已完成卡片垃圾桶图标（`data-action="card-trash"`）、标题栏批量「更早完成移入回收站」（`data-action="trash-old-done"`）。确认弹框按钮为 `data-action="confirm-trash"` / `data-action="cancel-trash"`；取消不会修改任何任务。
+- 维护页「恢复备份」先确认再调用 `backup.restore`（`data-action="confirm-backup-restore"` / `cancel-backup-restore`）；导入「确认导入」先弹出确认合并/替换（`data-action="confirm-import-apply"` / `cancel-import-apply`）后才调用 `import/apply`。
+- 项目页「移除项目」保留既有确认弹框。Chrome 用例覆盖移入回收站、批量移入回收站、备份恢复和导入确认的取消/确认路径。

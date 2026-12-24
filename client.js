@@ -238,6 +238,7 @@ window.__ModuleLoader__.load({
     .km-btn.km-btn-danger:hover:not(:disabled) { background:color-mix(in srgb,var(--km-red) 16%, var(--km-panel)); border-color:var(--km-red); }
     .km-confirm-modal { width:min(460px,100%); padding:18px 20px; }
     .km-confirm-modal h2 { margin:0 0 8px; font-size:16px; }
+    .km-confirm-modal p { margin:0 0 8px; color:var(--km-muted); font-size:13px; line-height:1.6; }
     .km-ws-missing-id { display:block; word-break:break-all; color:var(--km-muted); font-size:11px; }
     .km-removed-workspace { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 10px; border:1px solid var(--km-border); border-radius:8px; margin-bottom:8px; background:var(--km-inset); }
     .km-removed-workspace .km-inline { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; }
@@ -722,6 +723,21 @@ window.__ModuleLoader__.load({
     function TrashIcon({ className } = {}) {
       return h("svg", { className, width: 13, height: 13, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true, focusable: false },
         h("path", { d: "M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M6.8 7v3.5M9.2 7v3.5" }));
+    }
+    function ConfirmModal({ title, message, confirmLabel = "确认", cancelLabel = "取消", confirmAction, cancelAction, busy = false, onConfirm, onCancel, children }) {
+      useEffect(() => {
+        const onKeyDown = (event) => { if (event.key === "Escape" && !busy) onCancel(); };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+      }, [busy, onCancel]);
+      return h("div", { className: "km-scrim km-modal-scrim", onMouseDown: (event) => { if (event.target === event.currentTarget && !busy) onCancel(); } },
+        h("section", { className: "km-modal km-confirm-modal", role: "dialog", "aria-modal": "true", "aria-label": title },
+          h("h2", null, title),
+          h("p", null, message),
+          children || null,
+          h("div", { className: "km-actions", style: { justifyContent: "flex-end", marginTop: "14px" } },
+            h("button", { type: "button", className: "km-btn", "data-action": cancelAction || "confirm-cancel", disabled: busy, autoFocus: true, onClick: onCancel }, cancelLabel),
+            h("button", { type: "button", className: "km-btn km-btn-danger", "data-action": confirmAction || "confirm-ok", disabled: busy, onClick: onConfirm }, busy ? "处理中…" : confirmLabel))));
     }
     function TaskCard({ task, onOpen, onDragStart, onOpenSession, onAccept, onReject, onUnblock, onTrash, busy }) {
       const status = task.status;
@@ -1753,6 +1769,7 @@ window.__ModuleLoader__.load({
       const [workspaceMaps, setWorkspaceMaps] = useState({});
       const [working, setWorking] = useState(false);
       const [error, setError] = useState("");
+      const [confirmingApply, setConfirmingApply] = useState(false);
       const previewSeq = useRef(0);
       const post = async (path, body) => {
         const response = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -1854,7 +1871,8 @@ window.__ModuleLoader__.load({
       };
       const missing = preview?.ok ? (preview.missingWorkspaces || []) : [];
       const workspaceLabel = (id) => { const row = workspaces.find((item) => item.id === id); return row ? (row.title || row.path || displayId(id)) : displayId(id); };
-      return h("section", { "data-section": "transfer", "aria-label": "导入导出" },
+      return h(React.Fragment, null,
+        h("section", { "data-section": "transfer", "aria-label": "导入导出" },
         h("h3", null, "导入 / 导出"),
         h("p", null, "仅支持导入 Kanban Master 导出的 JSON 或本插件的 v3 台账备份。CSV 只用于查看，不能导入。"),
         h("div", { className: "km-actions" },
@@ -1869,7 +1887,7 @@ window.__ModuleLoader__.load({
         h("textarea", { className: "km-select", "aria-label": "导入 JSON 内容", placeholder: "也可以把导出的 JSON 粘贴到这里…", disabled: working, value: text, onChange: (e) => resetInput(e.target.value) }),
         h("div", { className: "km-actions", style: { marginTop: "8px" } },
           h("button", { type: "button", className: "km-btn", disabled: working || busy || !text.trim(), onClick: () => void previewNow() }, "预览导入"),
-          h("button", { type: "button", className: "km-btn km-btn-primary", disabled: working || busy || !preview?.ok || missing.length > 0, onClick: () => void applyNow() }, "确认导入")),
+          h("button", { type: "button", className: "km-btn km-btn-primary", disabled: working || busy || !preview?.ok || missing.length > 0, onClick: () => setConfirmingApply(true) }, "确认导入")),
         error ? h("div", { className: "km-import-preview km-red", role: "alert" }, error) : null,
         preview ? h("div", { className: "km-import-preview", role: "status" }, preview.ok
           ? `${mode === "replace" ? "替换" : "合并"}模式：待导入 ${preview.incomingTasks} 张 · 新增 ${preview.added.length} · 更新 ${preview.updated.length} · 未变 ${preview.unchanged.length}${mode === "replace" ? ` · 移除 ${preview.removedCount}` : ""}${preview.attachmentsOmitted ? ` · 附件元数据 ${preview.attachmentsOmitted}` : ""}${missing.length ? ` · 本机不存在工作区 ${missing.map((ws) => ws.id).join("、")}` : ""}`
@@ -1901,13 +1919,24 @@ window.__ModuleLoader__.load({
                     h("button", { type: "button", className: "km-btn", "data-action": "import-pick-workspace-path", "aria-label": `选择系统目录 ${ws.id}`, disabled: working || busy || !!entry.target, onClick: () => void pickForImport(ws.id) }, "选择目录"),
                     h("input", { type: "text", className: "km-select", "aria-label": `新工作区标题 ${ws.id}`, "data-action": "import-create-workspace-title", placeholder: "标题（可选）", value: entry.title || "", disabled: working || busy || !!entry.target, onChange: (e) => updateMap(ws.id, { title: e.target.value }) }),
                     h("button", { type: "button", className: "km-btn", "data-action": "import-create-workspace", disabled: working || busy || !!entry.target || !(entry.path || "").trim(), onClick: () => void createForImport(ws.id) }, entry.target ? "已创建" : "新建工作区")));
-          })) : null);
+          })) : null),
+        confirmingApply ? h(ConfirmModal, {
+          title: "确认导入",
+          message: mode === "replace" ? "替换会覆盖当前设置并移除文件中没有的任务，确定继续吗？" : "合并会覆盖同 ID 的任务，确定继续吗？",
+          confirmLabel: mode === "replace" ? "确认替换" : "确认合并",
+          confirmAction: "confirm-import-apply",
+          cancelAction: "cancel-import-apply",
+          busy: working || busy,
+          onConfirm: () => { setConfirmingApply(false); void applyNow(); },
+          onCancel: () => { if (!working && !busy) setConfirmingApply(false); },
+        }) : null);
     }
 
     function BackupsPanel({ revision, busy, onChanged, onNotify }) {
       const [backups, setBackups] = useState([]);
       const [error, setError] = useState("");
       const [working, setWorking] = useState(false);
+      const [pendingRestore, setPendingRestore] = useState(null);
       const loadBackups = async () => {
         try {
           const payload = await requestJson("/kanban-master/api/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "backup.list", payload: {} }) });
@@ -1927,13 +1956,24 @@ window.__ModuleLoader__.load({
         finally { setWorking(false); }
       };
       const recent = backups.slice().reverse().slice(0, 10);
-      return h("section", { "data-section": "backups", "aria-label": "备份与恢复" },
+      return h(React.Fragment, null,
+        h("section", { "data-section": "backups", "aria-label": "备份与恢复" },
         h("h3", null, `备份与恢复（${backups.length}）`),
         h("p", null, "系统会定期自动生成备份（导入、恢复前也会强制备份）；恢复会把账本回滚到该备份并重新递增 revision。"),
         recent.length === 0 ? h("p", null, "还没有可用备份。") : h("ul", { className: "km-list" }, recent.map((file) => h("li", { key: file, className: "km-row" },
           h("span", { className: "km-inline" }, String(file).split("/").pop()),
-          h("button", { type: "button", className: "km-btn", "data-action": "backup-restore", disabled: working || busy, onClick: () => void restore(file) }, "恢复")))),
-        error ? h("div", { role: "alert", className: "km-red" }, error) : null);
+          h("button", { type: "button", className: "km-btn", "data-action": "backup-restore", disabled: working || busy, onClick: () => setPendingRestore(file) }, "恢复")))),
+        error ? h("div", { role: "alert", className: "km-red" }, error) : null),
+        pendingRestore ? h(ConfirmModal, {
+          title: "恢复备份",
+          message: `确定将账本恢复到备份 ${String(pendingRestore).split("/").pop()} 吗？恢复会回滚当前账本到该备份。`,
+          confirmLabel: "确认恢复",
+          confirmAction: "confirm-backup-restore",
+          cancelAction: "cancel-backup-restore",
+          busy: working || busy,
+          onConfirm: () => { const file = pendingRestore; setPendingRestore(null); void restore(file); },
+          onCancel: () => { if (!working && !busy) setPendingRestore(null); },
+        }) : null);
     }
 
     function BoardPage({ embedded = false } = {}) {
@@ -1948,6 +1988,7 @@ window.__ModuleLoader__.load({
       const [page, setPage] = useState(() => Number.isInteger(initialUi.page) && initialUi.page > 0 ? initialUi.page : 1);
       const [focusId, setFocusId] = useState(() => new URLSearchParams(window.location.search).get("task"));
       const [toast, setToast] = useState("");
+      const [pendingTrash, setPendingTrash] = useState(null);
       const [busy, setBusy] = useState(false);
       const dragging = useRef(null);
       const [dropTarget, setDropTarget] = useState(null);
@@ -2439,6 +2480,22 @@ window.__ModuleLoader__.load({
           await load(true);
         } finally { setBusy(false); }
       };
+      const requestTrash = (task, action = "delete") => {
+        if (busy) return;
+        if (action === "restore") { void trashAction(task, action); return; }
+        setPendingTrash({ kind: "single", task });
+      };
+      const requestBulkTrash = (items) => {
+        if (busy || !items.length) return;
+        setPendingTrash({ kind: "bulk", items });
+      };
+      const confirmPendingTrash = async () => {
+        const pending = pendingTrash;
+        if (!pending || busy) return;
+        setPendingTrash(null);
+        if (pending.kind === "bulk") await trashCompletedTasks(pending.items);
+        else await trashAction(pending.task, "delete");
+      };
       const createTask = async (draft) => {
         if (busy) return "正在处理其他操作，请稍后再试。";
         setBusy(true);
@@ -2552,7 +2609,7 @@ window.__ModuleLoader__.load({
             const rendered = capped
               ? inRangeRows.slice().sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0)).slice(0, doneLimit)
               : inRangeRows;
-            const cardFor = (task) => h(TaskCard, { key: task.id, task, onOpen: openTask, onDragStart, onOpenSession: jumpToSession, onAccept: acceptTask, onReject: rejectTask, busy, onUnblock: (row) => setBlock(row, false), onTrash: trashAction });
+            const cardFor = (task) => h(TaskCard, { key: task.id, task, onOpen: openTask, onDragStart, onOpenSession: jumpToSession, onAccept: acceptTask, onReject: rejectTask, busy, onUnblock: (row) => setBlock(row, false), onTrash: requestTrash });
             const groupedCards = (list) => {
               const byWorkspace = new Map();
               for (const task of list) { const wsId = task.workspaceId || ""; if (!byWorkspace.has(wsId)) byWorkspace.set(wsId, []); byWorkspace.get(wsId).push(task); }
@@ -2594,7 +2651,7 @@ window.__ModuleLoader__.load({
                       onClick: () => { setDoneRange(value); setShowAllDone(false); } }, h(DoneRangeIcon, { range: value }))),
                   hiddenDoneRows.length ? h("button", { type: "button", className: "km-iconbtn km-iconbtn-danger", "data-action": "trash-old-done", "data-count": String(hiddenDoneRows.length), disabled: busy,
                     "aria-label": `更早完成移入回收站 (${hiddenDoneRows.length})`, title: `更早完成移入回收站 (${hiddenDoneRows.length})（可从回收站恢复）`,
-                    onClick: () => void trashCompletedTasks(hiddenDoneRows) }, h(TrashIcon), h("span", { className: "km-iconbadge" }, String(hiddenDoneRows.length))) : null) : null,
+                    onClick: () => requestBulkTrash(hiddenDoneRows) }, h(TrashIcon), h("span", { className: "km-iconbadge" }, String(hiddenDoneRows.length))) : null) : null,
                 blockedLane ? h("button", { className: "km-coladd", type: "button", "aria-label": blockedOnly ? "返回全部泳道" : "展开阻塞泳道", onClick: () => setBlockedOnly(!blockedOnly) },
                   h("svg", { width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
                     h("path", { d: blockedOnly ? "M2 6h4V2M14 10h-4v4" : "M6 2H2v4m8 8h4v-4" }))) : null,
@@ -2782,7 +2839,7 @@ window.__ModuleLoader__.load({
           h("nav", { className: "km-tabs", role: "tablist", "aria-label": "任务视图" }, columns),
           h(Toolbar, { view, query, setQuery, blockedOnly, setBlockedOnly, sortBy, setSortBy, workspaceFilter, setWorkspaceFilter, workspaces })),
         body,
-        focusTask ? h(DetailDrawer, { task: focusTask, tasks, busy, autoPolicy: state.ledger?.settings?.progressPolicies?.[focusTask.workspaceId] || "manual", onClose: closeDetail, onMove: moveTask, onChecklist: toggleChecklist, onComment: addComment, onAccept: acceptTask, onReject: rejectTask, onExecution: executionAction, onRelease: releaseClaim, onRetryContinue: retryContinue, onRequeueAuto: requeueAuto, onOpenSession: jumpToSession, onGitAction: gitAction, onEdit: setEditTask, onTrash: trashAction }) : null,
+        focusTask ? h(DetailDrawer, { task: focusTask, tasks, busy, autoPolicy: state.ledger?.settings?.progressPolicies?.[focusTask.workspaceId] || "manual", onClose: closeDetail, onMove: moveTask, onChecklist: toggleChecklist, onComment: addComment, onAccept: acceptTask, onReject: rejectTask, onExecution: executionAction, onRelease: releaseClaim, onRetryContinue: retryContinue, onRequeueAuto: requeueAuto, onOpenSession: jumpToSession, onGitAction: gitAction, onEdit: setEditTask, onTrash: requestTrash }) : null,
         editTask ? h(EditTaskDialog, { task: editTask, tasks, busy, onClose: () => setEditTask(null), onSave: updateTask }) : null,
         createStatus !== null ? h(NewTaskDialog, { workspaces, tasks, defaults: state.ledger?.settings?.unified, initialWorkspace: workspaceFilter, initialStatus: createStatus, initialDueDate: createDueDate, busy, onClose: () => { setCreateStatus(null); setCreateDueDate(""); }, onCreate: createTask }) : null,
         preview ? h("div", { className: "km-scrim km-modal-scrim" },
@@ -2798,6 +2855,18 @@ window.__ModuleLoader__.load({
                 title: preview.title, policy: preview.policy, workspaceId: preview.workspaceId, run: true, sortBy,
                 confirmed: preview.rows.map(({ id, version }) => ({ id, version })),
               }) }, preview.progress ? "开启自动执行" : "确认执行")))) : null,
+        pendingTrash ? h(ConfirmModal, {
+          title: pendingTrash.kind === "bulk" ? "更早完成移入回收站" : "移至回收站",
+          message: pendingTrash.kind === "bulk"
+            ? `确定将 ${pendingTrash.items.length} 个更早完成的任务移至回收站吗？可在维护 → 回收站中恢复。`
+            : `确定将任务「${pendingTrash.task.title || displayId(pendingTrash.task.id)}」移至回收站吗？可在维护 → 回收站中恢复。`,
+          confirmLabel: "确认移入回收站",
+          confirmAction: "confirm-trash",
+          cancelAction: "cancel-trash",
+          busy,
+          onConfirm: () => void confirmPendingTrash(),
+          onCancel: () => { if (!busy) setPendingTrash(null); },
+        }) : null,
         toast ? h("div", { className: "km-toast", role: "status" }, toast) : null);
     }
 
