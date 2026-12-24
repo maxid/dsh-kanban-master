@@ -114,12 +114,13 @@ window.__ModuleLoader__.load({
     .km-card-action[data-act="done"]:hover:not(:disabled) { background:color-mix(in srgb,var(--km-green) 22%, transparent); }
     .km-card-action[data-act="reject"] { background:transparent; color:var(--km-red); border-color:color-mix(in srgb,var(--km-red) 28%, transparent); }
     .km-card-action[data-act="reject"]:hover:not(:disabled) { background:color-mix(in srgb,var(--km-red) 10%, transparent); }
-    .km-card-iconbtn { display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; padding:0; color:var(--km-muted); border-radius:999px; }
-    .km-card-iconbtn:hover:not(:disabled) { color:var(--km-red); background:color-mix(in srgb,var(--km-red) 10%, transparent); border-color:color-mix(in srgb,var(--km-red) 28%, transparent); }
+    .km-card-actions .km-card-iconbtn { display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; padding:0; color:var(--km-red); border-color:color-mix(in srgb,var(--km-red) 40%, var(--km-border)); background:color-mix(in srgb,var(--km-red) 9%, var(--km-panel)); border-radius:999px; }
+    .km-card-actions .km-card-iconbtn svg { width:14px; height:14px; }
+    .km-card-actions .km-card-iconbtn:hover:not(:disabled) { color:var(--km-red); background:color-mix(in srgb,var(--km-red) 18%, var(--km-panel)); border-color:var(--km-red); }
     .km-done-tools { display:inline-flex; align-items:center; gap:2px; flex:none; }
-    .km-done-range { display:inline-flex; align-items:center; border:1px solid var(--km-border); border-radius:6px; overflow:hidden; background:var(--km-panel); }
+    .km-done-range { display:inline-flex; align-items:center; border:1px solid var(--km-border-strong); border-radius:6px; overflow:hidden; background:var(--km-panel); }
     .km-done-range .km-iconbtn { width:19px; height:20px; border-radius:0; }
-    .km-done-range .km-iconbtn + .km-iconbtn { box-shadow:inset 1px 0 0 var(--km-border); }
+    .km-done-range .km-iconbtn + .km-iconbtn { box-shadow:inset 1px 0 0 var(--km-border-strong); }
     .km-iconbtn { position:relative; display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; padding:0; border:0; border-radius:5px; background:transparent; color:var(--km-muted); font:inherit; cursor:pointer; flex:none; }
     .km-iconbtn svg { display:block; }
     .km-iconbtn:hover:not(:disabled) { background:var(--km-hover); color:var(--km-ink); }

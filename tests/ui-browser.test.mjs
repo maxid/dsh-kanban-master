@@ -1921,6 +1921,14 @@ test("Chrome: done lane defaults to recent 1 day, offers 1 week/1 month and tras
   assert.equal(await done.locator('.km-colhead [data-action="done-range"]').count(), 4, "range controls are icons in the done lane header");
   assert.equal(await done.locator('.km-colhead [role="group"][aria-label="已完成时间范围"] [data-action="done-range"]').count(), 4, "range icons are grouped as one segmented button group");
   assert.equal(await done.locator('.km-colhead [data-section="done-range-group"]').count(), 1);
+  const groupBorder = await done.locator('[data-section="done-range-group"]').evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { width: style.borderTopWidth, line: style.borderTopStyle, radius: style.borderTopLeftRadius, color: style.borderTopColor };
+  });
+  assert.equal(groupBorder.width, "1px");
+  assert.equal(groupBorder.line, "solid");
+  assert.equal(groupBorder.radius, "6px");
+  assert.notEqual(groupBorder.color, "rgba(0, 0, 0, 0)");
   assert.equal(await done.locator('.km-colhead [data-action="done-range"] svg').count(), 4);
   assert.equal(await done.locator(".km-colhead select").count(), 0, "range controls are no longer a select row");
   assert.equal(await rangeButton("1d").getAttribute("aria-pressed"), "true");
@@ -1971,7 +1979,19 @@ test("Chrome: done lane defaults to recent 1 day, offers 1 week/1 month and tras
   await waitCount(done.locator(".km-card"), 2);
   assert.equal(await done.locator('[data-action="trash-old-done"]').count(), 0);
 
-  await done.locator('.km-card[data-task-id="t-done-recent"] [data-action="card-trash"]').click();
+  const cardTrash = done.locator('.km-card[data-task-id="t-done-recent"] [data-action="card-trash"]');
+  const cardTrashStyle = await cardTrash.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { width: style.width, height: style.height, color: style.color, background: style.backgroundColor, border: style.borderTopColor, borderWidth: style.borderTopWidth, borderStyle: style.borderTopStyle };
+  });
+  assert.equal(cardTrashStyle.width, "24px");
+  assert.equal(cardTrashStyle.height, "24px");
+  assert.match(cardTrashStyle.color, /229,\s*72,\s*77/, `card trash icon uses danger red: ${cardTrashStyle.color}`);
+  assert.equal(cardTrashStyle.borderWidth, "1px");
+  assert.equal(cardTrashStyle.borderStyle, "solid");
+  assert.doesNotMatch(cardTrashStyle.border, /rgba\(0, 0, 0, 0\)|transparent/, "card trash button has a visible danger border");
+  assert.doesNotMatch(cardTrashStyle.background, /rgba\(0, 0, 0, 0\)|transparent/, "card trash button has a tinted background");
+  await cardTrash.click();
   const cardDialog = page.getByRole("dialog", { name: /移至回收站/ });
   await cardDialog.waitFor();
   assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-done-recent").trashedAt, undefined, "opening the card trash confirmation must not delete anything");
