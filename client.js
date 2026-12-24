@@ -116,7 +116,10 @@ window.__ModuleLoader__.load({
     .km-card-action[data-act="reject"]:hover:not(:disabled) { background:color-mix(in srgb,var(--km-red) 10%, transparent); }
     .km-card-iconbtn { display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; padding:0; color:var(--km-muted); border-radius:999px; }
     .km-card-iconbtn:hover:not(:disabled) { color:var(--km-red); background:color-mix(in srgb,var(--km-red) 10%, transparent); border-color:color-mix(in srgb,var(--km-red) 28%, transparent); }
-    .km-done-tools { display:inline-flex; align-items:center; gap:0; flex:none; }
+    .km-done-tools { display:inline-flex; align-items:center; gap:2px; flex:none; }
+    .km-done-range { display:inline-flex; align-items:center; border:1px solid var(--km-border); border-radius:6px; overflow:hidden; background:var(--km-panel); }
+    .km-done-range .km-iconbtn { width:19px; height:20px; border-radius:0; }
+    .km-done-range .km-iconbtn + .km-iconbtn { box-shadow:inset 1px 0 0 var(--km-border); }
     .km-iconbtn { position:relative; display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; padding:0; border:0; border-radius:5px; background:transparent; color:var(--km-muted); font:inherit; cursor:pointer; flex:none; }
     .km-iconbtn svg { display:block; }
     .km-iconbtn:hover:not(:disabled) { background:var(--km-hover); color:var(--km-ink); }
@@ -2646,9 +2649,10 @@ window.__ModuleLoader__.load({
                 h("h2", null, blockedLane ? tr("已阻塞") : statusLabel(status)),
                 h("span", { className: "km-count", title: isDone && doneCutoff !== null && hiddenDoneRows.length ? `当前显示 ${inRangeRows.length} / 共 ${rows.length} 张` : undefined }, String(isDone && doneCutoff !== null ? inRangeRows.length : rows.length)),
                 isDone && rows.length > 0 ? h("span", { className: "km-done-tools", "data-section": "done-tools" },
-                  DONE_RANGE_OPTIONS.map(([value, label]) =>
-                    h("button", { key: value, type: "button", className: "km-iconbtn", "data-action": "done-range", "data-range": value, "aria-label": label, title: label, "aria-pressed": doneRange === value ? "true" : "false", disabled: busy,
-                      onClick: () => { setDoneRange(value); setShowAllDone(false); } }, h(DoneRangeIcon, { range: value }))),
+                  h("span", { className: "km-done-range", role: "group", "aria-label": "已完成时间范围", "data-section": "done-range-group" },
+                    DONE_RANGE_OPTIONS.map(([value, label]) =>
+                      h("button", { key: value, type: "button", className: "km-iconbtn", "data-action": "done-range", "data-range": value, "aria-label": label, title: label, "aria-pressed": doneRange === value ? "true" : "false", disabled: busy,
+                        onClick: () => { setDoneRange(value); setShowAllDone(false); } }, h(DoneRangeIcon, { range: value })))),
                   hiddenDoneRows.length ? h("button", { type: "button", className: "km-iconbtn km-iconbtn-danger", "data-action": "trash-old-done", "data-count": String(hiddenDoneRows.length), disabled: busy,
                     "aria-label": `更早完成移入回收站 (${hiddenDoneRows.length})`, title: `更早完成移入回收站 (${hiddenDoneRows.length})（可从回收站恢复）`,
                     onClick: () => requestBulkTrash(hiddenDoneRows) }, h(TrashIcon), h("span", { className: "km-iconbadge" }, String(hiddenDoneRows.length))) : null) : null,

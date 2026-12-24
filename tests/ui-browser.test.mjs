@@ -1919,6 +1919,8 @@ test("Chrome: done lane defaults to recent 1 day, offers 1 week/1 month and tras
   const rangeButton = (value) => done.locator(`[data-action="done-range"][data-range="${value}"]`);
   await rangeButton("1d").waitFor();
   assert.equal(await done.locator('.km-colhead [data-action="done-range"]').count(), 4, "range controls are icons in the done lane header");
+  assert.equal(await done.locator('.km-colhead [role="group"][aria-label="已完成时间范围"] [data-action="done-range"]').count(), 4, "range icons are grouped as one segmented button group");
+  assert.equal(await done.locator('.km-colhead [data-section="done-range-group"]').count(), 1);
   assert.equal(await done.locator('.km-colhead [data-action="done-range"] svg').count(), 4);
   assert.equal(await done.locator(".km-colhead select").count(), 0, "range controls are no longer a select row");
   assert.equal(await rangeButton("1d").getAttribute("aria-pressed"), "true");
