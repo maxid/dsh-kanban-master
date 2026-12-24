@@ -168,5 +168,5 @@
 ## 回收站分组与已完成时间范围（2026-12-24）
 
 - **维护 → 回收站**：回收站任务按项目（workspace）分组，组头沿用 `.km-grouphead`（`aria-expanded`、折叠状态存 `collapsedGroups` 的 `trash:<workspaceId>`）；每组默认只预览最近 8 条（按 `trashedAt` 倒序），超过 8 条时提供「显示全部（N）」/「收起」（`data-action="toggle-trash-group"`），避免回收站内容无限拉长页面。
-- **看板 → 已完成列**：新增时间范围下拉 `data-action="done-range"`（`最近 1 天` 默认 / `最近 1 周` / `最近 1 月` / `全部`，选择存 UI state 的 `doneRange`）；完成时间优先取 `review.acceptedAt`，其次历史 `accepted` 记录、`updatedAt`、`createdAt`。范围外任务不计入列头计数和 `doneColumnLimit` 上限，只显示「已隐藏 N 张更早完成」（`data-section="done-hidden"`）与「更早完成移入回收站 (N)」（`data-action="trash-old-done"`，逐个调用 `task.delete`，可从回收站恢复）。已完成卡片新增快速动作「移至回收站」（`data-action="card-trash"`）。
+- **看板 → 已完成列**：时间范围以图标按钮放在已完成列标题栏 `data-action="done-range"`（`data-range="1d|7d|30d|all"`，`aria-pressed` 表示当前项，默认 `1d` 最近 1 天，可切换 1 周 / 1 月 / 全部，选择存 UI state 的 `doneRange`）；完成时间优先取 `review.acceptedAt`，其次历史 `accepted` 记录、`updatedAt`、`createdAt`。范围外任务不计入列头计数和 `doneColumnLimit` 上限，只显示「已隐藏 N 张更早完成」（`data-section="done-hidden"`）与标题栏垃圾桶图标「更早完成移入回收站」（`data-action="trash-old-done"`，`data-count` 与角标显示数量，逐个调用 `task.delete`，可从回收站恢复）。已完成卡片新增垃圾桶图标快捷动作「移至回收站」（`data-action="card-trash"`，`aria-label`/tooltip）。
 - Chrome 用例覆盖回收站分组/预览/展开/折叠，以及已完成列 1 天/1 周/1 月/全部切换、批量移入回收站和单卡移入回收站；`npm test` 329 tests（328 pass / 1 skip）。

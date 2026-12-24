@@ -78,7 +78,7 @@ window.__ModuleLoader__.load({
     .km-column { background:var(--km-inset); border:1px solid var(--km-border); border-radius:10px; padding:8px; min-height:170px; position:relative; }
     .km-column.km-drop { outline:2px dashed var(--km-teal); outline-offset:-3px; }
     .km-dropnote { position:absolute; z-index:3; top:42px; left:8px; right:8px; margin:0; padding:6px 8px; border:1px solid color-mix(in srgb,var(--km-teal) 45%, transparent); border-radius:8px; background:var(--km-paper); color:var(--km-teal); font-size:11.5px; font-weight:600; text-align:center; pointer-events:none; box-shadow:0 3px 10px rgba(0,0,0,.08); }
-    .km-colhead { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 8px; padding:0 3px; }
+    .km-colhead { display:flex; align-items:center; justify-content:space-between; gap:4px; margin:0 0 8px; padding:0 3px; }
     .km-colhead h2 { margin:0; font-size:12.5px; font-weight:600; display:flex; align-items:center; gap:6px; letter-spacing:0; }
     .km-colhead h2::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:#8a8f98; }
     .km-column[data-status="todo"] h2::before { background:#3e63dd; }
@@ -114,6 +114,17 @@ window.__ModuleLoader__.load({
     .km-card-action[data-act="done"]:hover:not(:disabled) { background:color-mix(in srgb,var(--km-green) 22%, transparent); }
     .km-card-action[data-act="reject"] { background:transparent; color:var(--km-red); border-color:color-mix(in srgb,var(--km-red) 28%, transparent); }
     .km-card-action[data-act="reject"]:hover:not(:disabled) { background:color-mix(in srgb,var(--km-red) 10%, transparent); }
+    .km-card-iconbtn { display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; padding:0; color:var(--km-muted); border-radius:999px; }
+    .km-card-iconbtn:hover:not(:disabled) { color:var(--km-red); background:color-mix(in srgb,var(--km-red) 10%, transparent); border-color:color-mix(in srgb,var(--km-red) 28%, transparent); }
+    .km-done-tools { display:inline-flex; align-items:center; gap:0; flex:none; }
+    .km-iconbtn { position:relative; display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; padding:0; border:0; border-radius:5px; background:transparent; color:var(--km-muted); font:inherit; cursor:pointer; flex:none; }
+    .km-iconbtn svg { display:block; }
+    .km-iconbtn:hover:not(:disabled) { background:var(--km-hover); color:var(--km-ink); }
+    .km-iconbtn[aria-pressed="true"] { background:color-mix(in srgb,var(--km-teal) 16%, transparent); color:var(--km-teal); }
+    .km-iconbtn:disabled { opacity:.5; cursor:default; }
+    .km-iconbtn-danger:hover:not(:disabled) { color:var(--km-red); background:color-mix(in srgb,var(--km-red) 12%, transparent); }
+    .km-iconbadge { position:absolute; top:-4px; right:-4px; min-width:12px; height:12px; padding:0 3px; border-radius:999px; background:var(--km-red); color:#fff; font-size:8px; line-height:12px; font-weight:700; text-align:center; font-variant-numeric:tabular-nums; }
+    .km-done-hidden-note { margin:0 0 4px; font-size:11px; color:var(--km-muted); }
     .km-quick-reject { display:flex; gap:6px; margin-top:8px; align-items:center; }
     .km-quick-note { flex:1; min-width:0; font-size:12px; padding:4px 8px; border-radius:999px; }
     .km-chip { display:inline-flex; align-items:center; border:1px solid transparent; padding:1px 7px; border-radius:999px; white-space:nowrap; background:var(--km-inset); color:var(--km-muted); }
@@ -493,10 +504,6 @@ window.__ModuleLoader__.load({
     .km-trash-group .km-grouphead { position:static; }
     .km-trash-group .km-list { margin-top:4px; }
     .km-trash-group > .km-btn { margin-top:6px; }
-    .km-done-controls { display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; margin:0 0 6px; }
-    .km-done-controls .km-select { padding:3px 6px; font-size:11px; min-width:0; max-width:100%; }
-    .km-done-controls .km-btn { padding:3px 7px; font-size:11px; }
-    .km-done-controls .km-caption { font-size:11px; }
     .km-settings-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr)); gap:12px 22px; margin:16px 0; }
     .km-settings-field { display:grid; grid-template-columns:104px 1fr; align-items:center; font-size:12px; }
     .km-settings-field input:not([type=checkbox]) { background:var(--km-panel); border:1px solid var(--km-border); color:inherit; padding:5px 8px; border-radius:6px; }
@@ -692,6 +699,30 @@ window.__ModuleLoader__.load({
         h("circle", { cx: 8, cy: 8, r: 6 }),
         h("path", { d: "M8 4.5V8l2.5 1.5" }));
     }
+    function DoneRangeIcon({ range }) {
+      const props = { width: 13, height: 13, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true, focusable: false };
+      if (range === "1d") {
+        return h("svg", props,
+          h("circle", { cx: 8, cy: 8, r: 2.6 }),
+          h("path", { d: "M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4" }));
+      }
+      if (range === "7d") {
+        return h("svg", props,
+          h("rect", { x: 2, y: 3, width: 12, height: 11, rx: 1.5 }),
+          h("path", { d: "M2 6.5h12M5 2v2.5M11 2v2.5M5 9.5h6" }));
+      }
+      if (range === "30d") {
+        return h("svg", props,
+          h("rect", { x: 2, y: 3, width: 12, height: 11, rx: 1.5 }),
+          h("path", { d: "M2 6.5h12M5 2v2.5M11 2v2.5M5 9.2h.01M8 9.2h.01M11 9.2h.01M5 11.8h.01M8 11.8h.01M11 11.8h.01" }));
+      }
+      return h("svg", props,
+        h("path", { d: "M2.5 4h11M2.5 8h11M2.5 12h7" }));
+    }
+    function TrashIcon({ className } = {}) {
+      return h("svg", { className, width: 13, height: 13, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true, focusable: false },
+        h("path", { d: "M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M6.8 7v3.5M9.2 7v3.5" }));
+    }
     function TaskCard({ task, onOpen, onDragStart, onOpenSession, onAccept, onReject, onUnblock, onTrash, busy }) {
       const status = task.status;
       const [rejectOpen, setRejectOpen] = useState(false);
@@ -754,7 +785,7 @@ window.__ModuleLoader__.load({
       }
       const actions = status === "done"
         ? h("div", { className: "km-card-actions" },
-            h("button", { type: "button", className: "km-btn km-card-action", "data-action": "card-trash", disabled: busy, onClick: (event) => { event.stopPropagation(); if (onTrash) void onTrash(task, "delete"); } }, "移至回收站"))
+            h("button", { type: "button", className: "km-btn km-card-action km-card-iconbtn", "data-action": "card-trash", disabled: busy, title: "移至回收站", "aria-label": "移至回收站", onClick: (event) => { event.stopPropagation(); if (onTrash) void onTrash(task, "delete"); } }, h(TrashIcon)))
         : status !== "in_review" ? null : rejectOpen
         ? h("div", { className: "km-quick-reject", onClick: (event) => event.stopPropagation() },
             h("input", { className: "km-select km-quick-note", value: rejectNote, "aria-label": "退回原因", placeholder: "退回原因", autoFocus: true, onChange: (event) => setRejectNote(event.target.value),
@@ -2557,6 +2588,13 @@ window.__ModuleLoader__.load({
               h("div", { key: "head", className: "km-colhead", title: blockedLane ? "拖入卡片可标记阻塞，不改变原状态，也不会停止正在运行的会话。" : status === "in_progress" ? "将待规划或待办任务拖到这里，启动独立的新会话。" : undefined },
                 h("h2", null, blockedLane ? tr("已阻塞") : statusLabel(status)),
                 h("span", { className: "km-count", title: isDone && doneCutoff !== null && hiddenDoneRows.length ? `当前显示 ${inRangeRows.length} / 共 ${rows.length} 张` : undefined }, String(isDone && doneCutoff !== null ? inRangeRows.length : rows.length)),
+                isDone && rows.length > 0 ? h("span", { className: "km-done-tools", "data-section": "done-tools" },
+                  DONE_RANGE_OPTIONS.map(([value, label]) =>
+                    h("button", { key: value, type: "button", className: "km-iconbtn", "data-action": "done-range", "data-range": value, "aria-label": label, title: label, "aria-pressed": doneRange === value ? "true" : "false", disabled: busy,
+                      onClick: () => { setDoneRange(value); setShowAllDone(false); } }, h(DoneRangeIcon, { range: value }))),
+                  hiddenDoneRows.length ? h("button", { type: "button", className: "km-iconbtn km-iconbtn-danger", "data-action": "trash-old-done", "data-count": String(hiddenDoneRows.length), disabled: busy,
+                    "aria-label": `更早完成移入回收站 (${hiddenDoneRows.length})`, title: `更早完成移入回收站 (${hiddenDoneRows.length})（可从回收站恢复）`,
+                    onClick: () => void trashCompletedTasks(hiddenDoneRows) }, h(TrashIcon), h("span", { className: "km-iconbadge" }, String(hiddenDoneRows.length))) : null) : null,
                 blockedLane ? h("button", { className: "km-coladd", type: "button", "aria-label": blockedOnly ? "返回全部泳道" : "展开阻塞泳道", onClick: () => setBlockedOnly(!blockedOnly) },
                   h("svg", { width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
                     h("path", { d: blockedOnly ? "M2 6h4V2M14 10h-4v4" : "M6 2H2v4m8 8h4v-4" }))) : null,
@@ -2569,14 +2607,7 @@ window.__ModuleLoader__.load({
                 : blockedLane && !rows.length ? (blockedOnly ? empty(tr("没有匹配的阻塞任务。")) : null)
                 : rows.length === 0 ? empty(({ backlog: "从会话扫描或新建任务开始。", todo: "将准备好的任务移到这里。", in_progress: "暂无正在执行的任务。", in_review: "待验收的结果会显示在这里。", done: "验收通过的任务会保留在这里。" })[status])
                   : h(React.Fragment, null,
-                    isDone ? h("div", { className: "km-done-controls", "data-section": "done-controls" },
-                      h("select", { className: "km-select", "aria-label": "已完成时间范围", "data-action": "done-range", value: doneRange, disabled: busy,
-                        onChange: (event) => { setDoneRange(event.target.value); setShowAllDone(false); } },
-                        DONE_RANGE_OPTIONS.map(([value, label]) => h("option", { key: value, value }, label))),
-                      hiddenDoneRows.length ? h("span", { className: "km-caption", "data-section": "done-hidden" }, `已隐藏 ${hiddenDoneRows.length} 张更早完成`) : null,
-                      hiddenDoneRows.length ? h("button", { type: "button", className: "km-btn", "data-action": "trash-old-done", disabled: busy,
-                        title: `将${DONE_RANGE_LABEL[doneRange]}之前完成的任务移入回收站（可从回收站恢复）`,
-                        onClick: () => void trashCompletedTasks(hiddenDoneRows) }, `更早完成移入回收站 (${hiddenDoneRows.length})`) : null) : null,
+                    isDone && hiddenDoneRows.length ? h("div", { key: "done-hidden-note", className: "km-done-hidden-note", "data-section": "done-hidden" }, `已隐藏 ${hiddenDoneRows.length} 张更早完成`) : null,
                     inRangeRows.length === 0
                       ? h("div", { key: "done-empty-range", className: "km-empty", "data-section": "done-range-empty" }, `没有${DONE_RANGE_LABEL[doneRange]}内完成的任务，共 ${rows.length} 张更早完成。`)
                       : h(React.Fragment, null,

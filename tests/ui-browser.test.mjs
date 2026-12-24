@@ -1896,9 +1896,13 @@ test("Chrome: done lane defaults to recent 1 day, offers 1 week/1 month and tras
   await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
   const done = page.locator('.km-column[data-status="done"]');
   await done.waitFor();
-  const range = done.locator('[data-action="done-range"]');
-  await range.waitFor();
-  assert.equal(await range.inputValue(), "1d");
+  const rangeButton = (value) => done.locator(`[data-action="done-range"][data-range="${value}"]`);
+  await rangeButton("1d").waitFor();
+  assert.equal(await done.locator('.km-colhead [data-action="done-range"]').count(), 4, "range controls are icons in the done lane header");
+  assert.equal(await done.locator('.km-colhead [data-action="done-range"] svg').count(), 4);
+  assert.equal(await done.locator(".km-colhead select").count(), 0, "range controls are no longer a select row");
+  assert.equal(await rangeButton("1d").getAttribute("aria-pressed"), "true");
+  assert.equal(await rangeButton("7d").getAttribute("aria-pressed"), "false");
   assert.equal(await done.locator(".km-card").count(), 2, "default done list shows only tasks completed within 1 day");
   assert.equal(await done.locator('.km-card[data-task-id="t-done-recent"]').count(), 1);
   for (const id of ["t-done-3d", "t-done-20d", "t-done-60d"]) {
@@ -1906,21 +1910,26 @@ test("Chrome: done lane defaults to recent 1 day, offers 1 week/1 month and tras
   }
   assert.match(await done.locator('[data-section="done-hidden"]').innerText(), /已隐藏 3 张更早完成/);
   const bulkTrash = done.locator('[data-action="trash-old-done"]');
-  assert.match(await bulkTrash.innerText(), /更早完成移入回收站 \(3\)/);
+  await bulkTrash.waitFor();
+  assert.equal(await done.locator('.km-colhead [data-action="trash-old-done"]').count(), 1, "bulk cleanup is an icon in the done lane header");
+  assert.match(await bulkTrash.getAttribute("aria-label"), /更早完成移入回收站 \(3\)/);
+  assert.equal(await bulkTrash.getAttribute("data-count"), "3");
+  assert.equal(await bulkTrash.locator(".km-iconbadge").innerText(), "3");
 
-  await range.selectOption("7d");
+  await rangeButton("7d").click();
   await waitCount(done.locator(".km-card"), 3, "1 week range did not include the 3-day task");
+  assert.equal(await rangeButton("7d").getAttribute("aria-pressed"), "true");
   assert.equal(await done.locator('.km-card[data-task-id="t-done-3d"]').count(), 1);
   assert.match(await done.locator('[data-section="done-hidden"]').innerText(), /已隐藏 2 张更早完成/);
-  await range.selectOption("30d");
+  await rangeButton("30d").click();
   await waitCount(done.locator(".km-card"), 4, "1 month range did not include the 20-day task");
   assert.equal(await done.locator('.km-card[data-task-id="t-done-20d"]').count(), 1);
-  await range.selectOption("all");
+  await rangeButton("all").click();
   await waitCount(done.locator(".km-card"), 5, "all range did not show every completed task");
   assert.equal(await done.locator('[data-section="done-hidden"]').count(), 0);
   assert.equal(await done.locator('[data-action="trash-old-done"]').count(), 0);
 
-  await range.selectOption("1d");
+  await rangeButton("1d").click();
   await waitCount(done.locator(".km-card"), 2);
   await bulkTrash.click();
   await waitState((ledger) => ["t-done-3d", "t-done-20d", "t-done-60d"]
