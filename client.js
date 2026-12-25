@@ -118,15 +118,21 @@ window.__ModuleLoader__.load({
     .km-card-actions .km-card-iconbtn svg { width:14px; height:14px; }
     .km-card-actions .km-card-iconbtn:hover:not(:disabled) { color:var(--km-red); background:color-mix(in srgb,var(--km-red) 18%, var(--km-panel)); border-color:var(--km-red); }
     .km-done-tools { display:inline-flex; align-items:center; gap:2px; flex:none; }
-    .km-done-range { display:inline-flex; align-items:center; border:1px solid var(--km-border-strong); border-radius:6px; overflow:hidden; background:var(--km-panel); }
+    .km-done-range { display:inline-flex; align-items:center; border:1px solid var(--km-border-strong); border-radius:6px; overflow:visible; background:var(--km-panel); }
     .km-done-range .km-iconbtn { width:19px; height:20px; border-radius:0; }
+    .km-done-range .km-iconbtn:first-child { border-radius:5px 0 0 5px; }
+    .km-done-range .km-iconbtn:last-child { border-radius:0 5px 5px 0; }
+    .km-done-range .km-iconbtn:only-child { border-radius:5px; }
     .km-done-range .km-iconbtn + .km-iconbtn { box-shadow:inset 1px 0 0 var(--km-border-strong); }
+    .km-lane-tools { display:inline-flex; align-items:center; flex:none; }
     .km-iconbtn { position:relative; display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; padding:0; border:0; border-radius:5px; background:transparent; color:var(--km-muted); font:inherit; cursor:pointer; flex:none; }
     .km-iconbtn svg { display:block; }
     .km-iconbtn:hover:not(:disabled) { background:var(--km-hover); color:var(--km-ink); }
     .km-iconbtn[aria-pressed="true"] { background:color-mix(in srgb,var(--km-teal) 16%, transparent); color:var(--km-teal); }
     .km-iconbtn:disabled { opacity:.5; cursor:default; }
     .km-iconbtn-danger:hover:not(:disabled) { color:var(--km-red); background:color-mix(in srgb,var(--km-red) 12%, transparent); }
+    .km-iconbtn[data-tooltip]::after { content:attr(data-tooltip); position:absolute; top:calc(100% + 5px); right:0; padding:4px 7px; border-radius:5px; background:var(--km-ink); color:var(--km-paper); font-size:10.5px; line-height:1.35; white-space:nowrap; opacity:0; pointer-events:none; z-index:40; box-shadow:0 4px 12px rgba(0,0,0,.22); }
+    .km-iconbtn[data-tooltip]:hover::after, .km-iconbtn[data-tooltip]:focus-visible::after { opacity:1; }
     .km-iconbadge { position:absolute; top:-4px; right:-4px; min-width:12px; height:12px; padding:0 3px; border-radius:999px; background:var(--km-red); color:#fff; font-size:8px; line-height:12px; font-weight:700; text-align:center; font-variant-numeric:tabular-nums; }
     .km-done-hidden-note { margin:0 0 4px; font-size:11px; color:var(--km-muted); }
     .km-quick-reject { display:flex; gap:6px; margin-top:8px; align-items:center; }
@@ -2464,7 +2470,7 @@ window.__ModuleLoader__.load({
         } catch (error) { setToast(`操作未完成：${error instanceof Error ? error.message : String(error)}`); }
         finally { setBusy(false); }
       };
-      const trashCompletedTasks = async (items) => {
+      const trashTasks = async (items, successMessage) => {
         if (busy || !items.length) return;
         setBusy(true);
         let trashed = 0;
@@ -2479,8 +2485,8 @@ window.__ModuleLoader__.load({
             }
           }
           if (trashed === 0 && firstError) setToast(`移入回收站失败：${firstError}`);
-          else if (firstError) setToast(`已将 ${trashed} 个更早完成的任务移入回收站，部分失败：${firstError}`);
-          else setToast(`已将 ${trashed} 个更早完成的任务移入回收站。`);
+          else if (firstError) setToast(`已将 ${trashed} 个任务移入回收站，部分失败：${firstError}`);
+          else setToast(successMessage(trashed));
           await load(true);
         } finally { setBusy(false); }
       };
@@ -2491,13 +2497,29 @@ window.__ModuleLoader__.load({
       };
       const requestBulkTrash = (items) => {
         if (busy || !items.length) return;
-        setPendingTrash({ kind: "bulk", items });
+        setPendingTrash({
+          kind: "items",
+          items,
+          title: "更早完成移入回收站",
+          message: `确定将 ${items.length} 个更早完成的任务移至回收站吗？可在维护 → 回收站中恢复。`,
+          successMessage: (count) => `已将 ${count} 个更早完成的任务移入回收站。`,
+        });
+      };
+      const requestLaneTrash = (laneLabel, items) => {
+        if (busy || !items.length) return;
+        setPendingTrash({
+          kind: "items",
+          items,
+          title: "移入回收站",
+          message: `确定将「${laneLabel}」泳道的 ${items.length} 个任务移至回收站吗？可在维护 → 回收站中恢复。`,
+          successMessage: (count) => `已将 ${count} 个「${laneLabel}」任务移入回收站。`,
+        });
       };
       const confirmPendingTrash = async () => {
         const pending = pendingTrash;
         if (!pending || busy) return;
         setPendingTrash(null);
-        if (pending.kind === "bulk") await trashCompletedTasks(pending.items);
+        if (pending.kind === "items") await trashTasks(pending.items, pending.successMessage);
         else await trashAction(pending.task, "delete");
       };
       const createTask = async (draft) => {
@@ -2631,6 +2653,15 @@ window.__ModuleLoader__.load({
               });
             };
             const laneClass = blockedLane ? `km-blocked-lane${blockedOnly ? " km-column" : ""}` : "km-column";
+            const laneLabel = blockedLane ? tr("已阻塞") : statusLabel(status);
+            const laneTrashItems = isDone && hiddenDoneRows.length > 0 ? hiddenDoneRows : rows;
+            const laneTrashHint = isDone && hiddenDoneRows.length > 0
+              ? `更早完成移入回收站 (${hiddenDoneRows.length})`
+              : laneTrashItems.length > 0 ? `移入回收站 (${laneTrashItems.length})` : "移入回收站（暂无任务）";
+            const openLaneTrash = () => {
+              if (isDone && hiddenDoneRows.length > 0) requestBulkTrash(hiddenDoneRows);
+              else requestLaneTrash(laneLabel, rows);
+            };
             return h("section", { key: status, className: `${laneClass}${dropTarget === status ? " km-drop" : ""}`, "data-lane": status, "data-status": blockedLane ? undefined : status,
               onDragOver: (event) => {
                 event.preventDefault();
@@ -2649,14 +2680,16 @@ window.__ModuleLoader__.load({
               h("div", { key: "head", className: "km-colhead", title: blockedLane ? "拖入卡片可标记阻塞，不改变原状态，也不会停止正在运行的会话。" : status === "in_progress" ? "将待规划或待办任务拖到这里，启动独立的新会话。" : undefined },
                 h("h2", null, blockedLane ? tr("已阻塞") : statusLabel(status)),
                 h("span", { className: "km-count", title: isDone && doneCutoff !== null && hiddenDoneRows.length ? `当前显示 ${inRangeRows.length} / 共 ${rows.length} 张` : undefined }, String(isDone && doneCutoff !== null ? inRangeRows.length : rows.length)),
-                isDone && rows.length > 0 ? h("span", { className: "km-done-tools", "data-section": "done-tools" },
+                isDone ? h("span", { className: "km-done-tools", "data-section": "done-tools" },
                   h("span", { className: "km-done-range", role: "group", "aria-label": "已完成时间范围", "data-section": "done-range-group" },
                     DONE_RANGE_OPTIONS.map(([value, label]) =>
-                      h("button", { key: value, type: "button", className: "km-iconbtn", "data-action": "done-range", "data-range": value, "aria-label": label, title: label, "aria-pressed": doneRange === value ? "true" : "false", disabled: busy,
-                        onClick: () => { setDoneRange(value); setShowAllDone(false); } }, h(DoneRangeIcon, { range: value })))),
-                  hiddenDoneRows.length ? h("button", { type: "button", className: "km-iconbtn km-iconbtn-danger", "data-action": "trash-old-done", "data-count": String(hiddenDoneRows.length), disabled: busy,
-                    "aria-label": `更早完成移入回收站 (${hiddenDoneRows.length})`, title: `更早完成移入回收站 (${hiddenDoneRows.length})（可从回收站恢复）`,
-                    onClick: () => requestBulkTrash(hiddenDoneRows) }, h(TrashIcon), h("span", { className: "km-iconbadge" }, String(hiddenDoneRows.length))) : null) : null,
+                      h("button", { key: value, type: "button", className: "km-iconbtn", "data-action": "done-range", "data-range": value, "aria-label": label, "data-tooltip": label, title: label, "aria-pressed": doneRange === value ? "true" : "false", disabled: busy,
+                        onClick: () => { setDoneRange(value); setShowAllDone(false); } }, h(DoneRangeIcon, { range: value }))),
+                    h("button", { type: "button", className: "km-iconbtn km-iconbtn-danger", "data-action": "trash-lane", "data-trash-lane": "done", "data-count": String(laneTrashItems.length), disabled: busy || laneTrashItems.length === 0,
+                      "aria-label": laneTrashHint, "data-tooltip": laneTrashHint, title: laneTrashHint, onClick: openLaneTrash },
+                      h(TrashIcon), laneTrashItems.length > 0 ? h("span", { className: "km-iconbadge" }, String(laneTrashItems.length)) : null))) : h("span", { className: "km-lane-tools" },
+                  h("button", { type: "button", className: "km-iconbtn km-iconbtn-danger", "data-action": "trash-lane", "data-trash-lane": blockedLane ? "blocked" : status, "data-count": String(laneTrashItems.length), disabled: busy || laneTrashItems.length === 0,
+                    "aria-label": laneTrashHint, "data-tooltip": laneTrashHint, title: laneTrashHint, onClick: openLaneTrash }, h(TrashIcon))),
                 blockedLane ? h("button", { className: "km-coladd", type: "button", "aria-label": blockedOnly ? "返回全部泳道" : "展开阻塞泳道", onClick: () => setBlockedOnly(!blockedOnly) },
                   h("svg", { width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
                     h("path", { d: blockedOnly ? "M2 6h4V2M14 10h-4v4" : "M6 2H2v4m8 8h4v-4" }))) : null,
@@ -2861,10 +2894,10 @@ window.__ModuleLoader__.load({
                 confirmed: preview.rows.map(({ id, version }) => ({ id, version })),
               }) }, preview.progress ? "开启自动执行" : "确认执行")))) : null,
         pendingTrash ? h(ConfirmModal, {
-          title: pendingTrash.kind === "bulk" ? "更早完成移入回收站" : "移至回收站",
-          message: pendingTrash.kind === "bulk"
-            ? `确定将 ${pendingTrash.items.length} 个更早完成的任务移至回收站吗？可在维护 → 回收站中恢复。`
-            : `确定将任务「${pendingTrash.task.title || displayId(pendingTrash.task.id)}」移至回收站吗？可在维护 → 回收站中恢复。`,
+          title: pendingTrash.kind === "single" ? "移至回收站" : pendingTrash.title,
+          message: pendingTrash.kind === "single"
+            ? `确定将任务「${pendingTrash.task.title || displayId(pendingTrash.task.id)}」移至回收站吗？可在维护 → 回收站中恢复。`
+            : pendingTrash.message,
           confirmLabel: "确认移入回收站",
           confirmAction: "confirm-trash",
           cancelAction: "cancel-trash",

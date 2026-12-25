@@ -1755,7 +1755,7 @@ test("Chrome: task detail can edit fields, move to recycle bin and restore", asy
   assert.equal(edited.execution.mode, "scheduled");
   await page.locator(".km-drawer").getByText("子智能体：Codex").waitFor();
 
-  await page.getByRole("button", { name: "移入回收站" }).click();
+  await page.locator(".km-drawer").getByRole("button", { name: "移入回收站", exact: true }).click();
   const trashDialog = page.getByRole("dialog", { name: /移至回收站/ });
   await trashDialog.waitFor();
   assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-todo").trashedAt, undefined, "opening the trash confirmation must not delete anything");
@@ -1931,6 +1931,18 @@ test("Chrome: done lane defaults to recent 1 day, offers 1 week/1 month and tras
   assert.notEqual(groupBorder.color, "rgba(0, 0, 0, 0)");
   assert.equal(await done.locator('.km-colhead [data-action="done-range"] svg').count(), 4);
   assert.equal(await done.locator(".km-colhead select").count(), 0, "range controls are no longer a select row");
+  assert.equal(await rangeButton("1d").getAttribute("data-tooltip"), "最近 1 天");
+  assert.equal(await rangeButton("7d").getAttribute("data-tooltip"), "最近 1 周");
+  assert.equal(await rangeButton("30d").getAttribute("data-tooltip"), "最近 1 月");
+  assert.equal(await rangeButton("all").getAttribute("data-tooltip"), "全部");
+  await rangeButton("7d").hover();
+  await page.waitForTimeout(80);
+  const rangeTooltip = await rangeButton("7d").evaluate((el) => {
+    const style = getComputedStyle(el, "::after");
+    return { content: style.content, opacity: style.opacity };
+  });
+  assert.match(rangeTooltip.content, /最近 1 周/, "range buttons expose a hover tooltip");
+  assert.equal(rangeTooltip.opacity, "1", "hovering a range button shows its tooltip");
   assert.equal(await rangeButton("1d").getAttribute("aria-pressed"), "true");
   assert.equal(await rangeButton("7d").getAttribute("aria-pressed"), "false");
   assert.equal(await done.locator(".km-card").count(), 2, "default done list shows only tasks completed within 1 day");
@@ -1939,11 +1951,12 @@ test("Chrome: done lane defaults to recent 1 day, offers 1 week/1 month and tras
     assert.equal(await done.locator(`.km-card[data-task-id="${id}"]`).count(), 0);
   }
   assert.match(await done.locator('[data-section="done-hidden"]').innerText(), /已隐藏 3 张更早完成/);
-  const bulkTrash = done.locator('[data-action="trash-old-done"]');
+  const bulkTrash = done.locator('.km-colhead [data-action="trash-lane"][data-trash-lane="done"]');
   await bulkTrash.waitFor();
-  assert.equal(await done.locator('.km-colhead [data-action="trash-old-done"]').count(), 1, "bulk cleanup is an icon in the done lane header");
+  assert.equal(await done.locator('.km-colhead [data-section="done-range-group"] [data-action="trash-lane"][data-trash-lane="done"]').count(), 1, "bulk cleanup is part of the done range button group");
   assert.match(await bulkTrash.getAttribute("aria-label"), /更早完成移入回收站 \(3\)/);
   assert.equal(await bulkTrash.getAttribute("data-count"), "3");
+  assert.equal(await bulkTrash.getAttribute("data-tooltip"), "更早完成移入回收站 (3)");
   assert.equal(await bulkTrash.locator(".km-iconbadge").innerText(), "3");
 
   await rangeButton("7d").click();
@@ -1957,7 +1970,9 @@ test("Chrome: done lane defaults to recent 1 day, offers 1 week/1 month and tras
   await rangeButton("all").click();
   await waitCount(done.locator(".km-card"), 5, "all range did not show every completed task");
   assert.equal(await done.locator('[data-section="done-hidden"]').count(), 0);
-  assert.equal(await done.locator('[data-action="trash-old-done"]').count(), 0);
+  assert.equal(await bulkTrash.count(), 1, "the lane trash button stays present even when no tasks are hidden");
+  assert.equal(await bulkTrash.isDisabled(), false);
+  assert.match(await bulkTrash.getAttribute("aria-label"), /移入回收站 \(5\)/);
 
   await rangeButton("1d").click();
   await waitCount(done.locator(".km-card"), 2);
@@ -1977,7 +1992,8 @@ test("Chrome: done lane defaults to recent 1 day, offers 1 week/1 month and tras
   await page.locator(".km-toast", { hasText: /已将 3 个更早完成的任务移入回收站/ }).waitFor();
   assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-done-recent").trashedAt, undefined);
   await waitCount(done.locator(".km-card"), 2);
-  assert.equal(await done.locator('[data-action="trash-old-done"]').count(), 0);
+  assert.equal(await bulkTrash.count(), 1, "the lane trash button remains after older tasks are cleaned up");
+  assert.match(await bulkTrash.getAttribute("aria-label"), /移入回收站 \(2\)/);
 
   const cardTrash = done.locator('.km-card[data-task-id="t-done-recent"] [data-action="card-trash"]');
   const cardTrashStyle = await cardTrash.evaluate((el) => {
@@ -1999,6 +2015,75 @@ test("Chrome: done lane defaults to recent 1 day, offers 1 week/1 month and tras
   await waitState((ledger) => typeof ledger.tasks.find((task) => task.id === "t-done-recent")?.trashedAt === "number", "done card quick trash did not land");
   await page.locator(".km-toast", { hasText: "已移入回收站。" }).waitFor();
   await waitCount(done.locator(".km-card"), 1);
+});
+
+test("Chrome: every lane has an always-present scoped bulk trash toolbar action", async (t) => {
+  const fixture = await startFixture(t, [
+    { id: "ws-ui", title: "DeepSeek Workspace", path: "/Users/demo/deepseek" },
+    { id: "ws-other", title: "Other Project", path: "/Users/demo/other" },
+  ]);
+  const now = Date.now();
+  await fixture.service.store.mutate("seed lane trash scope", (draft) => {
+    const seed = (id, title, workspaceId, status) => draft.tasks.push({
+      schemaVersion: 3, id, title, description: "", prompt: "", workspaceId, status, blocked: false,
+      priority: "P2", tags: [], origin: "manual", lockedFields: [], comments: [], executions: [],
+      version: 1, createdAt: now, updatedAt: now,
+    });
+    seed("t-other-review", "Other review", "ws-other", "in_review");
+    seed("t-other-todo", "Other todo", "ws-other", "todo");
+  });
+  const browser = await launch(t);
+  if (browser === null) return;
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  t.after(() => page.close());
+  const waitUntil = async (predicate, message) => {
+    for (let i = 0; i < 250; i += 1) {
+      if (await predicate()) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error(message);
+  };
+  await page.goto(fixture.base + "/", { waitUntil: "domcontentloaded" });
+  const board = page.locator(".km-board");
+  await board.waitFor();
+  for (const lane of ["backlog", "todo", "in_progress", "in_review", "done"]) {
+    assert.equal(await board.locator(`.km-column[data-status="${lane}"] .km-colhead [data-action="trash-lane"][data-trash-lane="${lane}"]`).count(), 1, `${lane} lane exposes a trash toolbar icon`);
+  }
+  assert.equal(await board.locator('.km-colhead [data-action="trash-lane"][data-trash-lane="blocked"]').count(), 1, "blocked lane exposes a trash toolbar icon");
+
+  const reviewTrash = board.locator('.km-column[data-status="in_review"] .km-colhead [data-action="trash-lane"]');
+  const reviewIds = fixture.service.snapshot().tasks
+    .filter((task) => task.status === "in_review" && !task.blocked && task.trashedAt === undefined)
+    .map((task) => task.id);
+  assert.ok(reviewIds.includes("t-other-review") && reviewIds.includes("t-ui-review"));
+  assert.equal(await reviewTrash.getAttribute("data-count"), String(reviewIds.length), "all-workspaces lane trash counts tasks across every workspace");
+  await reviewTrash.click();
+  const allDialog = page.getByRole("dialog", { name: "移入回收站" });
+  await allDialog.waitFor();
+  assert.match(await allDialog.innerText(), new RegExp(`「待验收」泳道的 ${reviewIds.length} 个任务`));
+  await allDialog.locator('[data-action="cancel-trash"]').click();
+  await allDialog.waitFor({ state: "detached" });
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-other-review").trashedAt, undefined, "cancel keeps tasks in place");
+  await reviewTrash.click();
+  await page.getByRole("dialog", { name: "移入回收站" }).locator('[data-action="confirm-trash"]').click();
+  await waitUntil(() => reviewIds.every((id) => typeof fixture.service.snapshot().tasks.find((task) => task.id === id)?.trashedAt === "number"), "all-workspaces lane trash moves tasks from every workspace");
+  await page.locator(".km-toast", { hasText: `已将 ${reviewIds.length} 个「待验收」任务移入回收站。` }).waitFor();
+
+  await page.getByLabel("按工作区筛选").selectOption("ws-other");
+  const todoTrash = board.locator('.km-column[data-status="todo"] .km-colhead [data-action="trash-lane"]');
+  await waitUntil(async () => await todoTrash.getAttribute("data-count") === "1", "selected workspace lane trash is scoped to that workspace");
+  assert.match(await todoTrash.getAttribute("data-tooltip"), /移入回收站 \(1\)/);
+  const emptyDoneTrash = board.locator('.km-column[data-status="done"] .km-colhead [data-action="trash-lane"]');
+  assert.equal(await emptyDoneTrash.count(), 1, "an empty lane still keeps its trash toolbar button");
+  assert.equal(await emptyDoneTrash.isDisabled(), true);
+  await todoTrash.click();
+  const scopedDialog = page.getByRole("dialog", { name: "移入回收站" });
+  await scopedDialog.waitFor();
+  assert.match(await scopedDialog.innerText(), /「待办」泳道的 1 个任务/);
+  await scopedDialog.locator('[data-action="confirm-trash"]').click();
+  await waitUntil(() => typeof fixture.service.snapshot().tasks.find((task) => task.id === "t-other-todo")?.trashedAt === "number", "selected workspace lane trash did not land");
+  assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-todo").trashedAt, undefined, "selected workspace bulk trash must not touch other workspaces");
 });
 
 test("Chrome: every priority level gets its own bright chip color and card edge", async (t) => {
