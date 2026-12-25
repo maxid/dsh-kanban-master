@@ -4,7 +4,7 @@
 
 DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、Agent 执行与人工验收放进同一块看板。
 
-> 当前版本：v0.2.1（未发布 npm）；真实模型端到端成功路径仍需在本机 DSH 验收。
+> 当前版本：v0.2.2（未发布 npm）；真实模型端到端成功路径仍需在本机 DSH 验收。
 
 📖 **完整文档**：<https://maxid.github.io/dsh-kanban-master/>（[English](https://maxid.github.io/dsh-kanban-master/en/)）
 

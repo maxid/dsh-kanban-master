@@ -1,6 +1,6 @@
 {
   "name": "dsh-kanban-master",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "displayName": "DSH Kanban Master",
   "description": "Unified task center for DeepSeek Harness: session insights, reliable agent task orchestration, serial/parallel execution and human acceptance.",
   "type": "module",

@@ -4,7 +4,7 @@
 
 A unified task center for DeepSeek Harness: session insights, task orchestration, agent execution, and human acceptance in one board.
 
-> Current version: v0.2.1 (not published to npm); successful end-to-end runs with a real model still need to be verified in a local DSH host.
+> Current version: v0.2.2 (not published to npm); successful end-to-end runs with a real model still need to be verified in a local DSH host.
 
 📖 **Full documentation**: <https://maxid.github.io/dsh-kanban-master/en/> ([简体中文](https://maxid.github.io/dsh-kanban-master/))
 
