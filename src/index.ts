@@ -24,6 +24,7 @@ import { createDshExecutionBackend, type DshAgentsLike, type DshGoalsLike } from
 import { createDeterministicTestExecutionBackend } from "./host/test-execution-backend.js";
 import { resolveDshHome } from "./host/dsh-home.js";
 import { registerTaskboardTools, workspaceFace, type WorkspaceFace } from "./host/tools.js";
+import { workspaceMainDirectory } from "./host/workspace-compat.js";
 import {
   PROTOCOL_SECTION_NAME,
   PROTOCOL_SECTION_ORDER,
@@ -131,8 +132,8 @@ export function apply(ctx: HostContext): void {
   let activeWorkspaces: WorkspaceFace | undefined;
   let registry: {
     archivedSessionIds?: readonly string[];
-    get(id: string): { path?: string; attachSession?(id: string): Promise<void> } | undefined;
-    create?(path: string, title?: string): Promise<{ id: string; title?: string; path?: string }> | { id: string; title?: string; path?: string };
+    get(id: string): { id?: string; title?: string; path?: string; defaultEnvironmentId?: string; attachSession?(id: string): Promise<void> } | undefined;
+    create?(path: string, title?: string): Promise<{ id: string; title?: string; path?: string; defaultEnvironmentId?: string }> | { id: string; title?: string; path?: string; defaultEnvironmentId?: string };
   } | undefined;
   const workspacePathForTask = (task: TaskV3): string | undefined => {
     try {
@@ -149,7 +150,15 @@ export function apply(ctx: HostContext): void {
     const registryFace = registry;
     service.workspaceCreator = async ({ path, title }) => {
       if (typeof registryFace?.create !== "function") throw new Error("当前宿主不支持创建工作区");
-      return await registryFace.create(path, title);
+      const created = await registryFace.create(path, title);
+      const directory = (typeof created.path === "string" && created.path.length > 0)
+        ? created.path
+        : workspaceMainDirectory(registryFace, created) ?? path;
+      return {
+        id: created.id,
+        ...(typeof created.title === "string" ? { title: created.title } : {}),
+        path: directory,
+      };
     };
     wsCtx.effect?.(() => () => {
       if (registry === wsCtx.workspaceRegistry) {
@@ -213,8 +222,10 @@ export function apply(ctx: HostContext): void {
         },
         attachSession: async (task, sessionId) => {
           const workspace = registry?.get(task.workspaceId);
-          // DSH only accepts sessions whose cwd matches the registered root exactly.
-          if (task.isolation === "worktree" && task.workspacePath !== workspace?.path) return;
+          // DSH 0.3 accepted only sessions whose cwd matched the registered root;
+          // 0.4 compares membership by id, but keep worktree sessions ungrouped.
+          const workspaceDirectory = workspaceMainDirectory(registry, workspace);
+          if (task.isolation === "worktree" && task.workspacePath !== workspaceDirectory) return;
           await workspace?.attachSession?.(sessionId);
         },
         applyPermission: async (sessionId, permission) => {

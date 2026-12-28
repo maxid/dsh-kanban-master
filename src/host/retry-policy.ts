@@ -20,7 +20,7 @@ const missingModel = /has no provider\/model|未获取到 DSH 默认模型/i;
 export function classifyError(input: unknown): ErrorCategory {
   const text = typeof input === "string" ? input : `${(input as any)?.message ?? ""} ${(input as any)?.code ?? ""} ${(input as any)?.status ?? ""}`;
   if (/user\s*cancel|cancelled by user|aborted by user|explicit cancel|用户取消|已取消|stop requested/i.test(text)) return "user_cancel";
-  if (missingModel.test(text) || /NO_ADAPTER|no adapter registered for provider/i.test(text)) return "config_permission";
+  if (missingModel.test(text) || /NO_ADAPTER|no adapter registered for provider|MISSING_CREDENTIAL|no API key/i.test(text)) return "config_permission";
   if (/permission denied|unauthori[sz]ed|forbidden|\b401\b|\b403\b|auth(?:entication)? failed|invalid api key|preset.*(?:invalid|corrupt|missing)|model.*(?:not found|unavailable)|workspace.*missing|配置|权限/i.test(text)) return "config_permission";
   if (/no[ -]?progress|no progress|无进展|same error|repeated.*error|identical.*(?:error|failure)/i.test(text)) return "no_progress";
   if (/context (?:length|window|overflow)|context_length_exceeded|context.*exceed|max[ -]?tokens|maxGoalRounds|goal round|step limit|too many steps|上下文|轮次/i.test(text)) return "context";

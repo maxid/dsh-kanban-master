@@ -11,6 +11,7 @@
 | [OBSERVATION.md](./OBSERVATION.md) | 会话扫描、增量缓存、规则 / LLM 研判、去重、脱敏与人工修改保护 |
 | [EXECUTION.md](./EXECUTION.md) | 执行引擎接口、队列、执行记录状态、停止 / 重试 / 续跑、子智能体 |
 | [DSH-EXECUTION-BACKEND.md](./DSH-EXECUTION-BACKEND.md) | 真实 DSH Agent / Goal 后端接入、会话复用与命名、模型 / 权限、子智能体委派 |
+| [DSH-0.4-COMPATIBILITY.md](./DSH-0.4-COMPATIBILITY.md) | DSH 0.4.0-rc.1 升级适配、兼容范围与隔离宿主验证记录 |
 | [EXECUTION-GROUPS.md](./EXECUTION-GROUPS.md) | 执行组：串行 / 并行预览、确认、暂停、取消与恢复 |
 | [SCHEDULER.md](./SCHEDULER.md) | 调度器：cron / 一次性运行时间、错窗跳过、周期策略 |
 | [GATES.md](./GATES.md) | `blockedBy` 四类门禁与 `waitingForHuman` 人工等待 |

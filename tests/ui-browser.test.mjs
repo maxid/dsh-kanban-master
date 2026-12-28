@@ -272,8 +272,12 @@ test("Chrome: unified task board shell, five columns, filters, paging, drag tran
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.locator(".km-error").waitFor();
   assert.match(await page.locator(".km-error").innerText(), /boom/);
+  await page.getByRole("button", { name: "重试" }).waitFor();
   await page.unroute("**/kanban-master/api/state");
-  await page.getByRole("button", { name: "重试" }).click();
+  // The reconnected SSE snapshot may already trigger a successful reload;
+  // click synchronously so Playwright does not retry a button that unmounts
+  // as soon as loading starts.
+  await page.evaluate(() => document.querySelector(".km-error .km-btn")?.click());
   await page.locator(".km-column").first().waitFor();
 });
 

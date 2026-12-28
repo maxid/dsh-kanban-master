@@ -16,6 +16,7 @@ import type { TaskV3 } from "../shared/task-v3.js";
 import type { TaskLedgerV3 } from "../shared/ledger-v3.js";
 import { applyAgentProposal } from "../shared/task-domain.js";
 import type { TaskCenterService } from "./task-center.js";
+import { readStoredWorkspaceRows } from "./workspace-compat.js";
 
 export interface ObservedUserMessage { text: string; seq: number; time: number }
 export interface ObservedTodo { text: string; done: boolean }
@@ -93,13 +94,9 @@ function readWorkspaceIndex(dshHome: string): WorkspaceIndex {
   const index: WorkspaceIndex = { bySession: new Map(), byPath: [] };
   try {
     const raw = JSON.parse(fs.readFileSync(path.join(dshHome, "storages", "workspace.json"), "utf8"));
-    const table = isRecord(raw?.tables?.workspaces) ? raw.tables.workspaces : {};
-    const ids = Array.isArray(raw?.global?.workspaceIds) ? raw.global.workspaceIds : Object.keys(table);
-    for (const id of ids) {
-      const entry = isRecord(table[id]) ? table[id] : undefined;
-      if (entry === undefined || typeof entry.path !== "string") continue;
-      if (Array.isArray(entry.sessionIds)) for (const sid of entry.sessionIds) if (typeof sid === "string") index.bySession.set(sid, String(id));
-      index.byPath.push({ id: String(id), path: entry.path });
+    for (const row of readStoredWorkspaceRows(raw)) {
+      for (const sessionId of row.sessionIds) index.bySession.set(sessionId, row.id);
+      if (row.path !== undefined) index.byPath.push({ id: row.id, path: row.path });
     }
   } catch { /* no registry: sessions still get "unassigned" */ }
   index.byPath.sort((a, b) => b.path.length - a.path.length);

@@ -7,7 +7,7 @@
 - 从 `agentPresets.resolve` 获取 preset，创建和恢复时通过 `setup` 实际挂载。向 Goal 或 followup 传递提示之前，宿主通过 `permissionPresets.set` 设置会话权限，失败则终止。
 - 取得 `sessions.get(agent.id)` 的活动会话，使用 `sessionTitle.rename` 写入任务标题。续跑仅补齐空标题；标题服务不可用时仍可执行。启动 Goal 或发送首条消息前先落账会话、模型和认领信息，再检查取消状态。
 - `progressPolicies` 按工作区启用持续调度。宿主重启后，仍有有效租约或正在由 `sessionAutoResume` 恢复、等待用户决策的任务暂不接管，之后每 10 秒复查。对存活的会话重新监听结果；已中断的任务通过检查点自动续跑，最多 3 次，手动停止不续跑。
-- 普通会话使用工作区根目录并尝试 `attachSession`。成功准备的隔离任务使用 worktree 作为 cwd；DSH 要求注册根目录与 cwd 一致，这类会话应从任务详情按 ID 打开。执行组或自动执行工作区的隔离准备失败时不回退到原目录；手动模式单任务保留原有非 Git 降级行为。
+- 普通会话使用工作区主目录并尝试 `attachSession`：DSH 0.4 通过工作区的 `defaultEnvironmentId` 调用 `workspaceRegistry.environments.mainDirectory()` 读取主目录，DSH 0.3 回退到 `Workspace.path`。成功准备的隔离任务使用 worktree 作为 cwd；DSH 0.3 要求注册根目录与 cwd 一致，这类会话从任务详情按 ID 打开（DSH 0.4 按工作区 id 归属会话，仍保持 worktree 会话不加入原工作区）。执行组或自动执行工作区的隔离准备失败时不回退到原目录；手动模式单任务保留原有非 Git 降级行为。
 - 从待规划或待办拖到进行中、立即执行：任务已有执行记录及会话 ID 时复用该会话（按手动重试语义写入 `retryFrom`，暂停的 Goal 会按 `goalId` 恢复），只有首次执行才新建独立会话。`primarySessionId`、`createdBy.sessionId` 只用来追溯来源。
 - 手动重试、自动重试、继续并重置预算、续跑以及带历史会话的立即执行/拖入进行中，都沿用最近一次执行的会话 ID。桌面端已打开的空闲会话直接复用，不接管其生命周期；否则用 `agents.resume` 恢复。原会话仍忙、被锁定或临时读取失败时不另开会话。没有原会话、会话已归档或删除、cwd 或 preset 不兼容时才新建；后续重试沿用替代会话。
 - 任务执行完成或被用户停止后，backend 不再 dispose 仍归插件所有的 DSH 会话句柄：DSH 在 `session/disposed` 时会从桌面侧栏移除会话行，提前释放会让会话“消失”并迫使下一次重试重新打开。句柄由 `backend.dispose()` 在插件卸载时统一释放；桌面端自己持有的会话保持借用、不触碰其生命周期。

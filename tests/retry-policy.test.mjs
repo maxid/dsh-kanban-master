@@ -27,6 +27,7 @@ test("error classifier maps transient/context/infrastructure/config/user/no-prog
   assert.equal(missing.category, "config_permission");
   assert.match(missing.waitingReason, /默认模型.*统一设置/);
   assert.equal(classifyError('NO_ADAPTER: no adapter registered for provider "unknown"'), "config_permission");
+  assert.equal(classifyError('MISSING_CREDENTIAL: llm-deepseek: no API key for provider route "deepseek-official"'), "config_permission");
   assert.equal(classifyError("user cancelled"), "user_cancel");
   assert.equal(classifyError("host restarted"), "infrastructure");
   assert.equal(classifyError("weird unknown"), "unknown");

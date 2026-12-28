@@ -12,7 +12,9 @@
   `PRAGMA application_id = 0x44535043` 与 `PRAGMA user_version = 3`，再从 `sessions` 读 header、
   `session_events` 读事件；`codec=1` 用 zstd 逐条解压。
 - workspace 映射：`$DSH_HOME/storages/workspace.json` 的 `tables.workspaces[*].sessionIds`；
-  找不到 sessionId 时按 cwd 最长路径前缀匹配；再找不到为 `unassigned`。
+  找不到 sessionId 时按 cwd 最长路径前缀匹配；再找不到为 `unassigned`。同时兼容
+  v2 的 `workspaces[*].path` 与 DSH 0.4 v3 的 `environments[defaultEnvironmentId].resources`
+  （取第一条 `dir` 资源作为工作区主目录）。
 - 按 session id 去重，SQLite 分段存储优先于同 id 的旧文件。跳过冷存储、来源不明的副本、继承的历史消息和已识别的子会话。损坏的来源不会中断整个扫描。
 
 ## 增量、状态、取消

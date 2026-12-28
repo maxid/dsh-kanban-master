@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-28
+
+- 适配 DeepSeek Harness 0.4.0-rc.1：`engines.dsh` 改为 `^0.3.0-rc.4 || ^0.4.0-rc.1`，继续兼容 DSH 0.3 系列；原范围 `>=0.3.0-rc.4 <0.4.0-0`（及单纯抬高上界）在 SemVer 预发布规则下会排斥 `0.4.0-rc.1`，因此显式声明 0.4 预发布范围。
+- 工作区路径读取兼容 DSH 0.4 工作区环境：优先通过 `defaultEnvironmentId` 调用 `workspaceRegistry.environments.mainDirectory()`，旧宿主回退 `Workspace.path`；看板工作区列表、Agent 工具的工作区映射、新建工作区返回路径、执行会话 cwd 与 `attachSession` 判断统一走新的 `workspace-compat` 兼容层。
+- 会话扫描兼容 DSH 0.4 的 `workspace.json` v3：从 `environments[defaultEnvironmentId].resources` 取主目录，同时保留 v2 `workspaces[*].path` 解析；v3 下按 `sessionIds` 与主目录都能把会话归到工作区。
+- DSH 0.4 的 `MISSING_CREDENTIAL` / `no API key` 错误归类为配置/权限错误（等待人工处理），不再落入未知错误。
+- 测试：修复既有浏览器用例与 SSE 自动刷新竞态导致的「重试」按钮偶发超时；新增工作区 v2/v3 兼容与观察扫描用例。`npm run build` 通过，`npm test` 334 项（333 通过 / 1 项截图环境跳过）；在隔离 DSH 0.4.0-rc.1 Web 宿主验证插件加载、工作区创建/列表、真实 `agents.create` 会话挂载、真实会话扫描、确定性 backend `queued → in_review → report → done` 闭环以及真实 Web UI 看板渲染。
+
 ## [0.2.2] - 2026-12-25
 
 - 维护页回收站改为按项目分组并可折叠，每组默认预览最近 8 条，更多任务通过「显示全部（N）」/「收起」展开，避免回收站无限拉长。

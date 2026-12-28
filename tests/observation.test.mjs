@@ -33,8 +33,8 @@ function writeRegistry(home, sessionIds) {
   }));
 }
 
-function eventsFor({ id, title, messages = [], todos = [] }) {
-  const events = [{ type: "session", seq: 1, time: TIME, data: { id, cwd: "/proj/a", createdAt: TIME, version: 4, isSeeded: false } }];
+function eventsFor({ id, title, messages = [], todos = [], cwd = "/proj/a" }) {
+  const events = [{ type: "session", seq: 1, time: TIME, data: { id, cwd, createdAt: TIME, version: 4, isSeeded: false } }];
   let seq = 2;
   if (title) events.push({ type: "session/title", seq: seq++, time: TIME + seq, data: { title } });
   for (const message of messages) events.push({ type: "user/message", seq: seq++, time: TIME + seq, data: { content: [{ type: "text", text: message }] } });
@@ -103,6 +103,40 @@ async function makeService(home) {
   await service.init();
   return service;
 }
+
+test("workspace v3 environments map sessions by recorded id and by main directory", async (t) => {
+  const home = makeHome(t);
+  fs.writeFileSync(path.join(home, "storages", "workspace.json"), JSON.stringify({
+    unit: { name: "workspace", version: 3 },
+    global: { workspaceIds: ["ws-v3", "ws-other"] },
+    tables: {
+      workspaces: {
+        "ws-v3": { title: "V3", defaultEnvironmentId: "env-a", sessionIds: ["attached-session"] },
+        "ws-other": { title: "Other", defaultEnvironmentId: "env-b", sessionIds: [] },
+      },
+      environments: {
+        "env-a": { resources: [{ kind: "dir", path: "/proj/workspace-v3" }, { kind: "dir", path: "/proj/workspace-v3-extra" }] },
+        "env-b": { resources: [{ kind: "dir", path: "/proj/other" }] },
+      },
+    },
+  }));
+  writeV4(home, "attached-session", { messages: ["by recorded id"], cwd: "/elsewhere" });
+  writeV4(home, "path-session", { messages: ["by main directory"], cwd: "/proj/workspace-v3/subdir" });
+  writeV4(home, "other-session", { messages: ["other workspace"], cwd: "/proj/other" });
+
+  const discovered = discoverSessionSources(home);
+  assert.equal(discovered.sessions.find((session) => session.id === "attached-session").workspaceId, "ws-v3");
+  assert.equal(discovered.sessions.find((session) => session.id === "path-session").workspaceId, "ws-v3");
+  assert.equal(discovered.sessions.find((session) => session.id === "other-session").workspaceId, "ws-other");
+
+  const service = await makeService(home);
+  const report = await runObservationScan(service, { dshHome: home, now: () => NOW });
+  assert.equal(report.created, 3);
+  const taskFor = (sessionId) => service.snapshot().tasks.find((task) => task.primarySessionId === sessionId);
+  assert.equal(taskFor("attached-session").workspaceId, "ws-v3");
+  assert.equal(taskFor("path-session").workspaceId, "ws-v3");
+  assert.equal(taskFor("other-session").workspaceId, "ws-other");
+});
 
 test("v4 log and SQLite v3 sources both produce tasks; incremental skips unchanged and restart keeps the cache", async (t) => {
   const home = makeHome(t);

@@ -4,7 +4,7 @@
 
 DeepSeek Harness 的统一任务中心：把会话洞察、任务编排、Agent 执行与人工验收放进同一块看板。
 
-> 当前版本：v0.2.2（未发布 npm）；真实模型端到端成功路径仍需在本机 DSH 验收。
+> 当前版本：v0.3.0（未发布 npm）；真实模型端到端成功路径仍需在本机 DSH 验收。
 
 📖 **完整文档**：<https://maxid.github.io/dsh-kanban-master/>（[English](https://maxid.github.io/dsh-kanban-master/en/)）
 
@@ -52,7 +52,7 @@ github:maxid/dsh-kanban-master
 
 | 依赖 | 要求 |
 | --- | --- |
-| DeepSeek Harness | `>=0.3.0-rc.4 <0.4.0-0` |
+| DeepSeek Harness | `^0.3.0-rc.4 \|\| ^0.4.0-rc.1`（已适配 0.4.0-rc.1 的工作区环境接口） |
 | Node.js | `>=22.19.0`（DSH 宿主内置 Node 24，插件随宿主运行；本地开发与测试支持 Node 22 LTS 及以上） |
 
 ## 本地开发

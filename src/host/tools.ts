@@ -15,6 +15,7 @@ import { TASK_STATUSES, TASK_PRIORITIES, URGENCY_TO_PRIORITY, priorityFromUrgenc
 import { TaskDomainError, claimTask, transitionTask } from "../shared/task-domain.js";
 import { gateBlock } from "../shared/gates.js";
 import { LedgerTaskNotFoundError, LedgerVersionConflictError } from "./ledger-store.js";
+import { workspaceMainDirectory } from "./workspace-compat.js";
 
 export const ERR = {
   notReady: "taskboard_not_ready",
@@ -640,6 +641,15 @@ export function workspaceFace(registry: unknown): WorkspaceFace {
     list?: () => any[];
     resolveByPath?: (path: never) => Promise<any> | any;
   };
+  const view = (ws: any): { id: string; path?: string; title?: string } | undefined => {
+    if (ws === undefined || ws === null) return undefined;
+    const path = workspaceMainDirectory(source, ws);
+    return {
+      id: String(ws.id),
+      ...(path === undefined ? {} : { path }),
+      ...(typeof ws.title === "string" ? { title: ws.title } : {}),
+    };
+  };
   return {
     resolveByPath: async (pathvalue: string) => {
       if (typeof source.resolveByPath !== "function") return undefined;
@@ -652,12 +662,12 @@ export function workspaceFace(registry: unknown): WorkspaceFace {
       if (typeof source.get !== "function") return undefined;
       try {
         const ws = source.get(id as never);
-        return ws === undefined || ws === null ? undefined : { id: String(ws.id), path: ws.path, title: ws.title };
+        return view(ws);
       } catch { return undefined; }
     },
     list: () => {
       if (typeof source.list !== "function") return [];
-      try { return source.list().map((ws) => ({ id: String(ws.id), path: ws.path, title: ws.title })); } catch { return []; }
+      try { return source.list().map(view).filter((ws) => ws !== undefined); } catch { return []; }
     },
   };
 }
