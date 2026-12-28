@@ -347,6 +347,10 @@ test("Chrome: detail drawer covers observation & execution tasks, checklist/comm
   await page.getByLabel("评论内容").fill("nice work");
   await page.getByRole("button", { name: "添加评论" }).click();
   await waitState((ledger) => ledger.tasks.find((task) => task.id === "t-ui-review").comments.some((comment) => comment.body === "nice work"), "comment not added");
+  // Wait for addComment's load(true) to finish rendering the comment before
+  // bumping the task on the server; otherwise that refresh can already read
+  // the new version and the stale-UI conflict below no longer happens.
+  await page.locator(".km-drawer").getByText("nice work", { exact: true }).waitFor();
   assert.equal(fixture.service.snapshot().tasks.find((task) => task.id === "t-ui-review").version, 1, "in-drawer comment does not bump version");
 
   // Another writer bumps the task; the stale UI click must show the server conflict.
