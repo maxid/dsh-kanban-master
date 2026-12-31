@@ -1,6 +1,6 @@
 # 安装插件
 
-Kanban Master 支持 DeepSeek Harness（`^0.3.0-rc.4 || ^0.4.0-rc.1`）。以下两种方式任选一种。
+Kanban Master 支持 DeepSeek Harness（`^0.3.0-rc.4 || ^0.4.0-rc.1`，已验证至 `0.4.0-rc.2`）。以下两种方式任选一种。
 
 ## 从 GitHub 安装（推荐）
 

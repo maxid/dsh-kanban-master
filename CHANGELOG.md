@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- 适配 DeepSeek Harness 0.4.0-rc.2：更新兼容基线文档与安装说明；修正 `package-lock.json` 根包仍为旧 `>=0.3.0-rc.4 <0.4.0-0` 的陈旧 `engines.dsh` 元数据并与 `package.json` 同步。rc.2 仅新增 `write`/`apply_patch`/`ctx.fs.writeText` 的 `0644` 新文件权限（本插件不使用）；插件使用的 host/client API 无变化，无需运行时代码改动。`npm run check` 334 项（333 通过 / 1 项截图环境跳过），并在真实 DSH 0.4.0-rc.2 macOS 桌面宿主验证插件加载、SQLite 台账读取与 Web UI 看板渲染。
+
 ## [0.3.0] - 2026-12-28
 
 - 适配 DeepSeek Harness 0.4.0-rc.1：`engines.dsh` 改为 `^0.3.0-rc.4 || ^0.4.0-rc.1`，继续兼容 DSH 0.3 系列；原范围 `>=0.3.0-rc.4 <0.4.0-0`（及单纯抬高上界）在 SemVer 预发布规则下会排斥 `0.4.0-rc.1`，因此显式声明 0.4 预发布范围。

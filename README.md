@@ -52,7 +52,7 @@ github:maxid/dsh-kanban-master
 
 | 依赖 | 要求 |
 | --- | --- |
-| DeepSeek Harness | `^0.3.0-rc.4 \|\| ^0.4.0-rc.1`（已适配 0.4.0-rc.1 的工作区环境接口） |
+| DeepSeek Harness | `^0.3.0-rc.4 \|\| ^0.4.0-rc.1`（已验证至 0.4.0-rc.2 的工作区环境接口） |
 | Node.js | `>=22.19.0`（DSH 宿主内置 Node 24，插件随宿主运行；本地开发与测试支持 Node 22 LTS 及以上） |
 
 ## 本地开发

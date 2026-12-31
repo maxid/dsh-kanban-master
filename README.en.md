@@ -52,7 +52,7 @@ Make sure the plugin is enabled, refresh the page, and open **Kanban** from the 
 
 | Dependency | Requirement |
 | --- | --- |
-| DeepSeek Harness | `^0.3.0-rc.4 \|\| ^0.4.0-rc.1` (0.4.0-rc.1 workspace environment APIs supported) |
+| DeepSeek Harness | `^0.3.0-rc.4 \|\| ^0.4.0-rc.1` (verified through 0.4.0-rc.2 workspace environment APIs) |
 | Node.js | `>=22.19.0` (DSH bundles Node 24 and runs the plugin inside it; local development and tests support Node 22 LTS and later) |
 
 ## Local development

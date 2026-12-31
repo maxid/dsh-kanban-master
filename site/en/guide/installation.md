@@ -1,6 +1,6 @@
 # Install Kanban Master
 
-Kanban Master requires DeepSeek Harness `^0.3.0-rc.4 || ^0.4.0-rc.1`. Choose one installation method.
+Kanban Master requires DeepSeek Harness `^0.3.0-rc.4 || ^0.4.0-rc.1` (verified through `0.4.0-rc.2`). Choose one installation method.
 
 ## Install from GitHub (recommended)
 

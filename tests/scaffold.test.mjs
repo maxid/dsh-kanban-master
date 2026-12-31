@@ -15,6 +15,11 @@ test("package metadata declares the DSH bundle and compatible engines", () => {
   assert.equal(pkg.exports?.["."], "./lib/index.js");
   assert.equal(pkg.engines?.dsh, "^0.3.0-rc.4 || ^0.4.0-rc.1");
   assert.ok(pkg.engines?.node.includes(">=22.19.0"));
+  const lock = JSON.parse(readFileSync(path.join(root, "package-lock.json"), "utf8"));
+  assert.equal(lock.version, pkg.version);
+  assert.equal(lock.packages?.[""]?.version, pkg.version);
+  assert.equal(lock.packages?.[""]?.engines?.dsh, pkg.engines?.dsh);
+  assert.equal(lock.packages?.[""]?.engines?.node, pkg.engines?.node);
   for (const file of ["lib/", "cordis.patch.yml", "LICENSE", "THIRD_PARTY_NOTICES.md", "LICENSES/"]) {
     assert.ok(pkg.files.includes(file), `files must include ${file}`);
   }
